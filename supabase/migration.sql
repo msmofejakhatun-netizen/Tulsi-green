@@ -1,0 +1,651 @@
+-- ============================================================================
+-- Tulsi Green — Complete Supabase PostgreSQL Schema, RLS, OTP & Storage
+-- Run this entire script in your Supabase Project -> SQL Editor
+-- ============================================================================
+
+-- 0. Enable required extensions
+CREATE EXTENSION IF NOT EXISTS "pgcrypto";
+
+-- 1. BRANCHES TABLE
+CREATE TABLE IF NOT EXISTS public.branches (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  name text NOT NULL,
+  address text DEFAULT '',
+  latitude float8 NOT NULL,
+  longitude float8 NOT NULL,
+  radius_meters int4 NOT NULL DEFAULT 100 CHECK (radius_meters > 0),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- 2. USERS TABLE (Profiles linked 1:1 with auth.users)
+CREATE TABLE IF NOT EXISTS public.users (
+  id uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
+  full_name text NOT NULL,
+  email text UNIQUE NOT NULL,
+  phone text UNIQUE,
+  role text NOT NULL DEFAULT 'staff' CHECK (role IN ('admin', 'manager', 'staff')),
+  branch_id uuid REFERENCES public.branches(id) ON DELETE SET NULL,
+  base_salary numeric(12, 2) NOT NULL DEFAULT 0,
+  salary_type text NOT NULL DEFAULT 'monthly' CHECK (salary_type IN ('monthly', 'hourly')),
+  attendance_mode text NOT NULL DEFAULT 'both' CHECK (attendance_mode IN ('selfie_only', 'location_only', 'both')),
+  is_active boolean NOT NULL DEFAULT true,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- Ensure existing databases upgrading to OTP have unique phone column
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint WHERE conname = 'users_phone_key'
+  ) THEN
+    UPDATE public.users SET phone = NULL WHERE phone = '';
+    ALTER TABLE public.users ADD CONSTRAINT users_phone_key UNIQUE (phone);
+  END IF;
+EXCEPTION WHEN OTHERS THEN
+  NULL;
+END $$;
+
+-- Sync public.users.phone -> auth.users.phone so Supabase Phone/WhatsApp OTP works for Admin-created users
+CREATE OR REPLACE FUNCTION public.sync_user_phone_to_auth()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, auth
+AS $$
+DECLARE
+  cleaned_phone text;
+BEGIN
+  cleaned_phone := NULLIF(regexp_replace(COALESCE(NEW.phone, ''), '[\s\-()]', '', 'g'), '');
+  IF cleaned_phone IS NOT NULL THEN
+    UPDATE auth.users
+    SET
+      phone = cleaned_phone,
+      phone_confirmed_at = COALESCE(phone_confirmed_at, now()),
+      updated_at = now()
+    WHERE id = NEW.id;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_sync_user_phone_to_auth ON public.users;
+CREATE TRIGGER trg_sync_user_phone_to_auth
+  AFTER INSERT OR UPDATE OF phone ON public.users
+  FOR EACH ROW
+  EXECUTE FUNCTION public.sync_user_phone_to_auth();
+
+-- 3. MANAGER PERMISSIONS TABLE (Dynamic Admin-controlled permission switches)
+CREATE TABLE IF NOT EXISTS public.manager_permissions (
+  id int4 PRIMARY KEY,
+  can_manage_staff boolean NOT NULL DEFAULT true,
+  can_approve_attendance boolean NOT NULL DEFAULT true,
+  can_view_payroll boolean NOT NULL DEFAULT true,
+  can_generate_payroll boolean NOT NULL DEFAULT false,
+  can_edit_locations boolean NOT NULL DEFAULT false
+);
+
+INSERT INTO public.manager_permissions (
+  id,
+  can_manage_staff,
+  can_approve_attendance,
+  can_view_payroll,
+  can_generate_payroll,
+  can_edit_locations
+)
+VALUES (1, true, true, true, false, false)
+ON CONFLICT (id) DO NOTHING;
+
+-- 4. OTP VERIFICATIONS TABLE (For custom WhatsApp / SMS OTP tracking & audit)
+CREATE TABLE IF NOT EXISTS public.otp_verifications (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  phone text NOT NULL,
+  channel text NOT NULL CHECK (channel IN ('sms', 'whatsapp')),
+  otp_code text NOT NULL,
+  expires_at timestamptz NOT NULL,
+  verified boolean NOT NULL DEFAULT false,
+  attempts int4 NOT NULL DEFAULT 0,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_otp_verifications_phone_created
+  ON public.otp_verifications (phone, created_at DESC);
+
+-- 5. ATTENDANCE LOGS TABLE
+CREATE TABLE IF NOT EXISTS public.attendance_logs (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+  branch_id uuid REFERENCES public.branches(id) ON DELETE SET NULL,
+  date date NOT NULL DEFAULT CURRENT_DATE,
+  punch_in_time timestamptz,
+  punch_out_time timestamptz,
+  punch_in_lat float8,
+  punch_in_lng float8,
+  punch_in_selfie_url text,
+  punch_out_selfie_url text,
+  status text NOT NULL DEFAULT 'present' CHECK (status IN ('present', 'half_day', 'late', 'absent')),
+  approval_status text NOT NULL DEFAULT 'pending' CHECK (approval_status IN ('approved', 'pending', 'rejected')),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (user_id, date)
+);
+
+CREATE INDEX IF NOT EXISTS idx_attendance_logs_user_date ON public.attendance_logs (user_id, date DESC);
+CREATE INDEX IF NOT EXISTS idx_attendance_logs_date ON public.attendance_logs (date DESC);
+
+-- 6. PAYROLLS TABLE
+CREATE TABLE IF NOT EXISTS public.payrolls (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+  month_year text NOT NULL, -- Format: 'YYYY-MM'
+  total_days int4 NOT NULL,
+  present_days numeric(6, 2) NOT NULL DEFAULT 0,
+  overtime_hours numeric(6, 2) NOT NULL DEFAULT 0,
+  deductions numeric(12, 2) NOT NULL DEFAULT 0,
+  net_salary numeric(12, 2) NOT NULL DEFAULT 0,
+  payment_status text NOT NULL DEFAULT 'pending' CHECK (payment_status IN ('paid', 'pending')),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (user_id, month_year)
+);
+
+CREATE INDEX IF NOT EXISTS idx_payrolls_month ON public.payrolls (month_year DESC);
+
+-- ============================================================================
+-- 7. SECURITY & OTP HELPER FUNCTIONS
+-- ============================================================================
+
+CREATE OR REPLACE FUNCTION public.get_my_role()
+RETURNS text
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT role FROM public.users WHERE id = auth.uid();
+$$;
+
+CREATE OR REPLACE FUNCTION public.has_manager_permission(perm_name text)
+RETURNS boolean
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  user_role text;
+  allowed boolean := false;
+BEGIN
+  SELECT role INTO user_role FROM public.users WHERE id = auth.uid();
+  IF user_role = 'admin' THEN
+    RETURN true;
+  END IF;
+  IF user_role <> 'manager' THEN
+    RETURN false;
+  END IF;
+
+  SELECT CASE perm_name
+    WHEN 'can_manage_staff' THEN can_manage_staff
+    WHEN 'can_approve_attendance' THEN can_approve_attendance
+    WHEN 'can_view_payroll' THEN can_view_payroll
+    WHEN 'can_generate_payroll' THEN can_generate_payroll
+    WHEN 'can_edit_locations' THEN can_edit_locations
+    ELSE false
+  END
+  INTO allowed
+  FROM public.manager_permissions
+  WHERE id = 1;
+
+  RETURN COALESCE(allowed, false);
+END;
+$$;
+
+-- Safe pre-login check: verifies phone exists & is active WITHOUT exposing user PII to anon callers
+CREATE OR REPLACE FUNCTION public.check_phone_login_eligible(p_phone text)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  cleaned text;
+  found_active boolean;
+BEGIN
+  cleaned := regexp_replace(COALESCE(p_phone, ''), '[\s\-()]', '', 'g');
+  SELECT is_active INTO found_active
+  FROM public.users
+  WHERE regexp_replace(COALESCE(phone, ''), '[\s\-()]', '', 'g') = cleaned
+  LIMIT 1;
+
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('registered', false, 'is_active', false);
+  END IF;
+
+  RETURN jsonb_build_object('registered', true, 'is_active', COALESCE(found_active, false));
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.check_phone_login_eligible(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.check_phone_login_eligible(text) TO anon, authenticated;
+
+-- Custom WhatsApp OTP Generator & Verifier (called by server API route)
+CREATE OR REPLACE FUNCTION public.create_custom_otp(p_phone text, p_channel text DEFAULT 'whatsapp')
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  cleaned text;
+  target_user record;
+  generated_otp text;
+  expires_ts timestamptz := now() + interval '5 minutes';
+BEGIN
+  cleaned := regexp_replace(COALESCE(p_phone, ''), '[\s\-()]', '', 'g');
+  SELECT id, full_name, email, role, is_active
+  INTO target_user
+  FROM public.users
+  WHERE regexp_replace(COALESCE(phone, ''), '[\s\-()]', '', 'g') = cleaned
+  LIMIT 1;
+
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'Phone number is not registered.');
+  END IF;
+
+  IF NOT target_user.is_active THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'Account Inactive — Contact Admin.');
+  END IF;
+
+  -- Invalidate prior unverified OTPs for this phone
+  UPDATE public.otp_verifications
+  SET expires_at = now() - interval '1 second'
+  WHERE phone = cleaned AND verified = false;
+
+  generated_otp := lpad(((abs(('x' || encode(gen_random_bytes(4), 'hex'))::bit(32)::int) % 900000) + 100000)::text, 6, '0');
+
+  INSERT INTO public.otp_verifications (phone, channel, otp_code, expires_at, verified, attempts)
+  VALUES (cleaned, p_channel, generated_otp, expires_ts, false, 0);
+
+  RETURN jsonb_build_object(
+    'ok', true,
+    'otp_code', generated_otp,
+    'expires_at', expires_ts,
+    'user_id', target_user.id,
+    'email', target_user.email,
+    'full_name', target_user.full_name
+  );
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.verify_custom_otp(p_phone text, p_otp text, p_channel text DEFAULT 'whatsapp')
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  cleaned text;
+  otp_row record;
+  target_user record;
+BEGIN
+  cleaned := regexp_replace(COALESCE(p_phone, ''), '[\s\-()]', '', 'g');
+
+  SELECT * INTO otp_row
+  FROM public.otp_verifications
+  WHERE phone = cleaned AND channel = p_channel AND verified = false
+  ORDER BY created_at DESC
+  LIMIT 1;
+
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'No active OTP found. Please request a new code.');
+  END IF;
+
+  IF otp_row.attempts >= 5 THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'Too many failed OTP attempts. Please request a new code.');
+  END IF;
+
+  IF otp_row.expires_at < now() THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'OTP has expired. Please request a new code.');
+  END IF;
+
+  IF otp_row.otp_code <> trim(p_otp) THEN
+    UPDATE public.otp_verifications SET attempts = attempts + 1 WHERE id = otp_row.id;
+    RETURN jsonb_build_object('ok', false, 'error', 'Invalid 6-digit OTP code.');
+  END IF;
+
+  UPDATE public.otp_verifications SET verified = true WHERE id = otp_row.id;
+
+  SELECT id, email, role, is_active INTO target_user
+  FROM public.users
+  WHERE regexp_replace(COALESCE(phone, ''), '[\s\-()]', '', 'g') = cleaned
+  LIMIT 1;
+
+  IF NOT FOUND OR NOT target_user.is_active THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'Account Inactive — Contact Admin.');
+  END IF;
+
+  RETURN jsonb_build_object(
+    'ok', true,
+    'user_id', target_user.id,
+    'email', target_user.email,
+    'role', target_user.role
+  );
+END;
+$$;
+
+-- ============================================================================
+-- 8. ROW LEVEL SECURITY (RLS) POLICIES
+-- ============================================================================
+
+ALTER TABLE public.branches ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.users ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.manager_permissions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.otp_verifications ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.attendance_logs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.payrolls ENABLE ROW LEVEL SECURITY;
+
+-- BRANCHES POLICIES
+DROP POLICY IF EXISTS "branches_select_authenticated" ON public.branches;
+CREATE POLICY "branches_select_authenticated"
+  ON public.branches FOR SELECT
+  TO authenticated
+  USING (true);
+
+DROP POLICY IF EXISTS "branches_insert_authorized" ON public.branches;
+CREATE POLICY "branches_insert_authorized"
+  ON public.branches FOR INSERT
+  TO authenticated
+  WITH CHECK (public.has_manager_permission('can_edit_locations'));
+
+DROP POLICY IF EXISTS "branches_update_authorized" ON public.branches;
+CREATE POLICY "branches_update_authorized"
+  ON public.branches FOR UPDATE
+  TO authenticated
+  USING (public.has_manager_permission('can_edit_locations'))
+  WITH CHECK (public.has_manager_permission('can_edit_locations'));
+
+DROP POLICY IF EXISTS "branches_delete_admin" ON public.branches;
+CREATE POLICY "branches_delete_admin"
+  ON public.branches FOR DELETE
+  TO authenticated
+  USING (public.get_my_role() = 'admin');
+
+-- USERS POLICIES
+DROP POLICY IF EXISTS "users_select_self_or_leadership" ON public.users;
+CREATE POLICY "users_select_self_or_leadership"
+  ON public.users FOR SELECT
+  TO authenticated
+  USING (
+    id = auth.uid()
+    OR public.get_my_role() IN ('admin', 'manager')
+  );
+
+DROP POLICY IF EXISTS "users_insert_authorized" ON public.users;
+CREATE POLICY "users_insert_authorized"
+  ON public.users FOR INSERT
+  TO authenticated
+  WITH CHECK (
+    public.get_my_role() = 'admin'
+    OR (
+      public.get_my_role() = 'manager'
+      AND public.has_manager_permission('can_manage_staff')
+      AND role = 'staff'
+    )
+  );
+
+DROP POLICY IF EXISTS "users_update_authorized" ON public.users;
+CREATE POLICY "users_update_authorized"
+  ON public.users FOR UPDATE
+  TO authenticated
+  USING (
+    public.get_my_role() = 'admin'
+    OR (
+      public.get_my_role() = 'manager'
+      AND public.has_manager_permission('can_manage_staff')
+      AND role <> 'admin'
+    )
+  )
+  WITH CHECK (
+    public.get_my_role() = 'admin'
+    OR (
+      public.get_my_role() = 'manager'
+      AND public.has_manager_permission('can_manage_staff')
+      AND role <> 'admin'
+    )
+  );
+
+DROP POLICY IF EXISTS "users_delete_admin" ON public.users;
+CREATE POLICY "users_delete_admin"
+  ON public.users FOR DELETE
+  TO authenticated
+  USING (public.get_my_role() = 'admin');
+
+-- MANAGER PERMISSIONS POLICIES
+DROP POLICY IF EXISTS "manager_permissions_select_authenticated" ON public.manager_permissions;
+CREATE POLICY "manager_permissions_select_authenticated"
+  ON public.manager_permissions FOR SELECT
+  TO authenticated
+  USING (true);
+
+DROP POLICY IF EXISTS "manager_permissions_update_admin" ON public.manager_permissions;
+CREATE POLICY "manager_permissions_update_admin"
+  ON public.manager_permissions FOR UPDATE
+  TO authenticated
+  USING (public.get_my_role() = 'admin')
+  WITH CHECK (public.get_my_role() = 'admin');
+
+DROP POLICY IF EXISTS "manager_permissions_insert_admin" ON public.manager_permissions;
+CREATE POLICY "manager_permissions_insert_admin"
+  ON public.manager_permissions FOR INSERT
+  TO authenticated
+  WITH CHECK (public.get_my_role() = 'admin');
+
+-- OTP VERIFICATIONS POLICIES (Admin read-only audit; RPCs manage OTP creation/verification securely)
+DROP POLICY IF EXISTS "otp_verifications_select_admin" ON public.otp_verifications;
+CREATE POLICY "otp_verifications_select_admin"
+  ON public.otp_verifications FOR SELECT
+  TO authenticated
+  USING (public.get_my_role() = 'admin');
+
+-- ATTENDANCE LOGS POLICIES
+DROP POLICY IF EXISTS "attendance_select_self_or_leadership" ON public.attendance_logs;
+CREATE POLICY "attendance_select_self_or_leadership"
+  ON public.attendance_logs FOR SELECT
+  TO authenticated
+  USING (
+    user_id = auth.uid()
+    OR public.get_my_role() IN ('admin', 'manager')
+  );
+
+DROP POLICY IF EXISTS "attendance_insert_self_or_authorized" ON public.attendance_logs;
+CREATE POLICY "attendance_insert_self_or_authorized"
+  ON public.attendance_logs FOR INSERT
+  TO authenticated
+  WITH CHECK (
+    user_id = auth.uid()
+    OR public.has_manager_permission('can_approve_attendance')
+  );
+
+DROP POLICY IF EXISTS "attendance_update_self_or_authorized" ON public.attendance_logs;
+CREATE POLICY "attendance_update_self_or_authorized"
+  ON public.attendance_logs FOR UPDATE
+  TO authenticated
+  USING (
+    user_id = auth.uid()
+    OR public.has_manager_permission('can_approve_attendance')
+  )
+  WITH CHECK (
+    user_id = auth.uid()
+    OR public.has_manager_permission('can_approve_attendance')
+  );
+
+DROP POLICY IF EXISTS "attendance_delete_admin" ON public.attendance_logs;
+CREATE POLICY "attendance_delete_admin"
+  ON public.attendance_logs FOR DELETE
+  TO authenticated
+  USING (public.get_my_role() = 'admin');
+
+-- PAYROLLS POLICIES
+DROP POLICY IF EXISTS "payrolls_select_self_or_authorized" ON public.payrolls;
+CREATE POLICY "payrolls_select_self_or_authorized"
+  ON public.payrolls FOR SELECT
+  TO authenticated
+  USING (
+    user_id = auth.uid()
+    OR public.has_manager_permission('can_view_payroll')
+  );
+
+DROP POLICY IF EXISTS "payrolls_insert_authorized" ON public.payrolls;
+CREATE POLICY "payrolls_insert_authorized"
+  ON public.payrolls FOR INSERT
+  TO authenticated
+  WITH CHECK (public.has_manager_permission('can_generate_payroll'));
+
+DROP POLICY IF EXISTS "payrolls_update_authorized" ON public.payrolls;
+CREATE POLICY "payrolls_update_authorized"
+  ON public.payrolls FOR UPDATE
+  TO authenticated
+  USING (public.has_manager_permission('can_generate_payroll'))
+  WITH CHECK (public.has_manager_permission('can_generate_payroll'));
+
+DROP POLICY IF EXISTS "payrolls_delete_admin" ON public.payrolls;
+CREATE POLICY "payrolls_delete_admin"
+  ON public.payrolls FOR DELETE
+  TO authenticated
+  USING (public.get_my_role() = 'admin');
+
+-- ============================================================================
+-- 9. STORAGE BUCKET SETUP ('attendance-selfies')
+-- ============================================================================
+INSERT INTO storage.buckets (id, name, public)
+VALUES ('attendance-selfies', 'attendance-selfies', true)
+ON CONFLICT (id) DO UPDATE SET public = true;
+
+DROP POLICY IF EXISTS "selfies_public_read" ON storage.objects;
+CREATE POLICY "selfies_public_read"
+  ON storage.objects FOR SELECT
+  TO public
+  USING (bucket_id = 'attendance-selfies');
+
+DROP POLICY IF EXISTS "selfies_authenticated_upload" ON storage.objects;
+CREATE POLICY "selfies_authenticated_upload"
+  ON storage.objects FOR INSERT
+  TO authenticated
+  WITH CHECK (
+    bucket_id = 'attendance-selfies'
+    AND (storage.foldername(name))[1] = auth.uid()::text
+  );
+
+DROP POLICY IF EXISTS "selfies_authenticated_update" ON storage.objects;
+CREATE POLICY "selfies_authenticated_update"
+  ON storage.objects FOR UPDATE
+  TO authenticated
+  USING (
+    bucket_id = 'attendance-selfies'
+    AND (storage.foldername(name))[1] = auth.uid()::text
+  );
+
+-- ============================================================================
+-- 10. CREATE YOUR FIRST ADMIN USER (Run once after setting email/phone/password)
+-- ============================================================================
+DO $$
+DECLARE
+  new_admin_id uuid := gen_random_uuid();
+  admin_email text := 'admin@company.com';
+  admin_phone text := '+919876543210';
+  admin_password text := 'Admin@123456';
+  default_branch_id uuid;
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM public.branches) THEN
+    INSERT INTO public.branches (name, address, latitude, longitude, radius_meters)
+    VALUES ('Headquarters Outlet', 'SG Highway, Ahmedabad', 23.0225, 72.5714, 150)
+    RETURNING id INTO default_branch_id;
+  ELSE
+    SELECT id INTO default_branch_id FROM public.branches LIMIT 1;
+  END IF;
+
+  IF NOT EXISTS (SELECT 1 FROM auth.users WHERE email = admin_email) THEN
+    INSERT INTO auth.users (
+      instance_id,
+      id,
+      aud,
+      role,
+      email,
+      phone,
+      encrypted_password,
+      email_confirmed_at,
+      phone_confirmed_at,
+      raw_app_meta_data,
+      raw_user_meta_data,
+      created_at,
+      updated_at,
+      confirmation_token,
+      email_change,
+      email_change_token_new,
+      recovery_token
+    )
+    VALUES (
+      '00000000-0000-0000-0000-000000000000',
+      new_admin_id,
+      'authenticated',
+      'authenticated',
+      admin_email,
+      admin_phone,
+      crypt(admin_password, gen_salt('bf')),
+      now(),
+      now(),
+      '{"provider":"email","providers":["email","phone"]}',
+      '{"full_name":"System Administrator","role":"admin"}',
+      now(),
+      now(),
+      '',
+      '',
+      '',
+      ''
+    );
+
+    INSERT INTO auth.identities (
+      id,
+      user_id,
+      identity_data,
+      provider,
+      provider_id,
+      last_sign_in_at,
+      created_at,
+      updated_at
+    )
+    VALUES (
+      gen_random_uuid(),
+      new_admin_id,
+      jsonb_build_object('sub', new_admin_id::text, 'email', admin_email),
+      'email',
+      new_admin_id::text,
+      now(),
+      now(),
+      now()
+    );
+
+    INSERT INTO public.users (
+      id,
+      full_name,
+      email,
+      phone,
+      role,
+      branch_id,
+      base_salary,
+      salary_type,
+      attendance_mode,
+      is_active
+    )
+    VALUES (
+      new_admin_id,
+      'System Administrator',
+      admin_email,
+      admin_phone,
+      'admin',
+      default_branch_id,
+      75000,
+      'monthly',
+      'both',
+      true
+    );
+  END IF;
+END $$;

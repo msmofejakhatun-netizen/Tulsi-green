@@ -1,0 +1,166 @@
+import type { AttendanceLog, UserProfile } from '@/types/database';
+
+export interface ComputedPayrollSummary {
+  user: UserProfile;
+  monthYear: string;
+  totalDaysInMonth: number;
+  presentCount: number;
+  halfDayCount: number;
+  lateCount: number;
+  absentCount: number;
+  effectivePresentDays: number;
+  workedHours: number;
+  overtimeHours: number;
+  overtimePay: number;
+  baseEarnedPay: number;
+  deductions: number;
+  netSalary: number;
+}
+
+export function getDaysInMonth(monthYear: string): number {
+  const [yearStr, monthStr] = monthYear.split('-');
+  const year = Number(yearStr);
+  const month = Number(monthStr);
+  if (!year || !month || month < 1 || month > 12) {
+    return 30;
+  }
+  return new Date(year, month, 0).getDate();
+}
+
+export function getCurrentMonthYear(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  return `${y}-${m}`;
+}
+
+export function getTodayLocalDate(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function formatMonthLabel(monthYear: string): string {
+  const [y, m] = monthYear.split('-').map(Number);
+  if (!y || !m) return monthYear;
+  return new Date(y, m - 1, 1).toLocaleDateString('en-IN', {
+    month: 'long',
+    year: 'numeric',
+  });
+}
+
+export function formatCurrency(amount: number): string {
+  return new Intl.NumberFormat('en-IN', {
+    style: 'currency',
+    currency: 'INR',
+    maximumFractionDigits: 2,
+  }).format(Number.isFinite(amount) ? amount : 0);
+}
+
+export function calculateWorkedHours(punchIn: string | null, punchOut: string | null): number {
+  if (!punchIn || !punchOut) return 0;
+  const start = new Date(punchIn).getTime();
+  const end = new Date(punchOut).getTime();
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return 0;
+  return Number(((end - start) / 3600000).toFixed(2));
+}
+
+export function computeEmployeePayroll(
+  user: UserProfile,
+  logs: AttendanceLog[],
+  monthYear: string,
+  options?: {
+    deductions?: number;
+    overtimeMultiplier?: number;
+    standardShiftHours?: number;
+  }
+): ComputedPayrollSummary {
+  const totalDaysInMonth = getDaysInMonth(monthYear);
+  const standardShiftHours = options?.standardShiftHours ?? 8;
+  const overtimeMultiplier = options?.overtimeMultiplier ?? 1.5;
+  const deductions = Math.max(0, Number(options?.deductions ?? 0));
+
+  // Count logs that are not rejected
+  const validLogs = logs.filter(
+    (log) => log.user_id === user.id && log.approval_status !== 'rejected'
+  );
+
+  let presentCount = 0;
+  let halfDayCount = 0;
+  let lateCount = 0;
+  let absentCount = 0;
+  let workedHours = 0;
+  let overtimeHours = 0;
+
+  for (const log of validLogs) {
+    if (log.status === 'present') {
+      presentCount += 1;
+    } else if (log.status === 'late') {
+      lateCount += 1;
+      presentCount += 1; // Late mark still counts as a worked day unless marked half_day
+    } else if (log.status === 'half_day') {
+      halfDayCount += 1;
+    } else if (log.status === 'absent') {
+      absentCount += 1;
+    }
+
+    const hrs = calculateWorkedHours(log.punch_in_time, log.punch_out_time);
+    if (hrs > 0) {
+      workedHours += hrs;
+      if (hrs > standardShiftHours) {
+        overtimeHours += hrs - standardShiftHours;
+      }
+    } else if (log.status === 'present' || log.status === 'late') {
+      workedHours += standardShiftHours;
+    } else if (log.status === 'half_day') {
+      workedHours += standardShiftHours / 2;
+    }
+  }
+
+  workedHours = Number(workedHours.toFixed(2));
+  overtimeHours = Number(overtimeHours.toFixed(2));
+
+  const effectivePresentDays = Number((presentCount + halfDayCount * 0.5).toFixed(2));
+  const baseSalary = Number(user.base_salary || 0);
+
+  let baseEarnedPay = 0;
+  let hourlyRate = 0;
+
+  if (user.salary_type === 'hourly') {
+    hourlyRate = baseSalary;
+    const regularHours = Math.max(0, workedHours - overtimeHours);
+    baseEarnedPay = hourlyRate * regularHours;
+  } else {
+    // Monthly formula: (Base Salary / Total Days in Month) * Effective Present Days
+    const perDayPay = totalDaysInMonth > 0 ? baseSalary / totalDaysInMonth : 0;
+    hourlyRate = perDayPay / standardShiftHours;
+    baseEarnedPay = perDayPay * effectivePresentDays;
+  }
+
+  const overtimePay = Number((overtimeHours * hourlyRate * overtimeMultiplier).toFixed(2));
+  baseEarnedPay = Number(baseEarnedPay.toFixed(2));
+
+  const netSalary = Math.max(
+    0,
+    Number((baseEarnedPay + overtimePay - deductions).toFixed(2))
+  );
+
+  return {
+    user,
+    monthYear,
+    totalDaysInMonth,
+    presentCount,
+    halfDayCount,
+    lateCount,
+    absentCount,
+    effectivePresentDays,
+    workedHours,
+    overtimeHours,
+    overtimePay,
+    baseEarnedPay,
+    deductions,
+    netSalary,
+  };
+}

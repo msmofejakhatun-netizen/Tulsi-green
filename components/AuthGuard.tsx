@@ -1,0 +1,160 @@
+'use client';
+
+import React, { useEffect, useState, useCallback } from 'react';
+import { useRouter } from 'next/navigation';
+import { AlertCircle } from 'lucide-react';
+import { supabase, isSupabaseConfigured } from '@/lib/supabase';
+import TulsiGreenLoader from '@/components/TulsiGreenLoader';
+import type { UserProfile, UserRole } from '@/types/database';
+
+interface AuthGuardProps {
+  allowedRoles: UserRole[];
+  children: (ctx: {
+    profile: UserProfile;
+    refreshProfile: () => Promise<void>;
+    signOut: () => Promise<void>;
+  }) => React.ReactNode;
+}
+
+export function getRoleDashboardPath(role: UserRole): string {
+  switch (role) {
+    case 'admin':
+      return '/admin';
+    case 'manager':
+      return '/manager';
+    case 'staff':
+    default:
+      return '/staff';
+  }
+}
+
+export default function AuthGuard({ allowedRoles, children }: AuthGuardProps) {
+  const router = useRouter();
+  const [loading, setLoading] = useState(true);
+  const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [authError, setAuthError] = useState<string | null>(null);
+
+  const allowedRolesKey = allowedRoles.join(',');
+
+  const loadAuthenticatedProfile = useCallback(async () => {
+    if (!isSupabaseConfigured) {
+      router.replace('/login');
+      return;
+    }
+
+    try {
+      const {
+        data: { session },
+        error: sessionError,
+      } = await supabase.auth.getSession();
+
+      if (sessionError || !session?.user) {
+        router.replace('/login');
+        return;
+      }
+
+      const { data: userRow, error: profileError } = await supabase
+        .from('users')
+        .select('*, branches(*)')
+        .eq('id', session.user.id)
+        .single();
+
+      if (profileError || !userRow) {
+        setAuthError(
+          'Your user profile could not be found in public.users. Contact your administrator.'
+        );
+        setLoading(false);
+        return;
+      }
+
+      const typedProfile = userRow as UserProfile;
+
+      if (!typedProfile.is_active) {
+        await supabase.auth.signOut();
+        router.replace('/login?reason=inactive');
+        return;
+      }
+
+      const allowed = allowedRolesKey.split(',') as UserRole[];
+      if (!allowed.includes(typedProfile.role)) {
+        router.replace(getRoleDashboardPath(typedProfile.role));
+        return;
+      }
+
+      setProfile(typedProfile);
+      setAuthError(null);
+      setLoading(false);
+    } catch {
+      router.replace('/login');
+    }
+  }, [allowedRolesKey, router]);
+
+  useEffect(() => {
+    let active = true;
+
+    void Promise.resolve().then(() => {
+      if (active) {
+        return loadAuthenticatedProfile();
+      }
+    });
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((event, session) => {
+      if (!active) return;
+      if (event === 'SIGNED_OUT' || !session) {
+        setProfile(null);
+        router.replace('/login');
+      } else if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') {
+        void loadAuthenticatedProfile();
+      }
+    });
+
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
+  }, [loadAuthenticatedProfile, router]);
+
+  const handleSignOut = useCallback(async () => {
+    await supabase.auth.signOut();
+    router.replace('/login');
+  }, [router]);
+
+  if (loading) {
+    return <TulsiGreenLoader message="Verifying Tulsi Green session..." />;
+  }
+
+  if (authError || !profile) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
+        <div className="max-w-md w-full bg-white border border-slate-200 rounded-xl p-6 text-center space-y-4">
+          <div className="w-11 h-11 rounded-full bg-red-50 text-red-600 flex items-center justify-center mx-auto">
+            <AlertCircle className="w-6 h-6" />
+          </div>
+          <h1 className="text-lg font-semibold text-slate-900">Access Verification Failed</h1>
+          <p className="text-sm text-slate-600">
+            {authError || 'Unable to verify your workspace permissions.'}
+          </p>
+          <button
+            type="button"
+            onClick={handleSignOut}
+            className="w-full py-2.5 px-4 rounded-lg bg-[#0F5132] hover:bg-[#15803D] text-white text-sm font-medium transition-colors"
+          >
+            Return to Login
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <>
+      {children({
+        profile,
+        refreshProfile: loadAuthenticatedProfile,
+        signOut: handleSignOut,
+      })}
+    </>
+  );
+}

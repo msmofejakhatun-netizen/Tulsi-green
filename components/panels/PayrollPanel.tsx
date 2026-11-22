@@ -1,0 +1,398 @@
+'use client';
+
+import React, { useEffect, useState, useCallback } from 'react';
+import {
+  FileText,
+  Calculator,
+  CheckCircle2,
+  Clock,
+  AlertCircle,
+  Loader2,
+} from 'lucide-react';
+import { supabase } from '@/lib/supabase';
+import {
+  computeEmployeePayroll,
+  formatCurrency,
+  formatMonthLabel,
+  getCurrentMonthYear,
+} from '@/lib/payroll';
+import SalarySlipModal, { type SalarySlipData } from '@/components/SalarySlipModal';
+import type { AttendanceLog, Branch, PayrollRecord, UserProfile } from '@/types/database';
+
+interface PayrollPanelProps {
+  canGenerate: boolean;
+}
+
+export default function PayrollPanel({ canGenerate }: PayrollPanelProps) {
+  const [monthYear, setMonthYear] = useState(getCurrentMonthYear());
+  const [branchFilter, setBranchFilter] = useState('all');
+
+  const [users, setUsers] = useState<UserProfile[]>([]);
+  const [branches, setBranches] = useState<Branch[]>([]);
+  const [logs, setLogs] = useState<AttendanceLog[]>([]);
+  const [savedPayrolls, setSavedPayrolls] = useState<PayrollRecord[]>([]);
+  const [deductionOverrides, setDeductionOverrides] = useState<Record<string, number>>({});
+
+  const [loading, setLoading] = useState(true);
+  const [generating, setGenerating] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<string | null>(null);
+  const [activeSlip, setActiveSlip] = useState<SalarySlipData | null>(null);
+
+  const loadPayrollData = useCallback(async () => {
+    await Promise.resolve();
+    setLoading(true);
+    setError(null);
+    try {
+      const [y, m] = monthYear.split('-').map(Number);
+      const lastDay = new Date(y, m, 0).getDate();
+      const startDate = `${monthYear}-01`;
+      const endDate = `${monthYear}-${String(lastDay).padStart(2, '0')}`;
+
+      const [usersRes, branchesRes, logsRes, payrollsRes] = await Promise.all([
+        supabase.from('users').select('*, branches(*)').eq('is_active', true).order('full_name'),
+        supabase.from('branches').select('*').order('name'),
+        supabase
+          .from('attendance_logs')
+          .select('*')
+          .gte('date', startDate)
+          .lte('date', endDate),
+        supabase.from('payrolls').select('*').eq('month_year', monthYear),
+      ]);
+
+      if (usersRes.error) throw usersRes.error;
+      if (branchesRes.error) throw branchesRes.error;
+      if (logsRes.error) throw logsRes.error;
+      if (payrollsRes.error) throw payrollsRes.error;
+
+      const loadedPayrolls = (payrollsRes.data as PayrollRecord[]) ?? [];
+      setUsers((usersRes.data as UserProfile[]) ?? []);
+      setBranches((branchesRes.data as Branch[]) ?? []);
+      setLogs((logsRes.data as AttendanceLog[]) ?? []);
+      setSavedPayrolls(loadedPayrolls);
+
+      const initialDeductions: Record<string, number> = {};
+      for (const p of loadedPayrolls) {
+        initialDeductions[p.user_id] = Number(p.deductions || 0);
+      }
+      setDeductionOverrides(initialDeductions);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load payroll data.');
+    } finally {
+      setLoading(false);
+    }
+  }, [monthYear]);
+
+  useEffect(() => {
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active) return loadPayrollData();
+    });
+    return () => {
+      active = false;
+    };
+  }, [loadPayrollData]);
+
+  const filteredUsers = users.filter(
+    (u) => branchFilter === 'all' || u.branch_id === branchFilter
+  );
+
+  const computedRows = filteredUsers.map((user) => {
+    const existing = savedPayrolls.find((p) => p.user_id === user.id) || null;
+    const deductions = deductionOverrides[user.id] ?? Number(existing?.deductions ?? 0);
+    const summary = computeEmployeePayroll(user, logs, monthYear, { deductions });
+    return { user, summary, existing };
+  });
+
+  const totalNetPayroll = computedRows.reduce((acc, r) => acc + r.summary.netSalary, 0);
+
+  const handleGeneratePayroll = async () => {
+    if (!canGenerate || computedRows.length === 0) return;
+    setGenerating(true);
+    setError(null);
+    setFeedback(null);
+
+    try {
+      const payload = computedRows.map(({ user, summary, existing }) => ({
+        user_id: user.id,
+        month_year: monthYear,
+        total_days: summary.totalDaysInMonth,
+        present_days: summary.effectivePresentDays,
+        overtime_hours: summary.overtimeHours,
+        deductions: summary.deductions,
+        net_salary: summary.netSalary,
+        payment_status: existing?.payment_status ?? 'pending',
+      }));
+
+      const { error: upsertErr } = await supabase
+        .from('payrolls')
+        .upsert(payload, { onConflict: 'user_id,month_year' });
+
+      if (upsertErr) throw upsertErr;
+      setFeedback(
+        `Processed payroll for ${payload.length} employees for ${formatMonthLabel(monthYear)}.`
+      );
+      await loadPayrollData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to process payroll.');
+    } finally {
+      setGenerating(false);
+    }
+  };
+
+  const handleTogglePaymentStatus = async (record: PayrollRecord) => {
+    if (!canGenerate) return;
+    const nextStatus = record.payment_status === 'paid' ? 'pending' : 'paid';
+    setError(null);
+    try {
+      const { error: updateErr } = await supabase
+        .from('payrolls')
+        .update({ payment_status: nextStatus })
+        .eq('id', record.id);
+      if (updateErr) throw updateErr;
+      setSavedPayrolls((prev) =>
+        prev.map((p) => (p.id === record.id ? { ...p, payment_status: nextStatus } : p))
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to update payment status.');
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 className="text-xl font-bold text-slate-900">Automated Payroll Engine</h2>
+          <p className="text-sm text-slate-500 mt-0.5">
+            Formula: (Base Salary / Days in Month) × Effective Present Days + Overtime − Deductions
+          </p>
+        </div>
+
+        {canGenerate && (
+          <button
+            type="button"
+            onClick={handleGeneratePayroll}
+            disabled={generating || loading || computedRows.length === 0}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#0F5132] hover:bg-[#15803D] disabled:bg-slate-400 text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0 self-start sm:self-auto"
+          >
+            {generating ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <Calculator className="w-4 h-4" />
+            )}
+            <span>Generate / Process Payroll</span>
+          </button>
+        )}
+      </div>
+
+      {feedback && (
+        <div className="flex items-center gap-2.5 p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-sm text-emerald-800">
+          <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
+          <span>{feedback}</span>
+        </div>
+      )}
+
+      {error && (
+        <div className="flex items-center gap-2.5 p-3.5 rounded-xl bg-red-50 border border-red-200 text-sm text-red-700">
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
+
+      {/* Controls & Summary Strip */}
+      <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center gap-3">
+          <div>
+            <label className="block text-[11px] font-medium text-slate-500 mb-1">
+              Pay Period
+            </label>
+            <input
+              type="month"
+              value={monthYear}
+              onChange={(e) => setMonthYear(e.target.value)}
+              className="px-3 py-1.5 text-xs font-mono border border-slate-200 rounded-lg"
+            />
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-medium text-slate-500 mb-1">
+              Branch Filter
+            </label>
+            <select
+              value={branchFilter}
+              onChange={(e) => setBranchFilter(e.target.value)}
+              className="px-3 py-1.5 text-xs border border-slate-200 rounded-lg bg-white"
+            >
+              <option value="all">All Branches</option>
+              {branches.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-6 text-right">
+          <div>
+            <p className="text-xs text-slate-500">Employees Included</p>
+            <p className="text-base font-bold font-mono tabular-nums text-slate-900">
+              {computedRows.length}
+            </p>
+          </div>
+          <div className="pl-6 border-l border-slate-200">
+            <p className="text-xs text-slate-500">Total Net Payout ({formatMonthLabel(monthYear)})</p>
+            <p className="text-lg font-bold font-mono tabular-nums text-[#0F5132]">
+              {formatCurrency(totalNetPayroll)}
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* Payroll Table */}
+      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+        {loading ? (
+          <div className="p-6 space-y-3">
+            {[1, 2, 3, 4].map((r) => (
+              <div key={r} className="h-12 bg-slate-100 rounded-lg animate-pulse" />
+            ))}
+          </div>
+        ) : computedRows.length === 0 ? (
+          <div className="p-10 text-center">
+            <p className="text-sm font-medium text-slate-700">No active employees to calculate</p>
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-500">
+                <tr>
+                  <th className="text-left font-semibold px-4 py-3">Employee</th>
+                  <th className="text-right font-semibold px-4 py-3">Base Rate</th>
+                  <th className="text-right font-semibold px-4 py-3">Present / Half / Late</th>
+                  <th className="text-right font-semibold px-4 py-3">Overtime</th>
+                  <th className="text-right font-semibold px-4 py-3">Deductions</th>
+                  <th className="text-right font-semibold px-4 py-3">Net Salary</th>
+                  <th className="text-left font-semibold px-4 py-3">Payout Status</th>
+                  <th className="text-right font-semibold px-4 py-3">Slip</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200">
+                {computedRows.map(({ user, summary, existing }) => (
+                  <tr key={user.id} className="hover:bg-slate-50/80 transition-colors">
+                    <td className="px-4 py-3">
+                      <p className="font-semibold text-slate-900">{user.full_name}</p>
+                      <p className="text-xs text-slate-500">
+                        {user.branches?.name || 'Unassigned'} · {user.salary_type}
+                      </p>
+                    </td>
+                    <td className="px-4 py-3 text-right font-mono tabular-nums text-xs text-slate-700">
+                      {formatCurrency(Number(user.base_salary || 0))}
+                    </td>
+                    <td className="px-4 py-3 text-right font-mono tabular-nums text-xs text-slate-700">
+                      <span className="font-semibold text-slate-900">
+                        {summary.effectivePresentDays}
+                      </span>
+                      <span className="text-slate-400">
+                        /{summary.totalDaysInMonth}d
+                      </span>
+                      <div className="text-[11px] text-slate-400">
+                        H:{summary.halfDayCount} · L:{summary.lateCount}
+                      </div>
+                    </td>
+                    <td className="px-4 py-3 text-right font-mono tabular-nums text-xs text-slate-700">
+                      <div>{summary.overtimeHours}h</div>
+                      <div className="text-[11px] text-emerald-700">
+                        +{formatCurrency(summary.overtimePay)}
+                      </div>
+                    </td>
+                    <td className="px-4 py-3 text-right">
+                      <input
+                        type="number"
+                        min="0"
+                        step="50"
+                        disabled={!canGenerate}
+                        value={summary.deductions}
+                        onChange={(e) =>
+                          setDeductionOverrides((prev) => ({
+                            ...prev,
+                            [user.id]: Math.max(0, Number(e.target.value || 0)),
+                          }))
+                        }
+                        className="w-24 text-right px-2 py-1 text-xs font-mono tabular-nums border border-slate-200 rounded-md disabled:bg-slate-50"
+                      />
+                    </td>
+                    <td className="px-4 py-3 text-right font-mono tabular-nums text-sm font-bold text-slate-900">
+                      {formatCurrency(summary.netSalary)}
+                    </td>
+                    <td className="px-4 py-3 text-xs">
+                      {existing ? (
+                        canGenerate ? (
+                          <button
+                            type="button"
+                            onClick={() => handleTogglePaymentStatus(existing)}
+                            className={`inline-flex items-center gap-1 font-medium hover:underline ${
+                              existing.payment_status === 'paid'
+                                ? 'text-emerald-700'
+                                : 'text-amber-700'
+                            }`}
+                          >
+                            {existing.payment_status === 'paid' ? (
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                            ) : (
+                              <Clock className="w-3.5 h-3.5" />
+                            )}
+                            <span className="capitalize">{existing.payment_status}</span>
+                          </button>
+                        ) : (
+                          <span
+                            className={`font-medium capitalize ${
+                              existing.payment_status === 'paid'
+                                ? 'text-emerald-700'
+                                : 'text-amber-700'
+                            }`}
+                          >
+                            {existing.payment_status}
+                          </span>
+                        )
+                      ) : (
+                        <span className="text-slate-400">Draft</span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 text-right">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setActiveSlip({
+                            employee: user,
+                            monthYear,
+                            totalDays: summary.totalDaysInMonth,
+                            presentDays: summary.effectivePresentDays,
+                            halfDays: summary.halfDayCount,
+                            lateMarks: summary.lateCount,
+                            overtimeHours: summary.overtimeHours,
+                            overtimePay: summary.overtimePay,
+                            baseEarnedPay: summary.baseEarnedPay,
+                            deductions: summary.deductions,
+                            netSalary: summary.netSalary,
+                            paymentStatus: existing?.payment_status ?? 'pending',
+                            payrollRecord: existing,
+                          })
+                        }
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-700 text-xs font-medium transition-colors whitespace-nowrap"
+                      >
+                        <FileText className="w-3.5 h-3.5" />
+                        <span>Salary Slip</span>
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      <SalarySlipModal slip={activeSlip} onClose={() => setActiveSlip(null)} />
+    </div>
+  );
+}

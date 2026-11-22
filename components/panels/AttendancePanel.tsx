@@ -1,0 +1,643 @@
+'use client';
+
+import React, { useEffect, useState, useCallback } from 'react';
+import {
+  Search,
+  MapPin,
+  Check,
+  X,
+  Camera,
+  Calendar,
+  AlertCircle,
+  CheckCircle2,
+  Plus,
+  Loader2,
+} from 'lucide-react';
+import { supabase } from '@/lib/supabase';
+import { getGoogleMapsUrl } from '@/lib/geo';
+import { calculateWorkedHours, getTodayLocalDate, getCurrentMonthYear } from '@/lib/payroll';
+import type {
+  ApprovalStatus,
+  AttendanceLog,
+  AttendanceStatus,
+  Branch,
+  UserProfile,
+} from '@/types/database';
+
+interface AttendancePanelProps {
+  canApprove: boolean;
+}
+
+export default function AttendancePanel({ canApprove }: AttendancePanelProps) {
+  const [logs, setLogs] = useState<AttendanceLog[]>([]);
+  const [branches, setBranches] = useState<Branch[]>([]);
+  const [users, setUsers] = useState<UserProfile[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<string | null>(null);
+
+  const [filterMode, setFilterMode] = useState<'date' | 'month'>('month');
+  const [selectedDate, setSelectedDate] = useState(getTodayLocalDate());
+  const [selectedMonth, setSelectedMonth] = useState(getCurrentMonthYear());
+  const [branchFilter, setBranchFilter] = useState('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | AttendanceStatus>('all');
+  const [approvalFilter, setApprovalFilter] = useState<'all' | ApprovalStatus>('all');
+  const [search, setSearch] = useState('');
+
+  const [selfieModalLog, setSelfieModalLog] = useState<AttendanceLog | null>(null);
+  const [manualModalOpen, setManualModalOpen] = useState(false);
+  const [manualUserId, setManualUserId] = useState('');
+  const [manualDate, setManualDate] = useState(getTodayLocalDate());
+  const [manualStatus, setManualStatus] = useState<AttendanceStatus>('absent');
+  const [savingManual, setSavingManual] = useState(false);
+
+  const loadAttendance = useCallback(async () => {
+    await Promise.resolve();
+    setLoading(true);
+    setError(null);
+    try {
+      let query = supabase
+        .from('attendance_logs')
+        .select('*, users(id, full_name, email, phone, role, branch_id), branches(id, name)')
+        .order('date', { ascending: false })
+        .order('punch_in_time', { ascending: false });
+
+      if (filterMode === 'date' && selectedDate) {
+        query = query.eq('date', selectedDate);
+      } else if (filterMode === 'month' && selectedMonth) {
+        const [y, m] = selectedMonth.split('-').map(Number);
+        const lastDay = new Date(y, m, 0).getDate();
+        const startDate = `${selectedMonth}-01`;
+        const endDate = `${selectedMonth}-${String(lastDay).padStart(2, '0')}`;
+        query = query.gte('date', startDate).lte('date', endDate);
+      }
+
+      const [logsRes, branchesRes, usersRes] = await Promise.all([
+        query,
+        supabase.from('branches').select('*').order('name'),
+        supabase.from('users').select('*').eq('is_active', true).order('full_name'),
+      ]);
+
+      if (logsRes.error) throw logsRes.error;
+      if (branchesRes.error) throw branchesRes.error;
+      if (usersRes.error) throw usersRes.error;
+
+      setLogs((logsRes.data as AttendanceLog[]) ?? []);
+      setBranches((branchesRes.data as Branch[]) ?? []);
+      const fetchedUsers = (usersRes.data as UserProfile[]) ?? [];
+      setUsers(fetchedUsers);
+      if (fetchedUsers.length > 0 && !manualUserId) {
+        setManualUserId(fetchedUsers[0].id);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load attendance logs.');
+    } finally {
+      setLoading(false);
+    }
+  }, [filterMode, selectedDate, selectedMonth, manualUserId]);
+
+  useEffect(() => {
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active) return loadAttendance();
+    });
+    return () => {
+      active = false;
+    };
+  }, [loadAttendance]);
+
+  const handleApprovalUpdate = async (logId: string, approvalStatus: ApprovalStatus) => {
+    if (!canApprove) return;
+    setError(null);
+    setFeedback(null);
+    try {
+      const { error: updateErr } = await supabase
+        .from('attendance_logs')
+        .update({ approval_status: approvalStatus })
+        .eq('id', logId);
+
+      if (updateErr) throw updateErr;
+      setLogs((prev) =>
+        prev.map((l) => (l.id === logId ? { ...l, approval_status: approvalStatus } : l))
+      );
+      setFeedback(`Attendance log marked as ${approvalStatus}.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to update approval status.');
+    }
+  };
+
+  const handleStatusUpdate = async (logId: string, nextStatus: AttendanceStatus) => {
+    if (!canApprove) return;
+    setError(null);
+    try {
+      const { error: updateErr } = await supabase
+        .from('attendance_logs')
+        .update({ status: nextStatus })
+        .eq('id', logId);
+      if (updateErr) throw updateErr;
+      setLogs((prev) => prev.map((l) => (l.id === logId ? { ...l, status: nextStatus } : l)));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to update attendance status.');
+    }
+  };
+
+  const handleCreateManualLog = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!canApprove || !manualUserId || !manualDate) return;
+    setSavingManual(true);
+    setError(null);
+    setFeedback(null);
+
+    try {
+      const targetUser = users.find((u) => u.id === manualUserId);
+      const nowIso = new Date(`${manualDate}T09:00:00`).toISOString();
+      const outIso =
+        manualStatus === 'present' || manualStatus === 'late'
+          ? new Date(`${manualDate}T17:30:00`).toISOString()
+          : manualStatus === 'half_day'
+            ? new Date(`${manualDate}T13:00:00`).toISOString()
+            : null;
+
+      const { error: upsertErr } = await supabase.from('attendance_logs').upsert(
+        {
+          user_id: manualUserId,
+          branch_id: targetUser?.branch_id || null,
+          date: manualDate,
+          punch_in_time: manualStatus === 'absent' ? null : nowIso,
+          punch_out_time: outIso,
+          status: manualStatus,
+          approval_status: 'approved',
+        },
+        { onConflict: 'user_id,date' }
+      );
+
+      if (upsertErr) throw upsertErr;
+
+      setManualModalOpen(false);
+      setFeedback(`Recorded ${manualStatus.replace('_', ' ')} log for ${targetUser?.full_name || 'employee'}.`);
+      await loadAttendance();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to save manual attendance log.');
+    } finally {
+      setSavingManual(false);
+    }
+  };
+
+  const filteredLogs = logs.filter((log) => {
+    const matchesBranch = branchFilter === 'all' || log.branch_id === branchFilter;
+    const matchesStatus = statusFilter === 'all' || log.status === statusFilter;
+    const matchesApproval =
+      approvalFilter === 'all' || log.approval_status === approvalFilter;
+    const q = search.trim().toLowerCase();
+    const matchesSearch =
+      !q ||
+      (log.users?.full_name || '').toLowerCase().includes(q) ||
+      (log.users?.email || '').toLowerCase().includes(q);
+    return matchesBranch && matchesStatus && matchesApproval && matchesSearch;
+  });
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 className="text-xl font-bold text-slate-900">Attendance Verification Logs</h2>
+          <p className="text-sm text-slate-500 mt-0.5">
+            Inspect live GPS punch coordinates, WebRTC selfies, and approve daily shifts
+          </p>
+        </div>
+
+        {canApprove && (
+          <button
+            type="button"
+            onClick={() => setManualModalOpen(true)}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#0F5132] hover:bg-[#15803D] text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0 self-start sm:self-auto"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Mark Manual / Absent</span>
+          </button>
+        )}
+      </div>
+
+      {feedback && (
+        <div className="flex items-center gap-2.5 p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-sm text-emerald-800">
+          <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
+          <span>{feedback}</span>
+        </div>
+      )}
+
+      {error && (
+        <div className="flex items-center gap-2.5 p-3.5 rounded-xl bg-red-50 border border-red-200 text-sm text-red-700">
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
+
+      {/* Filter Bar */}
+      <div className="bg-white border border-slate-200 rounded-xl p-4 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-3">
+        <div className="relative">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search employee..."
+            className="w-full pl-9 pr-3 py-2 text-xs border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-[#15803D]"
+          />
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          <select
+            value={filterMode}
+            onChange={(e) => setFilterMode(e.target.value as 'date' | 'month')}
+            className="px-2.5 py-2 text-xs border border-slate-200 rounded-lg bg-white"
+          >
+            <option value="month">Month</option>
+            <option value="date">Day</option>
+          </select>
+          {filterMode === 'month' ? (
+            <input
+              type="month"
+              value={selectedMonth}
+              onChange={(e) => setSelectedMonth(e.target.value)}
+              className="flex-1 px-2.5 py-2 text-xs font-mono border border-slate-200 rounded-lg"
+            />
+          ) : (
+            <input
+              type="date"
+              value={selectedDate}
+              onChange={(e) => setSelectedDate(e.target.value)}
+              className="flex-1 px-2.5 py-2 text-xs font-mono border border-slate-200 rounded-lg"
+            />
+          )}
+        </div>
+
+        <select
+          value={branchFilter}
+          onChange={(e) => setBranchFilter(e.target.value)}
+          className="px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white"
+        >
+          <option value="all">All Branches</option>
+          {branches.map((b) => (
+            <option key={b.id} value={b.id}>
+              {b.name}
+            </option>
+          ))}
+        </select>
+
+        <select
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value as 'all' | AttendanceStatus)}
+          className="px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white"
+        >
+          <option value="all">All Statuses</option>
+          <option value="present">Present</option>
+          <option value="late">Late</option>
+          <option value="half_day">Half-Day</option>
+          <option value="absent">Absent</option>
+        </select>
+
+        <select
+          value={approvalFilter}
+          onChange={(e) => setApprovalFilter(e.target.value as 'all' | ApprovalStatus)}
+          className="px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white"
+        >
+          <option value="all">All Approvals</option>
+          <option value="pending">Pending Review</option>
+          <option value="approved">Approved</option>
+          <option value="rejected">Rejected</option>
+        </select>
+      </div>
+
+      {/* Logs Table */}
+      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+        {loading ? (
+          <div className="p-6 space-y-3">
+            {[1, 2, 3, 4].map((r) => (
+              <div key={r} className="h-12 bg-slate-100 rounded-lg animate-pulse" />
+            ))}
+          </div>
+        ) : filteredLogs.length === 0 ? (
+          <div className="p-12 text-center">
+            <Calendar className="w-8 h-8 text-slate-300 mx-auto mb-2.5" />
+            <p className="text-sm font-medium text-slate-700">No attendance logs found</p>
+            <p className="text-xs text-slate-500 mt-1">
+              Try selecting another month, day, or branch filter.
+            </p>
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-500">
+                <tr>
+                  <th className="text-left font-semibold px-4 py-3">Employee</th>
+                  <th className="text-left font-semibold px-4 py-3">Date</th>
+                  <th className="text-left font-semibold px-4 py-3">In / Out</th>
+                  <th className="text-left font-semibold px-4 py-3">Selfie &amp; Map</th>
+                  <th className="text-left font-semibold px-4 py-3">Status</th>
+                  <th className="text-left font-semibold px-4 py-3">Approval</th>
+                  {canApprove && (
+                    <th className="text-right font-semibold px-4 py-3">Review Actions</th>
+                  )}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200">
+                {filteredLogs.map((log) => {
+                  const hours = calculateWorkedHours(log.punch_in_time, log.punch_out_time);
+                  const hasSelfie = Boolean(log.punch_in_selfie_url || log.punch_out_selfie_url);
+                  const hasCoords =
+                    log.punch_in_lat !== null && log.punch_in_lng !== null;
+
+                  return (
+                    <tr key={log.id} className="hover:bg-slate-50/80 transition-colors">
+                      <td className="px-4 py-3">
+                        <p className="font-semibold text-slate-900">
+                          {log.users?.full_name || 'Employee'}
+                        </p>
+                        <p className="text-xs text-slate-500">
+                          {log.branches?.name || 'No branch'}
+                        </p>
+                      </td>
+                      <td className="px-4 py-3 font-mono tabular-nums text-xs text-slate-700 whitespace-nowrap">
+                        {log.date}
+                      </td>
+                      <td className="px-4 py-3 font-mono tabular-nums text-xs text-slate-700 whitespace-nowrap">
+                        <div>
+                          {log.punch_in_time
+                            ? new Date(log.punch_in_time).toLocaleTimeString('en-IN', {
+                                hour: '2-digit',
+                                minute: '2-digit',
+                              })
+                            : '—'}{' '}
+                          →{' '}
+                          {log.punch_out_time
+                            ? new Date(log.punch_out_time).toLocaleTimeString('en-IN', {
+                                hour: '2-digit',
+                                minute: '2-digit',
+                              })
+                            : 'Active'}
+                        </div>
+                        {hours > 0 && (
+                          <div className="text-[11px] text-slate-400 mt-0.5">{hours} hrs</div>
+                        )}
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex items-center gap-2.5">
+                          {hasSelfie ? (
+                            <button
+                              type="button"
+                              onClick={() => setSelfieModalLog(log)}
+                              className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 hover:text-[#0F5132] transition-colors whitespace-nowrap"
+                            >
+                              {log.punch_in_selfie_url ? (
+                                // eslint-disable-next-line @next/next/no-img-element
+                                <img
+                                  src={log.punch_in_selfie_url}
+                                  alt="Selfie thumbnail"
+                                  className="w-7 h-7 rounded-md object-cover border border-slate-200"
+                                  referrerPolicy="no-referrer"
+                                />
+                              ) : (
+                                <Camera className="w-4 h-4" />
+                              )}
+                              <span>View Selfie</span>
+                            </button>
+                          ) : (
+                            <span className="text-xs text-slate-400">No selfie</span>
+                          )}
+
+                          {hasCoords && (
+                            <>
+                              <span className="text-slate-300">·</span>
+                              <a
+                                href={getGoogleMapsUrl(log.punch_in_lat!, log.punch_in_lng!)}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 text-xs font-medium text-[#0F5132] hover:underline whitespace-nowrap"
+                              >
+                                <MapPin className="w-3.5 h-3.5" />
+                                <span>View on Map</span>
+                              </a>
+                            </>
+                          )}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 text-xs">
+                        {canApprove ? (
+                          <select
+                            value={log.status}
+                            onChange={(e) =>
+                              handleStatusUpdate(log.id, e.target.value as AttendanceStatus)
+                            }
+                            className="px-2 py-1 text-xs font-medium border border-slate-200 rounded-md bg-white capitalize"
+                          >
+                            <option value="present">Present</option>
+                            <option value="late">Late</option>
+                            <option value="half_day">Half-Day</option>
+                            <option value="absent">Absent</option>
+                          </select>
+                        ) : (
+                          <span className="font-medium capitalize text-slate-800">
+                            {log.status.replace('_', ' ')}
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-xs font-medium capitalize">
+                        <span
+                          className={
+                            log.approval_status === 'approved'
+                              ? 'text-emerald-700'
+                              : log.approval_status === 'rejected'
+                                ? 'text-red-600'
+                                : 'text-amber-700'
+                          }
+                        >
+                          {log.approval_status}
+                        </span>
+                      </td>
+                      {canApprove && (
+                        <td className="px-4 py-3 text-right">
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => handleApprovalUpdate(log.id, 'approved')}
+                              disabled={log.approval_status === 'approved'}
+                              title="Approve"
+                              className="p-1.5 rounded-lg border border-slate-200 text-emerald-700 hover:bg-emerald-50 disabled:opacity-40 transition-colors"
+                            >
+                              <Check className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleApprovalUpdate(log.id, 'rejected')}
+                              disabled={log.approval_status === 'rejected'}
+                              title="Reject"
+                              className="p-1.5 rounded-lg border border-slate-200 text-red-600 hover:bg-red-50 disabled:opacity-40 transition-colors"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </td>
+                      )}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {/* Selfie Inspection Modal */}
+      {selfieModalLog && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="bg-white border border-slate-200 rounded-xl w-full max-w-2xl shadow-xl overflow-hidden">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200">
+              <div>
+                <h3 className="text-base font-semibold text-slate-900">
+                  Selfie Verification — {selfieModalLog.users?.full_name}
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5 font-mono tabular-nums">
+                  Date: {selfieModalLog.date}
+                  {selfieModalLog.punch_in_lat !== null && selfieModalLog.punch_in_lng !== null
+                    ? ` · GPS: ${selfieModalLog.punch_in_lat.toFixed(5)}, ${selfieModalLog.punch_in_lng.toFixed(5)}`
+                    : ''}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelfieModalLog(null)}
+                className="p-2 rounded-lg text-slate-500 hover:bg-slate-100"
+                aria-label="Close selfie preview"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-6 grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <p className="text-xs font-semibold text-slate-700">Punch-In Selfie</p>
+                {selfieModalLog.punch_in_selfie_url ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={selfieModalLog.punch_in_selfie_url}
+                    alt="Punch in selfie"
+                    className="w-full aspect-square object-cover rounded-xl border border-slate-200 bg-slate-100"
+                    referrerPolicy="no-referrer"
+                  />
+                ) : (
+                  <div className="w-full aspect-square rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-center text-xs text-slate-400">
+                    No punch-in selfie
+                  </div>
+                )}
+              </div>
+
+              <div className="space-y-2">
+                <p className="text-xs font-semibold text-slate-700">Punch-Out Selfie</p>
+                {selfieModalLog.punch_out_selfie_url ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={selfieModalLog.punch_out_selfie_url}
+                    alt="Punch out selfie"
+                    className="w-full aspect-square object-cover rounded-xl border border-slate-200 bg-slate-100"
+                    referrerPolicy="no-referrer"
+                  />
+                ) : (
+                  <div className="w-full aspect-square rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-center text-xs text-slate-400">
+                    No punch-out selfie recorded
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Manual / Absent Modal */}
+      {manualModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="bg-white border border-slate-200 rounded-xl w-full max-w-md shadow-xl">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200">
+              <h3 className="text-base font-semibold text-slate-900">Record Manual Attendance</h3>
+              <button
+                type="button"
+                onClick={() => setManualModalOpen(false)}
+                className="p-2 rounded-lg text-slate-500 hover:bg-slate-100"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form onSubmit={handleCreateManualLog} className="p-6 space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Employee
+                </label>
+                <select
+                  required
+                  value={manualUserId}
+                  onChange={(e) => setManualUserId(e.target.value)}
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white"
+                >
+                  {users.map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {u.full_name} ({u.role})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Date</label>
+                <input
+                  type="date"
+                  required
+                  value={manualDate}
+                  onChange={(e) => setManualDate(e.target.value)}
+                  className="w-full px-3 py-2 text-sm font-mono border border-slate-200 rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Attendance Status
+                </label>
+                <select
+                  value={manualStatus}
+                  onChange={(e) => setManualStatus(e.target.value as AttendanceStatus)}
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white"
+                >
+                  <option value="absent">Absent</option>
+                  <option value="present">Present (Full Day)</option>
+                  <option value="half_day">Half-Day</option>
+                  <option value="late">Late</option>
+                </select>
+              </div>
+              <div className="pt-3 border-t border-slate-200 flex justify-end gap-3">
+                <button
+                  type="button"
+                  onClick={() => setManualModalOpen(false)}
+                  className="px-4 py-2 text-xs font-medium rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingManual}
+                  className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg bg-[#0F5132] hover:bg-[#15803D] text-white"
+                >
+                  {savingManual && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>Save Entry</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

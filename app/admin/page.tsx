@@ -1,0 +1,68 @@
+'use client';
+
+import React, { useState } from 'react';
+import {
+  LayoutDashboard,
+  ClipboardCheck,
+  Wallet,
+  Users,
+  MapPin,
+  ShieldCheck,
+} from 'lucide-react';
+import AuthGuard from '@/components/AuthGuard';
+import DashboardShell, { type NavItem } from '@/components/DashboardShell';
+import SetupGuideModal from '@/components/SetupGuideModal';
+import OverviewPanel from '@/components/panels/OverviewPanel';
+import AttendancePanel from '@/components/panels/AttendancePanel';
+import PayrollPanel from '@/components/panels/PayrollPanel';
+import UsersPanel from '@/components/panels/UsersPanel';
+import BranchesPanel from '@/components/panels/BranchesPanel';
+import ManagerPermissionsPanel from '@/components/panels/ManagerPermissionsPanel';
+
+const ADMIN_NAV_ITEMS: NavItem[] = [
+  { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+  { id: 'attendance', label: 'Attendance Logs', icon: ClipboardCheck },
+  { id: 'payroll', label: 'Payroll Engine', icon: Wallet },
+  { id: 'users', label: 'Staff & Users', icon: Users },
+  { id: 'branches', label: 'Branches & Geofencing', icon: MapPin },
+  { id: 'permissions', label: 'Manager Permissions', icon: ShieldCheck },
+];
+
+export default function AdminDashboardPage() {
+  const [activeTab, setActiveTab] = useState('overview');
+  const [setupOpen, setSetupOpen] = useState(false);
+
+  return (
+    <AuthGuard allowedRoles={['admin']}>
+      {({ profile, signOut }) => (
+        <>
+          <DashboardShell
+            profile={profile}
+            navItems={ADMIN_NAV_ITEMS}
+            activeTab={activeTab}
+            onTabChange={setActiveTab}
+            onSignOut={signOut}
+            onOpenSetupGuide={() => setSetupOpen(true)}
+          >
+            {activeTab === 'overview' && (
+              <OverviewPanel
+                profile={profile}
+                onNavigate={setActiveTab}
+                canAccessUsers
+                canAccessAttendance
+                canAccessBranches
+              />
+            )}
+            {activeTab === 'attendance' && <AttendancePanel canApprove />}
+            {activeTab === 'payroll' && <PayrollPanel canGenerate />}
+            {activeTab === 'users' && <UsersPanel currentUser={profile} canViewSalary />}
+            {activeTab === 'branches' && <BranchesPanel isAdmin />}
+            {activeTab === 'permissions' && <ManagerPermissionsPanel />}
+          </DashboardShell>
+
+          <SetupGuideModal open={setupOpen} onClose={() => setSetupOpen(false)} />
+        </>
+      )}
+    </AuthGuard>
+  );
+}

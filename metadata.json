@@ -1,0 +1,6 @@
+{
+  "name": "Petpooja Payroll — Attendance & Workforce Suite",
+  "description": "Employee attendance tracking with live GPS geofencing, WebRTC selfie verification, dynamic manager permissions, and automated payroll management powered by Supabase.",
+  "requestFramePermissions": ["camera", "geolocation"],
+  "majorCapabilities": []
+}
