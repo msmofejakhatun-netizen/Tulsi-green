@@ -129,6 +129,15 @@ CREATE TABLE IF NOT EXISTS public.announcements (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
+CREATE TABLE IF NOT EXISTS public.organizations (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  name text NOT NULL DEFAULT 'Tulsi Green Workspace',
+  logo_url text,
+  subscription_plan text NOT NULL DEFAULT 'trial' CHECK (subscription_plan IN ('trial', 'starter', 'pro')),
+  staff_limit int4 NOT NULL DEFAULT 25 CHECK (staff_limit > 0),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
 -- Storage bucket for live selfies
 INSERT INTO storage.buckets (id, name, public)
 VALUES ('attendance-selfies', 'attendance-selfies', true)
@@ -168,7 +177,7 @@ export default function SetupGuideModal({ open, onClose }: SetupGuideModalProps)
               Supabase Database, OTP &amp; Storage Setup
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Complete migration with RLS, triggers, and OTP RPCs is in supabase/migration.sql
+              Complete migration with multi-tenant SaaS RLS, triggers, and OTP RPCs is in supabase/migration.sql
             </p>
           </div>
           <button
@@ -190,7 +199,7 @@ export default function SetupGuideModal({ open, onClose }: SetupGuideModalProps)
               </div>
               <p className="text-xs text-slate-600 leading-relaxed">
                 Run <code className="font-mono text-slate-900">supabase/migration.sql</code> in the
-                SQL Editor to create all 10 tables (shifts, leaves, notices, payroll), triggers, and
+                SQL Editor to create all 11 tables (including multi-tenant organizations), RLS, and
                 first Admin.
               </p>
             </div>

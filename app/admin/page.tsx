@@ -9,6 +9,7 @@ import {
   MapPin,
   ShieldCheck,
   CalendarClock,
+  Building2,
 } from 'lucide-react';
 import AuthGuard from '@/components/AuthGuard';
 import DashboardShell, { type NavItem } from '@/components/DashboardShell';
@@ -20,6 +21,7 @@ import UsersPanel from '@/components/panels/UsersPanel';
 import BranchesPanel from '@/components/panels/BranchesPanel';
 import ManagerPermissionsPanel from '@/components/panels/ManagerPermissionsPanel';
 import LeavesShiftsPanel from '@/components/panels/LeavesShiftsPanel';
+import CompanyPlanPanel from '@/components/panels/CompanyPlanPanel';
 
 const ADMIN_NAV_ITEMS: NavItem[] = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
@@ -29,6 +31,7 @@ const ADMIN_NAV_ITEMS: NavItem[] = [
   { id: 'users', label: 'Staff & Users', icon: Users },
   { id: 'branches', label: 'Branches & Geofencing', icon: MapPin },
   { id: 'permissions', label: 'Manager Permissions', icon: ShieldCheck },
+  { id: 'company_plan', label: 'Company & Plan', icon: Building2 },
 ];
 
 export default function AdminDashboardPage() {
@@ -64,6 +67,7 @@ export default function AdminDashboardPage() {
             {activeTab === 'users' && <UsersPanel currentUser={profile} canViewSalary />}
             {activeTab === 'branches' && <BranchesPanel isAdmin />}
             {activeTab === 'permissions' && <ManagerPermissionsPanel />}
+            {activeTab === 'company_plan' && <CompanyPlanPanel profile={profile} />}
           </DashboardShell>
 
           <SetupGuideModal open={setupOpen} onClose={() => setSetupOpen(false)} />

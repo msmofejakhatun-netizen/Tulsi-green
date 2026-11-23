@@ -8,9 +8,20 @@ export type OtpChannel = 'sms' | 'whatsapp';
 export type LeaveType = 'casual' | 'paid' | 'sick' | 'unpaid';
 export type LeaveStatus = 'pending' | 'approved' | 'rejected';
 export type AnnouncementCategory = 'holiday' | 'notice';
+export type SubscriptionPlan = 'trial' | 'starter' | 'pro';
+
+export interface Organization {
+  id: string;
+  name: string;
+  logo_url: string | null;
+  subscription_plan: SubscriptionPlan;
+  staff_limit: number;
+  created_at: string;
+}
 
 export interface Branch {
   id: string;
+  organization_id?: string | null;
   name: string;
   address: string;
   latitude: number;
@@ -21,6 +32,7 @@ export interface Branch {
 
 export interface UserProfile {
   id: string;
+  organization_id?: string | null;
   full_name: string;
   email: string;
   phone: string | null;
@@ -32,6 +44,7 @@ export interface UserProfile {
   is_active: boolean;
   created_at: string;
   branches?: Branch | null;
+  organizations?: Organization | null;
 }
 
 export interface ManagerPermissions {
@@ -56,6 +69,7 @@ export interface OtpVerification {
 
 export interface AttendanceLog {
   id: string;
+  organization_id?: string | null;
   user_id: string;
   branch_id: string | null;
   date: string;
@@ -74,6 +88,7 @@ export interface AttendanceLog {
 
 export interface PayrollRecord {
   id: string;
+  organization_id?: string | null;
   user_id: string;
   month_year: string;
   total_days: number;
@@ -88,6 +103,7 @@ export interface PayrollRecord {
 
 export interface StaffShift {
   id: string;
+  organization_id?: string | null;
   user_id: string;
   branch_id: string | null;
   shift_name: string;
@@ -102,6 +118,7 @@ export interface StaffShift {
 
 export interface LeaveBalance {
   id: string;
+  organization_id?: string | null;
   user_id: string;
   casual_total: number;
   paid_total: number;
@@ -112,6 +129,7 @@ export interface LeaveBalance {
 
 export interface LeaveRequest {
   id: string;
+  organization_id?: string | null;
   user_id: string;
   leave_type: LeaveType;
   start_date: string; // 'YYYY-MM-DD'
@@ -125,6 +143,7 @@ export interface LeaveRequest {
 
 export interface Announcement {
   id: string;
+  organization_id?: string | null;
   title: string;
   message: string;
   category?: AnnouncementCategory;

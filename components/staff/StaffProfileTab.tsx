@@ -14,6 +14,7 @@ import {
   CheckCircle2,
   Wallet,
 } from 'lucide-react';
+import PWAInstallButton from '@/components/PWAInstallButton';
 import { getInitials } from '@/lib/staff-helpers';
 import type { UserProfile } from '@/types/database';
 
@@ -169,6 +170,9 @@ export default function StaffProfileTab({
             <ChevronRight className="w-4 h-4 text-slate-400" />
           </button>
         </section>
+
+        {/* In-App PWA Install CTA (hidden automatically when standalone) */}
+        <PWAInstallButton variant="full" />
 
         {/* Sign Out Action */}
         <button

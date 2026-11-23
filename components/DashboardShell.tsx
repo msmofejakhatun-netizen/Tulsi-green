@@ -10,6 +10,7 @@ import {
   Database,
   Leaf,
 } from 'lucide-react';
+import PWAInstallButton from '@/components/PWAInstallButton';
 import type { UserProfile } from '@/types/database';
 
 export interface NavItem {
@@ -221,6 +222,7 @@ export default function DashboardShell({
                 </p>
               </div>
             </div>
+            <PWAInstallButton variant="compact" />
             <button
               type="button"
               onClick={onSignOut}

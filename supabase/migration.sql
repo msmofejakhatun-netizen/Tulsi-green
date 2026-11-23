@@ -903,3 +903,498 @@ CREATE POLICY "announcements_delete_authorized"
     OR public.has_manager_permission('can_manage_staff')
   );
 
+-- ============================================================================
+-- 13. MULTI-TENANT SAAS ARCHITECTURE (ORGANIZATIONS + STRICT TENANT RLS)
+-- ============================================================================
+
+-- 13A. ORGANIZATIONS / WORKSPACES TABLE
+CREATE TABLE IF NOT EXISTS public.organizations (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  name text NOT NULL DEFAULT 'Tulsi Green Workspace',
+  logo_url text,
+  subscription_plan text NOT NULL DEFAULT 'trial' CHECK (subscription_plan IN ('trial', 'starter', 'pro')),
+  staff_limit int4 NOT NULL DEFAULT 25 CHECK (staff_limit > 0),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- 13B. ADD BACKWARD-COMPATIBLE organization_id COLUMNS TO ALL TENANT TABLES
+ALTER TABLE public.users ADD COLUMN IF NOT EXISTS organization_id uuid REFERENCES public.organizations(id) ON DELETE CASCADE;
+ALTER TABLE public.branches ADD COLUMN IF NOT EXISTS organization_id uuid REFERENCES public.organizations(id) ON DELETE CASCADE;
+ALTER TABLE public.attendance_logs ADD COLUMN IF NOT EXISTS organization_id uuid REFERENCES public.organizations(id) ON DELETE CASCADE;
+ALTER TABLE public.staff_shifts ADD COLUMN IF NOT EXISTS organization_id uuid REFERENCES public.organizations(id) ON DELETE CASCADE;
+ALTER TABLE public.leave_requests ADD COLUMN IF NOT EXISTS organization_id uuid REFERENCES public.organizations(id) ON DELETE CASCADE;
+ALTER TABLE public.leave_balances ADD COLUMN IF NOT EXISTS organization_id uuid REFERENCES public.organizations(id) ON DELETE CASCADE;
+ALTER TABLE public.announcements ADD COLUMN IF NOT EXISTS organization_id uuid REFERENCES public.organizations(id) ON DELETE CASCADE;
+ALTER TABLE public.payrolls ADD COLUMN IF NOT EXISTS organization_id uuid REFERENCES public.organizations(id) ON DELETE CASCADE;
+
+CREATE INDEX IF NOT EXISTS idx_users_org ON public.users (organization_id);
+CREATE INDEX IF NOT EXISTS idx_branches_org ON public.branches (organization_id);
+CREATE INDEX IF NOT EXISTS idx_attendance_logs_org ON public.attendance_logs (organization_id, date DESC);
+CREATE INDEX IF NOT EXISTS idx_staff_shifts_org ON public.staff_shifts (organization_id, shift_date ASC);
+CREATE INDEX IF NOT EXISTS idx_leave_requests_org ON public.leave_requests (organization_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_announcements_org ON public.announcements (organization_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_payrolls_org ON public.payrolls (organization_id, month_year DESC);
+
+-- 13C. SEED DEFAULT ORGANIZATION & BACKFILL EXISTING ROWS SAFELY
+DO $$
+DECLARE
+  default_org_id uuid;
+BEGIN
+  SELECT id INTO default_org_id FROM public.organizations ORDER BY created_at ASC LIMIT 1;
+  IF default_org_id IS NULL THEN
+    INSERT INTO public.organizations (name, subscription_plan, staff_limit)
+    VALUES ('Tulsi Green Enterprises', 'pro', 50)
+    RETURNING id INTO default_org_id;
+  END IF;
+
+  UPDATE public.users SET organization_id = default_org_id WHERE organization_id IS NULL;
+  UPDATE public.branches SET organization_id = default_org_id WHERE organization_id IS NULL;
+  UPDATE public.attendance_logs SET organization_id = default_org_id WHERE organization_id IS NULL;
+  UPDATE public.staff_shifts SET organization_id = default_org_id WHERE organization_id IS NULL;
+  UPDATE public.leave_requests SET organization_id = default_org_id WHERE organization_id IS NULL;
+  UPDATE public.leave_balances SET organization_id = default_org_id WHERE organization_id IS NULL;
+  UPDATE public.announcements SET organization_id = default_org_id WHERE organization_id IS NULL;
+  UPDATE public.payrolls SET organization_id = default_org_id WHERE organization_id IS NULL;
+END $$;
+
+-- 13D. HELPER FUNCTION TO RESOLVE CALLER'S ORGANIZATION
+CREATE OR REPLACE FUNCTION public.get_my_org_id()
+RETURNS uuid
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT organization_id FROM public.users WHERE id = auth.uid();
+$$;
+
+-- 13E. AUTOMATIC TENANT ASSIGNMENT TRIGGER ON INSERT (PREVENTS CROSS-TENANT SPOOFING)
+CREATE OR REPLACE FUNCTION public.assign_caller_organization_id()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  caller_org uuid;
+BEGIN
+  caller_org := public.get_my_org_id();
+  IF caller_org IS NOT NULL THEN
+    NEW.organization_id := caller_org;
+  ELSIF NEW.organization_id IS NULL THEN
+    SELECT id INTO NEW.organization_id FROM public.organizations ORDER BY created_at ASC LIMIT 1;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+-- Update default leave balance trigger to propagate user's organization_id
+CREATE OR REPLACE FUNCTION public.create_default_leave_balance()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  INSERT INTO public.leave_balances (user_id, organization_id, casual_total, paid_total, sick_total, unpaid_used)
+  VALUES (NEW.id, NEW.organization_id, 6, 12, 6, 0)
+  ON CONFLICT (user_id) DO NOTHING;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_assign_org_users ON public.users;
+CREATE TRIGGER trg_assign_org_users BEFORE INSERT ON public.users
+  FOR EACH ROW EXECUTE FUNCTION public.assign_caller_organization_id();
+
+DROP TRIGGER IF EXISTS trg_assign_org_branches ON public.branches;
+CREATE TRIGGER trg_assign_org_branches BEFORE INSERT ON public.branches
+  FOR EACH ROW EXECUTE FUNCTION public.assign_caller_organization_id();
+
+DROP TRIGGER IF EXISTS trg_assign_org_attendance ON public.attendance_logs;
+CREATE TRIGGER trg_assign_org_attendance BEFORE INSERT ON public.attendance_logs
+  FOR EACH ROW EXECUTE FUNCTION public.assign_caller_organization_id();
+
+DROP TRIGGER IF EXISTS trg_assign_org_shifts ON public.staff_shifts;
+CREATE TRIGGER trg_assign_org_shifts BEFORE INSERT ON public.staff_shifts
+  FOR EACH ROW EXECUTE FUNCTION public.assign_caller_organization_id();
+
+DROP TRIGGER IF EXISTS trg_assign_org_leave_requests ON public.leave_requests;
+CREATE TRIGGER trg_assign_org_leave_requests BEFORE INSERT ON public.leave_requests
+  FOR EACH ROW EXECUTE FUNCTION public.assign_caller_organization_id();
+
+DROP TRIGGER IF EXISTS trg_assign_org_leave_balances ON public.leave_balances;
+CREATE TRIGGER trg_assign_org_leave_balances BEFORE INSERT ON public.leave_balances
+  FOR EACH ROW EXECUTE FUNCTION public.assign_caller_organization_id();
+
+DROP TRIGGER IF EXISTS trg_assign_org_announcements ON public.announcements;
+CREATE TRIGGER trg_assign_org_announcements BEFORE INSERT ON public.announcements
+  FOR EACH ROW EXECUTE FUNCTION public.assign_caller_organization_id();
+
+DROP TRIGGER IF EXISTS trg_assign_org_payrolls ON public.payrolls;
+CREATE TRIGGER trg_assign_org_payrolls BEFORE INSERT ON public.payrolls
+  FOR EACH ROW EXECUTE FUNCTION public.assign_caller_organization_id();
+
+-- 13F. STRICT TENANT-ISOLATED RLS POLICIES ACROSS ALL TABLES
+ALTER TABLE public.organizations ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "organizations_select_own" ON public.organizations;
+CREATE POLICY "organizations_select_own"
+  ON public.organizations FOR SELECT
+  TO authenticated
+  USING (id = public.get_my_org_id());
+
+DROP POLICY IF EXISTS "organizations_update_admin_own" ON public.organizations;
+CREATE POLICY "organizations_update_admin_own"
+  ON public.organizations FOR UPDATE
+  TO authenticated
+  USING (id = public.get_my_org_id() AND public.get_my_role() = 'admin')
+  WITH CHECK (id = public.get_my_org_id() AND public.get_my_role() = 'admin');
+
+-- Re-scope BRANCHES policies by organization_id
+DROP POLICY IF EXISTS "branches_select_authenticated" ON public.branches;
+CREATE POLICY "branches_select_authenticated"
+  ON public.branches FOR SELECT
+  TO authenticated
+  USING (organization_id = public.get_my_org_id());
+
+DROP POLICY IF EXISTS "branches_insert_authorized" ON public.branches;
+CREATE POLICY "branches_insert_authorized"
+  ON public.branches FOR INSERT
+  TO authenticated
+  WITH CHECK (
+    organization_id = public.get_my_org_id()
+    AND public.has_manager_permission('can_edit_locations')
+  );
+
+DROP POLICY IF EXISTS "branches_update_authorized" ON public.branches;
+CREATE POLICY "branches_update_authorized"
+  ON public.branches FOR UPDATE
+  TO authenticated
+  USING (
+    organization_id = public.get_my_org_id()
+    AND public.has_manager_permission('can_edit_locations')
+  )
+  WITH CHECK (
+    organization_id = public.get_my_org_id()
+    AND public.has_manager_permission('can_edit_locations')
+  );
+
+DROP POLICY IF EXISTS "branches_delete_admin" ON public.branches;
+CREATE POLICY "branches_delete_admin"
+  ON public.branches FOR DELETE
+  TO authenticated
+  USING (
+    organization_id = public.get_my_org_id()
+    AND public.get_my_role() = 'admin'
+  );
+
+-- Re-scope USERS policies by organization_id
+DROP POLICY IF EXISTS "users_select_self_or_leadership" ON public.users;
+CREATE POLICY "users_select_self_or_leadership"
+  ON public.users FOR SELECT
+  TO authenticated
+  USING (
+    id = auth.uid()
+    OR (
+      organization_id = public.get_my_org_id()
+      AND public.get_my_role() IN ('admin', 'manager')
+    )
+  );
+
+DROP POLICY IF EXISTS "users_insert_authorized" ON public.users;
+CREATE POLICY "users_insert_authorized"
+  ON public.users FOR INSERT
+  TO authenticated
+  WITH CHECK (
+    organization_id = public.get_my_org_id()
+    AND (
+      public.get_my_role() = 'admin'
+      OR (
+        public.get_my_role() = 'manager'
+        AND public.has_manager_permission('can_manage_staff')
+        AND role = 'staff'
+      )
+    )
+  );
+
+DROP POLICY IF EXISTS "users_update_authorized" ON public.users;
+CREATE POLICY "users_update_authorized"
+  ON public.users FOR UPDATE
+  TO authenticated
+  USING (
+    organization_id = public.get_my_org_id()
+    AND (
+      public.get_my_role() = 'admin'
+      OR (
+        public.get_my_role() = 'manager'
+        AND public.has_manager_permission('can_manage_staff')
+        AND role <> 'admin'
+      )
+    )
+  )
+  WITH CHECK (
+    organization_id = public.get_my_org_id()
+    AND (
+      public.get_my_role() = 'admin'
+      OR (
+        public.get_my_role() = 'manager'
+        AND public.has_manager_permission('can_manage_staff')
+        AND role <> 'admin'
+      )
+    )
+  );
+
+DROP POLICY IF EXISTS "users_delete_admin" ON public.users;
+CREATE POLICY "users_delete_admin"
+  ON public.users FOR DELETE
+  TO authenticated
+  USING (
+    organization_id = public.get_my_org_id()
+    AND public.get_my_role() = 'admin'
+  );
+
+-- Re-scope ATTENDANCE LOGS policies by organization_id
+DROP POLICY IF EXISTS "attendance_select_self_or_leadership" ON public.attendance_logs;
+CREATE POLICY "attendance_select_self_or_leadership"
+  ON public.attendance_logs FOR SELECT
+  TO authenticated
+  USING (
+    organization_id = public.get_my_org_id()
+    AND (user_id = auth.uid() OR public.get_my_role() IN ('admin', 'manager'))
+  );
+
+DROP POLICY IF EXISTS "attendance_insert_self_or_authorized" ON public.attendance_logs;
+CREATE POLICY "attendance_insert_self_or_authorized"
+  ON public.attendance_logs FOR INSERT
+  TO authenticated
+  WITH CHECK (
+    organization_id = public.get_my_org_id()
+    AND (user_id = auth.uid() OR public.has_manager_permission('can_approve_attendance'))
+  );
+
+DROP POLICY IF EXISTS "attendance_update_self_or_authorized" ON public.attendance_logs;
+CREATE POLICY "attendance_update_self_or_authorized"
+  ON public.attendance_logs FOR UPDATE
+  TO authenticated
+  USING (
+    organization_id = public.get_my_org_id()
+    AND (user_id = auth.uid() OR public.has_manager_permission('can_approve_attendance'))
+  )
+  WITH CHECK (
+    organization_id = public.get_my_org_id()
+    AND (user_id = auth.uid() OR public.has_manager_permission('can_approve_attendance'))
+  );
+
+DROP POLICY IF EXISTS "attendance_delete_admin" ON public.attendance_logs;
+CREATE POLICY "attendance_delete_admin"
+  ON public.attendance_logs FOR DELETE
+  TO authenticated
+  USING (
+    organization_id = public.get_my_org_id()
+    AND public.get_my_role() = 'admin'
+  );
+
+-- Re-scope PAYROLLS policies by organization_id
+DROP POLICY IF EXISTS "payrolls_select_self_or_authorized" ON public.payrolls;
+CREATE POLICY "payrolls_select_self_or_authorized"
+  ON public.payrolls FOR SELECT
+  TO authenticated
+  USING (
+    organization_id = public.get_my_org_id()
+    AND (user_id = auth.uid() OR public.has_manager_permission('can_view_payroll'))
+  );
+
+DROP POLICY IF EXISTS "payrolls_insert_authorized" ON public.payrolls;
+CREATE POLICY "payrolls_insert_authorized"
+  ON public.payrolls FOR INSERT
+  TO authenticated
+  WITH CHECK (
+    organization_id = public.get_my_org_id()
+    AND public.has_manager_permission('can_generate_payroll')
+  );
+
+DROP POLICY IF EXISTS "payrolls_update_authorized" ON public.payrolls;
+CREATE POLICY "payrolls_update_authorized"
+  ON public.payrolls FOR UPDATE
+  TO authenticated
+  USING (
+    organization_id = public.get_my_org_id()
+    AND public.has_manager_permission('can_generate_payroll')
+  )
+  WITH CHECK (
+    organization_id = public.get_my_org_id()
+    AND public.has_manager_permission('can_generate_payroll')
+  );
+
+DROP POLICY IF EXISTS "payrolls_delete_admin" ON public.payrolls;
+CREATE POLICY "payrolls_delete_admin"
+  ON public.payrolls FOR DELETE
+  TO authenticated
+  USING (
+    organization_id = public.get_my_org_id()
+    AND public.get_my_role() = 'admin'
+  );
+
+-- Re-scope STAFF SHIFTS policies by organization_id
+DROP POLICY IF EXISTS "staff_shifts_select_self_or_leadership" ON public.staff_shifts;
+CREATE POLICY "staff_shifts_select_self_or_leadership"
+  ON public.staff_shifts FOR SELECT
+  TO authenticated
+  USING (
+    organization_id = public.get_my_org_id()
+    AND (user_id = auth.uid() OR public.get_my_role() IN ('admin', 'manager'))
+  );
+
+DROP POLICY IF EXISTS "staff_shifts_insert_authorized" ON public.staff_shifts;
+CREATE POLICY "staff_shifts_insert_authorized"
+  ON public.staff_shifts FOR INSERT
+  TO authenticated
+  WITH CHECK (
+    organization_id = public.get_my_org_id()
+    AND (public.get_my_role() = 'admin' OR public.has_manager_permission('can_manage_staff'))
+  );
+
+DROP POLICY IF EXISTS "staff_shifts_update_authorized" ON public.staff_shifts;
+CREATE POLICY "staff_shifts_update_authorized"
+  ON public.staff_shifts FOR UPDATE
+  TO authenticated
+  USING (
+    organization_id = public.get_my_org_id()
+    AND (public.get_my_role() = 'admin' OR public.has_manager_permission('can_manage_staff'))
+  )
+  WITH CHECK (
+    organization_id = public.get_my_org_id()
+    AND (public.get_my_role() = 'admin' OR public.has_manager_permission('can_manage_staff'))
+  );
+
+DROP POLICY IF EXISTS "staff_shifts_delete_authorized" ON public.staff_shifts;
+CREATE POLICY "staff_shifts_delete_authorized"
+  ON public.staff_shifts FOR DELETE
+  TO authenticated
+  USING (
+    organization_id = public.get_my_org_id()
+    AND (public.get_my_role() = 'admin' OR public.has_manager_permission('can_manage_staff'))
+  );
+
+-- Re-scope LEAVE BALANCES policies by organization_id
+DROP POLICY IF EXISTS "leave_balances_select_self_or_leadership" ON public.leave_balances;
+CREATE POLICY "leave_balances_select_self_or_leadership"
+  ON public.leave_balances FOR SELECT
+  TO authenticated
+  USING (
+    organization_id = public.get_my_org_id()
+    AND (user_id = auth.uid() OR public.get_my_role() IN ('admin', 'manager'))
+  );
+
+DROP POLICY IF EXISTS "leave_balances_insert_authorized" ON public.leave_balances;
+CREATE POLICY "leave_balances_insert_authorized"
+  ON public.leave_balances FOR INSERT
+  TO authenticated
+  WITH CHECK (
+    organization_id = public.get_my_org_id()
+    AND (public.get_my_role() = 'admin' OR public.has_manager_permission('can_manage_staff'))
+  );
+
+DROP POLICY IF EXISTS "leave_balances_update_authorized" ON public.leave_balances;
+CREATE POLICY "leave_balances_update_authorized"
+  ON public.leave_balances FOR UPDATE
+  TO authenticated
+  USING (
+    organization_id = public.get_my_org_id()
+    AND (public.get_my_role() = 'admin' OR public.has_manager_permission('can_manage_staff'))
+  )
+  WITH CHECK (
+    organization_id = public.get_my_org_id()
+    AND (public.get_my_role() = 'admin' OR public.has_manager_permission('can_manage_staff'))
+  );
+
+-- Re-scope LEAVE REQUESTS policies by organization_id
+DROP POLICY IF EXISTS "leave_requests_select_self_or_leadership" ON public.leave_requests;
+CREATE POLICY "leave_requests_select_self_or_leadership"
+  ON public.leave_requests FOR SELECT
+  TO authenticated
+  USING (
+    organization_id = public.get_my_org_id()
+    AND (user_id = auth.uid() OR public.get_my_role() IN ('admin', 'manager'))
+  );
+
+DROP POLICY IF EXISTS "leave_requests_insert_self" ON public.leave_requests;
+CREATE POLICY "leave_requests_insert_self"
+  ON public.leave_requests FOR INSERT
+  TO authenticated
+  WITH CHECK (
+    organization_id = public.get_my_org_id()
+    AND user_id = auth.uid()
+    AND status = 'pending'
+  );
+
+DROP POLICY IF EXISTS "leave_requests_update_authorized" ON public.leave_requests;
+CREATE POLICY "leave_requests_update_authorized"
+  ON public.leave_requests FOR UPDATE
+  TO authenticated
+  USING (
+    organization_id = public.get_my_org_id()
+    AND (
+      public.get_my_role() = 'admin'
+      OR public.has_manager_permission('can_approve_attendance')
+      OR public.has_manager_permission('can_manage_staff')
+    )
+  )
+  WITH CHECK (
+    organization_id = public.get_my_org_id()
+    AND (
+      public.get_my_role() = 'admin'
+      OR public.has_manager_permission('can_approve_attendance')
+      OR public.has_manager_permission('can_manage_staff')
+    )
+  );
+
+DROP POLICY IF EXISTS "leave_requests_delete_self_pending_or_admin" ON public.leave_requests;
+CREATE POLICY "leave_requests_delete_self_pending_or_admin"
+  ON public.leave_requests FOR DELETE
+  TO authenticated
+  USING (
+    organization_id = public.get_my_org_id()
+    AND ((user_id = auth.uid() AND status = 'pending') OR public.get_my_role() = 'admin')
+  );
+
+-- Re-scope ANNOUNCEMENTS policies by organization_id
+DROP POLICY IF EXISTS "announcements_select_authenticated" ON public.announcements;
+CREATE POLICY "announcements_select_authenticated"
+  ON public.announcements FOR SELECT
+  TO authenticated
+  USING (organization_id = public.get_my_org_id());
+
+DROP POLICY IF EXISTS "announcements_insert_authorized" ON public.announcements;
+CREATE POLICY "announcements_insert_authorized"
+  ON public.announcements FOR INSERT
+  TO authenticated
+  WITH CHECK (
+    organization_id = public.get_my_org_id()
+    AND (public.get_my_role() = 'admin' OR public.has_manager_permission('can_manage_staff'))
+  );
+
+DROP POLICY IF EXISTS "announcements_update_authorized" ON public.announcements;
+CREATE POLICY "announcements_update_authorized"
+  ON public.announcements FOR UPDATE
+  TO authenticated
+  USING (
+    organization_id = public.get_my_org_id()
+    AND (public.get_my_role() = 'admin' OR public.has_manager_permission('can_manage_staff'))
+  )
+  WITH CHECK (
+    organization_id = public.get_my_org_id()
+    AND (public.get_my_role() = 'admin' OR public.has_manager_permission('can_manage_staff'))
+  );
+
+DROP POLICY IF EXISTS "announcements_delete_authorized" ON public.announcements;
+CREATE POLICY "announcements_delete_authorized"
+  ON public.announcements FOR DELETE
+  TO authenticated
+  USING (
+    organization_id = public.get_my_org_id()
+    AND (public.get_my_role() = 'admin' OR public.has_manager_permission('can_manage_staff'))
+  );
+
+
