@@ -649,3 +649,257 @@ BEGIN
     );
   END IF;
 END $$;
+
+-- ============================================================================
+-- 11. STAFF SHIFTS, LEAVE BALANCES, LEAVE REQUESTS & ANNOUNCEMENTS
+-- ============================================================================
+
+-- 11A. STAFF SHIFTS TABLE
+CREATE TABLE IF NOT EXISTS public.staff_shifts (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+  branch_id uuid REFERENCES public.branches(id) ON DELETE SET NULL,
+  shift_name text NOT NULL DEFAULT 'General Day Shift',
+  shift_date date NOT NULL,
+  start_time text NOT NULL DEFAULT '09:00',
+  end_time text NOT NULL DEFAULT '18:00',
+  duration_minutes int4 NOT NULL DEFAULT 540 CHECK (duration_minutes > 0),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (user_id, shift_date)
+);
+
+CREATE INDEX IF NOT EXISTS idx_staff_shifts_user_date
+  ON public.staff_shifts (user_id, shift_date ASC);
+
+-- 11B. LEAVE BALANCES TABLE (1:1 per user, auto-provisioned via trigger)
+CREATE TABLE IF NOT EXISTS public.leave_balances (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid UNIQUE NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+  casual_total int4 NOT NULL DEFAULT 6 CHECK (casual_total >= 0),
+  paid_total int4 NOT NULL DEFAULT 12 CHECK (paid_total >= 0),
+  sick_total int4 NOT NULL DEFAULT 6 CHECK (sick_total >= 0),
+  unpaid_used int4 NOT NULL DEFAULT 0 CHECK (unpaid_used >= 0),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE OR REPLACE FUNCTION public.create_default_leave_balance()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  INSERT INTO public.leave_balances (user_id, casual_total, paid_total, sick_total, unpaid_used)
+  VALUES (NEW.id, 6, 12, 6, 0)
+  ON CONFLICT (user_id) DO NOTHING;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_create_default_leave_balance ON public.users;
+CREATE TRIGGER trg_create_default_leave_balance
+  AFTER INSERT ON public.users
+  FOR EACH ROW
+  EXECUTE FUNCTION public.create_default_leave_balance();
+
+-- Backfill leave balances for any pre-existing users
+INSERT INTO public.leave_balances (user_id, casual_total, paid_total, sick_total, unpaid_used)
+SELECT id, 6, 12, 6, 0 FROM public.users
+ON CONFLICT (user_id) DO NOTHING;
+
+-- 11C. LEAVE REQUESTS TABLE
+CREATE TABLE IF NOT EXISTS public.leave_requests (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+  leave_type text NOT NULL CHECK (leave_type IN ('casual', 'paid', 'sick', 'unpaid')),
+  start_date date NOT NULL,
+  end_date date NOT NULL,
+  days_count int4 NOT NULL CHECK (days_count > 0),
+  reason text NOT NULL DEFAULT '',
+  status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  CHECK (end_date >= start_date)
+);
+
+CREATE INDEX IF NOT EXISTS idx_leave_requests_user_created
+  ON public.leave_requests (user_id, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_leave_requests_status
+  ON public.leave_requests (status, created_at DESC);
+
+-- 11D. ANNOUNCEMENTS & HOLIDAYS TABLE
+CREATE TABLE IF NOT EXISTS public.announcements (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  title text NOT NULL,
+  message text NOT NULL DEFAULT '',
+  category text NOT NULL DEFAULT 'notice' CHECK (category IN ('holiday', 'notice')),
+  event_date date,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_announcements_created
+  ON public.announcements (created_at DESC);
+
+-- ============================================================================
+-- 12. RLS POLICIES FOR SHIFTS, LEAVES & ANNOUNCEMENTS
+-- ============================================================================
+
+ALTER TABLE public.staff_shifts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.leave_balances ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.leave_requests ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.announcements ENABLE ROW LEVEL SECURITY;
+
+-- STAFF SHIFTS POLICIES
+DROP POLICY IF EXISTS "staff_shifts_select_self_or_leadership" ON public.staff_shifts;
+CREATE POLICY "staff_shifts_select_self_or_leadership"
+  ON public.staff_shifts FOR SELECT
+  TO authenticated
+  USING (
+    user_id = auth.uid()
+    OR public.get_my_role() IN ('admin', 'manager')
+  );
+
+DROP POLICY IF EXISTS "staff_shifts_insert_authorized" ON public.staff_shifts;
+CREATE POLICY "staff_shifts_insert_authorized"
+  ON public.staff_shifts FOR INSERT
+  TO authenticated
+  WITH CHECK (
+    public.get_my_role() = 'admin'
+    OR public.has_manager_permission('can_manage_staff')
+  );
+
+DROP POLICY IF EXISTS "staff_shifts_update_authorized" ON public.staff_shifts;
+CREATE POLICY "staff_shifts_update_authorized"
+  ON public.staff_shifts FOR UPDATE
+  TO authenticated
+  USING (
+    public.get_my_role() = 'admin'
+    OR public.has_manager_permission('can_manage_staff')
+  )
+  WITH CHECK (
+    public.get_my_role() = 'admin'
+    OR public.has_manager_permission('can_manage_staff')
+  );
+
+DROP POLICY IF EXISTS "staff_shifts_delete_authorized" ON public.staff_shifts;
+CREATE POLICY "staff_shifts_delete_authorized"
+  ON public.staff_shifts FOR DELETE
+  TO authenticated
+  USING (
+    public.get_my_role() = 'admin'
+    OR public.has_manager_permission('can_manage_staff')
+  );
+
+-- LEAVE BALANCES POLICIES
+DROP POLICY IF EXISTS "leave_balances_select_self_or_leadership" ON public.leave_balances;
+CREATE POLICY "leave_balances_select_self_or_leadership"
+  ON public.leave_balances FOR SELECT
+  TO authenticated
+  USING (
+    user_id = auth.uid()
+    OR public.get_my_role() IN ('admin', 'manager')
+  );
+
+DROP POLICY IF EXISTS "leave_balances_insert_authorized" ON public.leave_balances;
+CREATE POLICY "leave_balances_insert_authorized"
+  ON public.leave_balances FOR INSERT
+  TO authenticated
+  WITH CHECK (
+    public.get_my_role() = 'admin'
+    OR public.has_manager_permission('can_manage_staff')
+  );
+
+DROP POLICY IF EXISTS "leave_balances_update_authorized" ON public.leave_balances;
+CREATE POLICY "leave_balances_update_authorized"
+  ON public.leave_balances FOR UPDATE
+  TO authenticated
+  USING (
+    public.get_my_role() = 'admin'
+    OR public.has_manager_permission('can_manage_staff')
+  )
+  WITH CHECK (
+    public.get_my_role() = 'admin'
+    OR public.has_manager_permission('can_manage_staff')
+  );
+
+-- LEAVE REQUESTS POLICIES
+DROP POLICY IF EXISTS "leave_requests_select_self_or_leadership" ON public.leave_requests;
+CREATE POLICY "leave_requests_select_self_or_leadership"
+  ON public.leave_requests FOR SELECT
+  TO authenticated
+  USING (
+    user_id = auth.uid()
+    OR public.get_my_role() IN ('admin', 'manager')
+  );
+
+DROP POLICY IF EXISTS "leave_requests_insert_self" ON public.leave_requests;
+CREATE POLICY "leave_requests_insert_self"
+  ON public.leave_requests FOR INSERT
+  TO authenticated
+  WITH CHECK (
+    user_id = auth.uid()
+    AND status = 'pending'
+  );
+
+DROP POLICY IF EXISTS "leave_requests_update_authorized" ON public.leave_requests;
+CREATE POLICY "leave_requests_update_authorized"
+  ON public.leave_requests FOR UPDATE
+  TO authenticated
+  USING (
+    public.get_my_role() = 'admin'
+    OR public.has_manager_permission('can_approve_attendance')
+    OR public.has_manager_permission('can_manage_staff')
+  )
+  WITH CHECK (
+    public.get_my_role() = 'admin'
+    OR public.has_manager_permission('can_approve_attendance')
+    OR public.has_manager_permission('can_manage_staff')
+  );
+
+DROP POLICY IF EXISTS "leave_requests_delete_self_pending_or_admin" ON public.leave_requests;
+CREATE POLICY "leave_requests_delete_self_pending_or_admin"
+  ON public.leave_requests FOR DELETE
+  TO authenticated
+  USING (
+    (user_id = auth.uid() AND status = 'pending')
+    OR public.get_my_role() = 'admin'
+  );
+
+-- ANNOUNCEMENTS POLICIES
+DROP POLICY IF EXISTS "announcements_select_authenticated" ON public.announcements;
+CREATE POLICY "announcements_select_authenticated"
+  ON public.announcements FOR SELECT
+  TO authenticated
+  USING (true);
+
+DROP POLICY IF EXISTS "announcements_insert_authorized" ON public.announcements;
+CREATE POLICY "announcements_insert_authorized"
+  ON public.announcements FOR INSERT
+  TO authenticated
+  WITH CHECK (
+    public.get_my_role() = 'admin'
+    OR public.has_manager_permission('can_manage_staff')
+  );
+
+DROP POLICY IF EXISTS "announcements_update_authorized" ON public.announcements;
+CREATE POLICY "announcements_update_authorized"
+  ON public.announcements FOR UPDATE
+  TO authenticated
+  USING (
+    public.get_my_role() = 'admin'
+    OR public.has_manager_permission('can_manage_staff')
+  )
+  WITH CHECK (
+    public.get_my_role() = 'admin'
+    OR public.has_manager_permission('can_manage_staff')
+  );
+
+DROP POLICY IF EXISTS "announcements_delete_authorized" ON public.announcements;
+CREATE POLICY "announcements_delete_authorized"
+  ON public.announcements FOR DELETE
+  TO authenticated
+  USING (
+    public.get_my_role() = 'admin'
+    OR public.has_manager_permission('can_manage_staff')
+  );
+

@@ -5,6 +5,9 @@ export type AttendanceStatus = 'present' | 'half_day' | 'late' | 'absent';
 export type ApprovalStatus = 'approved' | 'pending' | 'rejected';
 export type PaymentStatus = 'paid' | 'pending';
 export type OtpChannel = 'sms' | 'whatsapp';
+export type LeaveType = 'casual' | 'paid' | 'sick' | 'unpaid';
+export type LeaveStatus = 'pending' | 'approved' | 'rejected';
+export type AnnouncementCategory = 'holiday' | 'notice';
 
 export interface Branch {
   id: string;
@@ -81,4 +84,50 @@ export interface PayrollRecord {
   payment_status: PaymentStatus;
   created_at: string;
   users?: UserProfile | null;
+}
+
+export interface StaffShift {
+  id: string;
+  user_id: string;
+  branch_id: string | null;
+  shift_name: string;
+  shift_date: string; // 'YYYY-MM-DD'
+  start_time: string; // '09:00'
+  end_time: string; // '18:00'
+  duration_minutes: number;
+  created_at: string;
+  branches?: Pick<Branch, 'id' | 'name'> | null;
+  users?: Pick<UserProfile, 'id' | 'full_name' | 'email' | 'role'> | null;
+}
+
+export interface LeaveBalance {
+  id: string;
+  user_id: string;
+  casual_total: number;
+  paid_total: number;
+  sick_total: number;
+  unpaid_used: number;
+  created_at: string;
+}
+
+export interface LeaveRequest {
+  id: string;
+  user_id: string;
+  leave_type: LeaveType;
+  start_date: string; // 'YYYY-MM-DD'
+  end_date: string; // 'YYYY-MM-DD'
+  days_count: number;
+  reason: string;
+  status: LeaveStatus;
+  created_at: string;
+  users?: Pick<UserProfile, 'id' | 'full_name' | 'email' | 'phone' | 'role' | 'branch_id'> | null;
+}
+
+export interface Announcement {
+  id: string;
+  title: string;
+  message: string;
+  category?: AnnouncementCategory;
+  event_date?: string | null;
+  created_at: string;
 }

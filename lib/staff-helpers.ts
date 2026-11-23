@@ -1,0 +1,188 @@
+import type { LeaveBalance, LeaveRequest, LeaveType } from '@/types/database';
+
+export function getTimeOfDayGreeting(date: Date): string {
+  const hour = date.getHours();
+  if (hour < 12) return 'Good morning';
+  if (hour < 17) return 'Good afternoon';
+  return 'Good evening';
+}
+
+export function getInitials(fullName: string): string {
+  const parts = fullName.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'TG';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
+export function toLocalDateString(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function parseLocalDate(dateStr: string): Date {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  return new Date(y, (m || 1) - 1, d || 1);
+}
+
+export function formatReadableDate(dateStr: string): string {
+  const d = parseLocalDate(dateStr);
+  return d.toLocaleDateString('en-IN', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+}
+
+export function formatShortDate(dateStr: string): string {
+  const d = parseLocalDate(dateStr);
+  return d.toLocaleDateString('en-IN', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+}
+
+export function formatTime12h(time24: string): string {
+  const [hourStr, minStr] = time24.split(':');
+  const h = Number(hourStr);
+  const m = Number(minStr ?? 0);
+  if (!Number.isFinite(h)) return time24;
+  const suffix = h >= 12 ? 'PM' : 'AM';
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${h12}:${String(m).padStart(2, '0')} ${suffix}`;
+}
+
+export function formatDurationMinutes(minutes: number): string {
+  const safe = Math.max(0, Math.round(minutes));
+  const hrs = Math.floor(safe / 60);
+  const mins = safe % 60;
+  if (mins === 0) return `${hrs}h 0m`;
+  return `${hrs}h ${mins}m`;
+}
+
+export function formatDurationCompact(minutes: number): string {
+  const safe = Math.max(0, Math.round(minutes));
+  const hrs = Math.floor(safe / 60);
+  const mins = safe % 60;
+  return mins === 0 ? `${hrs}h` : `${hrs}h ${mins}m`;
+}
+
+export function formatElapsedTimer(startIso: string, now: Date): string {
+  const startMs = new Date(startIso).getTime();
+  const diffSec = Math.max(0, Math.floor((now.getTime() - startMs) / 1000));
+  const hours = Math.floor(diffSec / 3600);
+  const minutes = Math.floor((diffSec % 3600) / 60);
+  const seconds = diffSec % 60;
+  return [hours, minutes, seconds].map((v) => String(v).padStart(2, '0')).join(':');
+}
+
+export function calculateInclusiveDays(startDate: string, endDate: string): number {
+  if (!startDate || !endDate) return 0;
+  const start = parseLocalDate(startDate);
+  const end = parseLocalDate(endDate);
+  const diffMs = end.getTime() - start.getTime();
+  if (diffMs < 0) return 0;
+  return Math.floor(diffMs / 86400000) + 1;
+}
+
+export function calculateDurationMinutesBetween(startTime: string, endTime: string): number {
+  const [sh, sm] = startTime.split(':').map(Number);
+  const [eh, em] = endTime.split(':').map(Number);
+  if (!Number.isFinite(sh) || !Number.isFinite(eh)) return 540;
+  const startTotal = sh * 60 + (sm || 0);
+  const endTotal = eh * 60 + (em || 0);
+  if (endTotal > startTotal) return endTotal - startTotal;
+  return 24 * 60 - startTotal + endTotal;
+}
+
+export interface ComputedLeaveCategory {
+  type: LeaveType;
+  label: string;
+  total: number | null; // null for unpaid (no fixed cap)
+  used: number;
+  pending: number;
+  available: number | null;
+}
+
+export function computeLeaveSummary(
+  balance: LeaveBalance | null,
+  requests: LeaveRequest[]
+): ComputedLeaveCategory[] {
+  const totals = {
+    casual: balance ? Number(balance.casual_total) : 6,
+    paid: balance ? Number(balance.paid_total) : 12,
+    sick: balance ? Number(balance.sick_total) : 6,
+  };
+
+  const approvedByType: Record<LeaveType, number> = {
+    casual: 0,
+    paid: 0,
+    sick: 0,
+    unpaid: balance ? Number(balance.unpaid_used) : 0,
+  };
+  const pendingByType: Record<LeaveType, number> = {
+    casual: 0,
+    paid: 0,
+    sick: 0,
+    unpaid: 0,
+  };
+
+  let unpaidApprovedFromRequests = 0;
+
+  for (const req of requests) {
+    const days = Number(req.days_count || 0);
+    if (req.status === 'approved') {
+      if (req.leave_type === 'unpaid') {
+        unpaidApprovedFromRequests += days;
+      } else {
+        approvedByType[req.leave_type] += days;
+      }
+    } else if (req.status === 'pending') {
+      pendingByType[req.leave_type] += days;
+    }
+  }
+
+  const unpaidUsed = Math.max(approvedByType.unpaid, unpaidApprovedFromRequests);
+
+  return [
+    {
+      type: 'casual',
+      label: 'Casual Leave',
+      total: totals.casual,
+      used: approvedByType.casual,
+      pending: pendingByType.casual,
+      available: Math.max(0, totals.casual - approvedByType.casual - pendingByType.casual),
+    },
+    {
+      type: 'paid',
+      label: 'Paid Leave',
+      total: totals.paid,
+      used: approvedByType.paid,
+      pending: pendingByType.paid,
+      available: Math.max(0, totals.paid - approvedByType.paid - pendingByType.paid),
+    },
+    {
+      type: 'sick',
+      label: 'Sick Leave',
+      total: totals.sick,
+      used: approvedByType.sick,
+      pending: pendingByType.sick,
+      available: Math.max(0, totals.sick - approvedByType.sick - pendingByType.sick),
+    },
+    {
+      type: 'unpaid',
+      label: 'Unpaid Leave',
+      total: null,
+      used: unpaidUsed,
+      pending: pendingByType.unpaid,
+      available: null,
+    },
+  ];
+}
+
+export function isDateWithinRange(dateStr: string, startStr: string, endStr: string): boolean {
+  return dateStr >= startStr && dateStr <= endStr;
+}

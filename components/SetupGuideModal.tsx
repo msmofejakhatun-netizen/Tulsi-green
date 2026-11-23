@@ -85,6 +85,50 @@ CREATE TABLE IF NOT EXISTS public.payrolls (
   UNIQUE (user_id, month_year)
 );
 
+CREATE TABLE IF NOT EXISTS public.staff_shifts (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+  branch_id uuid REFERENCES public.branches(id) ON DELETE SET NULL,
+  shift_name text NOT NULL DEFAULT 'General Day Shift',
+  shift_date date NOT NULL,
+  start_time text NOT NULL DEFAULT '09:00',
+  end_time text NOT NULL DEFAULT '18:00',
+  duration_minutes int4 NOT NULL DEFAULT 540,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (user_id, shift_date)
+);
+
+CREATE TABLE IF NOT EXISTS public.leave_balances (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid UNIQUE NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+  casual_total int4 NOT NULL DEFAULT 6,
+  paid_total int4 NOT NULL DEFAULT 12,
+  sick_total int4 NOT NULL DEFAULT 6,
+  unpaid_used int4 NOT NULL DEFAULT 0,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.leave_requests (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+  leave_type text NOT NULL CHECK (leave_type IN ('casual', 'paid', 'sick', 'unpaid')),
+  start_date date NOT NULL,
+  end_date date NOT NULL,
+  days_count int4 NOT NULL CHECK (days_count > 0),
+  reason text NOT NULL DEFAULT '',
+  status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.announcements (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  title text NOT NULL,
+  message text NOT NULL DEFAULT '',
+  category text NOT NULL DEFAULT 'notice' CHECK (category IN ('holiday', 'notice')),
+  event_date date,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
 -- Storage bucket for live selfies
 INSERT INTO storage.buckets (id, name, public)
 VALUES ('attendance-selfies', 'attendance-selfies', true)
@@ -146,17 +190,18 @@ export default function SetupGuideModal({ open, onClose }: SetupGuideModalProps)
               </div>
               <p className="text-xs text-slate-600 leading-relaxed">
                 Run <code className="font-mono text-slate-900">supabase/migration.sql</code> in the
-                SQL Editor to create all 6 tables, phone-sync trigger, OTP RPCs, and first Admin.
+                SQL Editor to create all 10 tables (shifts, leaves, notices, payroll), triggers, and
+                first Admin.
               </p>
             </div>
 
             <div className="p-4 rounded-lg border border-slate-200 bg-slate-50">
               <div className="flex items-center gap-2 font-semibold text-slate-900 mb-1.5">
                 <MessageSquare className="w-4 h-4 text-[#15803D]" />
-                <span>2. SMS &amp; WhatsApp OTP</span>
+                <span>2. WhatsApp OTP</span>
               </div>
               <p className="text-xs text-slate-600 leading-relaxed">
-                Enable <strong>Phone Provider</strong> (Twilio SMS/WhatsApp) in Supabase Auth
+                Enable <strong>Phone Provider</strong> (Twilio WhatsApp) in Supabase Auth
                 Settings, or configure optional{' '}
                 <code className="font-mono text-slate-900">VITE_WHATSAPP_OTP_WEBHOOK_URL</code>.
               </p>

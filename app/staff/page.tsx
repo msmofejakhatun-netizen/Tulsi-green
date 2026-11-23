@@ -1,32 +1,53 @@
 'use client';
 
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import {
-  LogOut,
-  MapPin,
-  Camera,
+  Home,
   Clock,
+  CalendarDays,
+  CalendarOff,
+  User,
   CheckCircle2,
   AlertCircle,
-  Loader2,
-  FileText,
-  CalendarDays,
-  Navigation,
-  Leaf,
+  X,
 } from 'lucide-react';
 import AuthGuard from '@/components/AuthGuard';
 import SelfieCameraModal from '@/components/SelfieCameraModal';
 import SalarySlipModal, { type SalarySlipData } from '@/components/SalarySlipModal';
 import TulsiGreenLoader from '@/components/TulsiGreenLoader';
+import StaffHomeTab, { type StaffNavTab } from '@/components/staff/StaffHomeTab';
+import StaffAttendanceTab from '@/components/staff/StaffAttendanceTab';
+import StaffShiftsTab from '@/components/staff/StaffShiftsTab';
+import StaffLeavesTab from '@/components/staff/StaffLeavesTab';
+import StaffProfileTab from '@/components/staff/StaffProfileTab';
+import ApplyLeaveModal from '@/components/staff/ApplyLeaveModal';
+import DigitalIdCardModal from '@/components/staff/DigitalIdCardModal';
+import StaffPayslipsModal from '@/components/staff/StaffPayslipsModal';
+import AnnouncementsModal from '@/components/staff/AnnouncementsModal';
 import { supabase } from '@/lib/supabase';
 import { calculateHaversineDistanceMeters, getCurrentBrowserPosition } from '@/lib/geo';
-import {
-  calculateWorkedHours,
-  formatCurrency,
-  formatMonthLabel,
-  getTodayLocalDate,
-} from '@/lib/payroll';
-import type { AttendanceLog, PayrollRecord, UserProfile } from '@/types/database';
+import { calculateWorkedHours, getTodayLocalDate } from '@/lib/payroll';
+import type {
+  Announcement,
+  AttendanceLog,
+  LeaveBalance,
+  LeaveRequest,
+  PayrollRecord,
+  StaffShift,
+  UserProfile,
+} from '@/types/database';
+
+const BOTTOM_NAV_ITEMS: Array<{
+  id: StaffNavTab;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+}> = [
+  { id: 'home', label: 'Home', icon: Home },
+  { id: 'attendance', label: 'Attendance', icon: Clock },
+  { id: 'shifts', label: 'Shifts', icon: CalendarDays },
+  { id: 'leaves', label: 'Leaves', icon: CalendarOff },
+  { id: 'profile', label: 'Profile', icon: User },
+];
 
 function StaffWorkspace({
   profile,
@@ -36,24 +57,32 @@ function StaffWorkspace({
   signOut: () => Promise<void>;
 }) {
   const [now, setNow] = useState<Date>(() => new Date());
-  const [activeTab, setActiveTab] = useState<'attendance' | 'slips'>('attendance');
+  const [activeTab, setActiveTab] = useState<StaffNavTab>('home');
 
   const [todayLog, setTodayLog] = useState<AttendanceLog | null>(null);
   const [recentLogs, setRecentLogs] = useState<AttendanceLog[]>([]);
   const [payrolls, setPayrolls] = useState<PayrollRecord[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [shifts, setShifts] = useState<StaffShift[]>([]);
+  const [leaveBalance, setLeaveBalance] = useState<LeaveBalance | null>(null);
+  const [leaveRequests, setLeaveRequests] = useState<LeaveRequest[]>([]);
+  const [announcements, setAnnouncements] = useState<Announcement[]>([]);
 
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [busyAction, setBusyAction] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
-  // Camera modal state when selfie_only or both
+  // Modals
   const [cameraModalState, setCameraModalState] = useState<{
     open: boolean;
     action: 'Punch In' | 'Punch Out';
     coords: { latitude: number; longitude: number } | null;
   }>({ open: false, action: 'Punch In', coords: null });
-
+  const [applyLeaveOpen, setApplyLeaveOpen] = useState(false);
+  const [idCardOpen, setIdCardOpen] = useState(false);
+  const [payslipsOpen, setPayslipsOpen] = useState(false);
+  const [announcementsOpen, setAnnouncementsOpen] = useState(false);
   const [activeSlip, setActiveSlip] = useState<SalarySlipData | null>(null);
 
   useEffect(() => {
@@ -61,43 +90,113 @@ function StaffWorkspace({
     return () => clearInterval(interval);
   }, []);
 
-  const loadStaffData = useCallback(async () => {
-    await Promise.resolve();
-    setLoading(true);
-    const today = getTodayLocalDate();
-    try {
-      const [logsRes, payrollsRes] = await Promise.all([
-        supabase
-          .from('attendance_logs')
-          .select('*, branches(id, name)')
-          .eq('user_id', profile.id)
-          .order('date', { ascending: false })
-          .limit(30),
-        supabase
-          .from('payrolls')
-          .select('*')
-          .eq('user_id', profile.id)
-          .order('month_year', { ascending: false }),
-      ]);
+  const loadStaffData = useCallback(
+    async (isManualRefresh = false) => {
+      await Promise.resolve();
+      if (isManualRefresh) {
+        setRefreshing(true);
+      } else {
+        setLoading(true);
+      }
+      const today = getTodayLocalDate();
 
-      if (logsRes.error) throw logsRes.error;
-      if (payrollsRes.error) throw payrollsRes.error;
+      try {
+        const [
+          logsRes,
+          payrollsRes,
+          shiftsRes,
+          leaveBalRes,
+          leaveReqRes,
+          announcementsRes,
+        ] = await Promise.all([
+          supabase
+            .from('attendance_logs')
+            .select('*, branches(id, name)')
+            .eq('user_id', profile.id)
+            .order('date', { ascending: false })
+            .limit(90),
+          supabase
+            .from('payrolls')
+            .select('*')
+            .eq('user_id', profile.id)
+            .order('month_year', { ascending: false }),
+          supabase
+            .from('staff_shifts')
+            .select('*, branches(id, name)')
+            .eq('user_id', profile.id)
+            .order('shift_date', { ascending: true }),
+          supabase
+            .from('leave_balances')
+            .select('*')
+            .eq('user_id', profile.id)
+            .maybeSingle(),
+          supabase
+            .from('leave_requests')
+            .select('*')
+            .eq('user_id', profile.id)
+            .order('created_at', { ascending: false }),
+          supabase
+            .from('announcements')
+            .select('*')
+            .order('created_at', { ascending: false })
+            .limit(30),
+        ]);
 
-      const allLogs = (logsRes.data as AttendanceLog[]) ?? [];
-      setRecentLogs(allLogs);
-      setTodayLog(allLogs.find((l) => l.date === today) || null);
-      setPayrolls((payrollsRes.data as PayrollRecord[]) ?? []);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to load attendance records.');
-    } finally {
-      setLoading(false);
-    }
-  }, [profile.id]);
+        if (logsRes.error) throw logsRes.error;
+        if (payrollsRes.error) throw payrollsRes.error;
+
+        const allLogs = (logsRes.data as AttendanceLog[]) ?? [];
+        setRecentLogs(allLogs);
+        setTodayLog(allLogs.find((l) => l.date === today) || null);
+        setPayrolls((payrollsRes.data as PayrollRecord[]) ?? []);
+
+        // New schema tables: load live rows; surface actionable message only if missing
+        const schemaWarnings: string[] = [];
+        if (shiftsRes.error) {
+          schemaWarnings.push('staff_shifts');
+        } else {
+          setShifts((shiftsRes.data as StaffShift[]) ?? []);
+        }
+
+        if (leaveBalRes.error) {
+          schemaWarnings.push('leave_balances');
+        } else {
+          setLeaveBalance((leaveBalRes.data as LeaveBalance | null) ?? null);
+        }
+
+        if (leaveReqRes.error) {
+          schemaWarnings.push('leave_requests');
+        } else {
+          setLeaveRequests((leaveReqRes.data as LeaveRequest[]) ?? []);
+        }
+
+        if (announcementsRes.error) {
+          schemaWarnings.push('announcements');
+        } else {
+          setAnnouncements((announcementsRes.data as Announcement[]) ?? []);
+        }
+
+        if (schemaWarnings.length > 0) {
+          setError(
+            `Run the updated supabase/migration.sql to enable: ${schemaWarnings.join(', ')}.`
+          );
+        } else {
+          setError(null);
+        }
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Unable to load staff records.');
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [profile.id]
+  );
 
   useEffect(() => {
     let active = true;
     void Promise.resolve().then(() => {
-      if (active) return loadStaffData();
+      if (active) return loadStaffData(false);
     });
     return () => {
       active = false;
@@ -134,15 +233,14 @@ function StaffWorkspace({
       );
 
       if (insertErr) throw insertErr;
-      setFeedback('Punch In recorded successfully.');
+      setFeedback('Clock In recorded successfully.');
     } else {
       if (!todayLog) {
-        throw new Error('Cannot punch out because no Punch In log was found for today.');
+        throw new Error('Cannot clock out because no Clock In log was found for today.');
       }
 
       const worked = calculateWorkedHours(todayLog.punch_in_time, nowIso);
-      const nextStatus =
-        worked > 0 && worked < 4.5 ? 'half_day' : todayLog.status;
+      const nextStatus = worked > 0 && worked < 4.5 ? 'half_day' : todayLog.status;
 
       const { error: updateErr } = await supabase
         .from('attendance_logs')
@@ -154,10 +252,10 @@ function StaffWorkspace({
         .eq('id', todayLog.id);
 
       if (updateErr) throw updateErr;
-      setFeedback(`Punch Out recorded (${worked}h logged today).`);
+      setFeedback(`Clock Out recorded (${worked}h logged today).`);
     }
 
-    await loadStaffData();
+    await loadStaffData(true);
   };
 
   const handlePunchClick = async (action: 'Punch In' | 'Punch Out') => {
@@ -188,7 +286,7 @@ function StaffWorkspace({
         );
 
         if (distance > profile.branches.radius_meters) {
-          const verb = action === 'Punch In' ? 'punch in' : 'punch out';
+          const verb = action === 'Punch In' ? 'clock in' : 'clock out';
           throw new Error(
             `You are ${distance} meters away from the branch. Move inside the ${profile.branches.radius_meters}m zone to ${verb}.`
           );
@@ -199,7 +297,6 @@ function StaffWorkspace({
           longitude: position.longitude,
         };
       } else {
-        // Optional best-effort coordinates for selfie_only audit without blocking
         try {
           const pos = await getCurrentBrowserPosition();
           verifiedCoords = { latitude: pos.latitude, longitude: pos.longitude };
@@ -218,7 +315,6 @@ function StaffWorkspace({
         return;
       }
 
-      // Location-only mode: record immediately
       await submitAttendanceRecord(action, verifiedCoords, null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to mark attendance.');
@@ -227,379 +323,166 @@ function StaffWorkspace({
     }
   };
 
-  const hasPunchedIn = Boolean(todayLog?.punch_in_time);
-  const hasPunchedOut = Boolean(todayLog?.punch_out_time);
+  const todayStr = getTodayLocalDate();
+
+  const lastPreviousLog = useMemo(() => {
+    return recentLogs.find((l) => l.date !== todayStr) || null;
+  }, [recentLogs, todayStr]);
+
+  const upcomingShift = useMemo(() => {
+    return (
+      shifts
+        .filter((s) => s.shift_date >= todayStr)
+        .sort((a, b) => a.shift_date.localeCompare(b.shift_date))[0] || null
+    );
+  }, [shifts, todayStr]);
+
+  if (loading && recentLogs.length === 0) {
+    return <TulsiGreenLoader message="Loading Tulsi Green..." />;
+  }
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col">
-      {/* Compact Mobile-Friendly Header */}
-      <header className="sticky top-0 z-30 h-14 bg-white/95 backdrop-blur-md border-b border-slate-200 px-4 sm:px-6 flex items-center justify-between gap-4">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-8 h-8 rounded-lg bg-[#0F5132] text-emerald-100 flex items-center justify-center shrink-0">
-            <Leaf className="w-4 h-4" />
-          </div>
-          <div className="min-w-0">
-            <p className="text-sm font-bold text-slate-900 truncate">
-              {profile.full_name}
-            </p>
-            <p className="text-[11px] text-slate-500 truncate">
-              Tulsi Green · {profile.branches?.name || 'No Branch Assigned'}
-            </p>
-          </div>
-        </div>
-
-        <button
-          type="button"
-          onClick={signOut}
-          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-medium transition-colors whitespace-nowrap shrink-0"
-        >
-          <LogOut className="w-3.5 h-3.5" />
-          <span>Logout</span>
-        </button>
-      </header>
-
-      {/* Main Content */}
-      <main className="flex-1 w-full max-w-5xl mx-auto p-4 sm:p-6 space-y-6">
-        {/* Segmented Tab Switcher */}
-        <div className="flex items-center gap-1 p-1 bg-slate-200/70 rounded-xl w-full sm:w-fit">
-          <button
-            type="button"
-            onClick={() => setActiveTab('attendance')}
-            className={`flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition-colors min-h-[40px] ${
-              activeTab === 'attendance'
-                ? 'bg-white text-slate-900 shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <Clock className="w-4 h-4" />
-            <span>Daily Punch &amp; History</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('slips')}
-            className={`flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition-colors min-h-[40px] ${
-              activeTab === 'slips'
-                ? 'bg-white text-slate-900 shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <FileText className="w-4 h-4" />
-            <span>My Salary Slips</span>
-          </button>
-        </div>
-
-        {feedback && (
-          <div className="flex items-center gap-2.5 p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-sm text-emerald-800">
-            <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
-            <span>{feedback}</span>
-          </div>
-        )}
-
-        {error && (
-          <div
-            role="alert"
-            className="flex items-start gap-2.5 p-4 rounded-xl bg-red-50 border border-red-200 text-sm text-red-700"
-          >
-            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-            <span>{error}</span>
-          </div>
-        )}
-
-        {activeTab === 'attendance' ? (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            {/* Primary Mobile-First Punch Card */}
-            <section className="lg:col-span-5 bg-white border border-slate-200 rounded-2xl p-6 space-y-6">
-              <div className="text-center space-y-1.5">
-                <p className="text-xs font-medium text-slate-500">
-                  {now.toLocaleDateString('en-IN', {
-                    weekday: 'long',
-                    day: 'numeric',
-                    month: 'long',
-                    year: 'numeric',
-                  })}
-                </p>
-                <div className="text-4xl sm:text-5xl font-bold font-mono tabular-nums tracking-tight text-slate-900">
-                  {now.toLocaleTimeString('en-IN', {
-                    hour: '2-digit',
-                    minute: '2-digit',
-                    second: '2-digit',
-                  })}
+    <div className="min-h-screen bg-slate-100/80">
+      {/* Mobile-First App Shell */}
+      <div className="max-w-md mx-auto min-h-screen bg-slate-50 pb-20 shadow-sm relative border-x border-slate-200/70">
+        {/* Global Feedback / Error Banners */}
+        {(feedback || error) && (
+          <div className="px-4 pt-3 space-y-2">
+            {feedback && (
+              <div className="flex items-start justify-between gap-2 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800">
+                <div className="flex items-start gap-2">
+                  <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600" />
+                  <span>{feedback}</span>
                 </div>
-              </div>
-
-              {/* Branch & Mode Details */}
-              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2 text-xs">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-slate-500 flex items-center gap-1.5">
-                    <MapPin className="w-3.5 h-3.5" />
-                    Branch Geofence
-                  </span>
-                  <span className="font-semibold text-slate-900">
-                    {profile.branches
-                      ? `${profile.branches.name} (${profile.branches.radius_meters}m)`
-                      : 'Unassigned'}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-slate-500 flex items-center gap-1.5">
-                    {profile.attendance_mode === 'location_only' ? (
-                      <Navigation className="w-3.5 h-3.5" />
-                    ) : (
-                      <Camera className="w-3.5 h-3.5" />
-                    )}
-                    Verification Mode
-                  </span>
-                  <span className="font-semibold text-slate-900 capitalize">
-                    {profile.attendance_mode === 'both'
-                      ? 'Selfie + Live GPS'
-                      : profile.attendance_mode.replace('_', ' ')}
-                  </span>
-                </div>
-              </div>
-
-              {/* Today's Shift Summary */}
-              {todayLog && (
-                <div className="grid grid-cols-2 gap-3 text-xs">
-                  <div className="p-3 rounded-xl border border-slate-200">
-                    <p className="text-slate-400">Punch In</p>
-                    <p className="font-mono tabular-nums font-semibold text-slate-900 mt-0.5">
-                      {todayLog.punch_in_time
-                        ? new Date(todayLog.punch_in_time).toLocaleTimeString('en-IN', {
-                            hour: '2-digit',
-                            minute: '2-digit',
-                          })
-                        : '—'}
-                    </p>
-                  </div>
-                  <div className="p-3 rounded-xl border border-slate-200">
-                    <p className="text-slate-400">Punch Out</p>
-                    <p className="font-mono tabular-nums font-semibold text-slate-900 mt-0.5">
-                      {todayLog.punch_out_time
-                        ? new Date(todayLog.punch_out_time).toLocaleTimeString('en-IN', {
-                            hour: '2-digit',
-                            minute: '2-digit',
-                          })
-                        : 'In Shift'}
-                    </p>
-                  </div>
-                </div>
-              )}
-
-              {/* Primary Action CTA */}
-              {loading ? (
-                <TulsiGreenLoader fullScreen={false} message="Loading today's shift..." />
-              ) : !hasPunchedIn ? (
                 <button
                   type="button"
-                  disabled={busyAction}
-                  onClick={() => handlePunchClick('Punch In')}
-                  className="w-full min-h-[52px] inline-flex items-center justify-center gap-2.5 px-5 py-3 rounded-xl bg-[#0F5132] hover:bg-[#15803D] disabled:bg-slate-400 text-white text-sm font-semibold transition-colors shadow-xs"
+                  onClick={() => setFeedback(null)}
+                  aria-label="Dismiss notification"
+                  className="text-emerald-700 hover:text-emerald-900 p-0.5"
                 >
-                  {busyAction ? (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                      <span>Verifying Location...</span>
-                    </>
-                  ) : (
-                    <>
-                      <CheckCircle2 className="w-4 h-4" />
-                      <span>Punch In Now</span>
-                    </>
-                  )}
+                  <X className="w-3.5 h-3.5" />
                 </button>
-              ) : !hasPunchedOut ? (
-                <button
-                  type="button"
-                  disabled={busyAction}
-                  onClick={() => handlePunchClick('Punch Out')}
-                  className="w-full min-h-[52px] inline-flex items-center justify-center gap-2.5 px-5 py-3 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:bg-slate-400 text-white text-sm font-semibold transition-colors shadow-xs"
-                >
-                  {busyAction ? (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                      <span>Verifying Location...</span>
-                    </>
-                  ) : (
-                    <>
-                      <Clock className="w-4 h-4" />
-                      <span>Punch Out Now</span>
-                    </>
-                  )}
-                </button>
-              ) : (
-                <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-center space-y-1">
-                  <p className="text-sm font-semibold text-emerald-800">
-                    Today&apos;s Shift Completed
-                  </p>
-                  <p className="text-xs font-mono tabular-nums text-emerald-700">
-                    Total Duration:{' '}
-                    {calculateWorkedHours(todayLog?.punch_in_time ?? null, todayLog?.punch_out_time ?? null)}h
-                  </p>
-                </div>
-              )}
-            </section>
-
-            {/* Recent Attendance History */}
-            <section className="lg:col-span-7 bg-white border border-slate-200 rounded-2xl overflow-hidden">
-              <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <CalendarDays className="w-4 h-4 text-slate-400" />
-                  <h2 className="text-sm font-semibold text-slate-900">Recent Attendance History</h2>
-                </div>
-                <span className="text-xs text-slate-500 font-mono tabular-nums">
-                  Last {recentLogs.length} entries
-                </span>
-              </div>
-
-              {loading ? (
-                <div className="p-5 space-y-3">
-                  {[1, 2, 3, 4].map((r) => (
-                    <div key={r} className="h-12 bg-slate-100 rounded-lg animate-pulse" />
-                  ))}
-                </div>
-              ) : recentLogs.length === 0 ? (
-                <div className="p-10 text-center text-xs text-slate-500">
-                  No attendance history recorded yet. Punch in to start your first shift.
-                </div>
-              ) : (
-                <div className="divide-y divide-slate-200">
-                  {recentLogs.map((log) => {
-                    const hrs = calculateWorkedHours(log.punch_in_time, log.punch_out_time);
-                    return (
-                      <div
-                        key={log.id}
-                        className="px-5 py-3.5 flex items-center justify-between gap-4"
-                      >
-                        <div>
-                          <p className="text-sm font-semibold font-mono tabular-nums text-slate-900">
-                            {log.date}
-                          </p>
-                          <p className="text-xs font-mono tabular-nums text-slate-500 mt-0.5">
-                            {log.punch_in_time
-                              ? new Date(log.punch_in_time).toLocaleTimeString('en-IN', {
-                                  hour: '2-digit',
-                                  minute: '2-digit',
-                                })
-                              : '—'}{' '}
-                            →{' '}
-                            {log.punch_out_time
-                              ? new Date(log.punch_out_time).toLocaleTimeString('en-IN', {
-                                  hour: '2-digit',
-                                  minute: '2-digit',
-                                })
-                              : 'Active'}
-                            {hrs > 0 ? ` · ${hrs}h` : ''}
-                          </p>
-                        </div>
-
-                        <div className="text-right text-xs">
-                          <p
-                            className={`font-semibold capitalize ${
-                              log.status === 'present'
-                                ? 'text-emerald-700'
-                                : log.status === 'late' || log.status === 'half_day'
-                                  ? 'text-amber-700'
-                                  : 'text-red-600'
-                            }`}
-                          >
-                            {log.status.replace('_', ' ')}
-                          </p>
-                          <p className="text-[11px] text-slate-400 capitalize mt-0.5">
-                            {log.approval_status}
-                          </p>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </section>
-          </div>
-        ) : (
-          /* Monthly Salary Slips Section */
-          <section className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
-            <div className="px-6 py-4 border-b border-slate-200">
-              <h2 className="text-sm font-semibold text-slate-900">My Monthly Salary Slips</h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                View and print processed salary statements generated by Payroll
-              </p>
-            </div>
-
-            {loading ? (
-              <div className="p-6 space-y-3">
-                {[1, 2].map((i) => (
-                  <div key={i} className="h-14 bg-slate-100 rounded-lg animate-pulse" />
-                ))}
-              </div>
-            ) : payrolls.length === 0 ? (
-              <div className="p-10 text-center">
-                <FileText className="w-8 h-8 text-slate-300 mx-auto mb-2" />
-                <p className="text-sm font-medium text-slate-700">No salary slips available yet</p>
-                <p className="text-xs text-slate-500 mt-1">
-                  Once your administrator processes monthly payroll, your payslips will appear here.
-                </p>
-              </div>
-            ) : (
-              <div className="divide-y divide-slate-200">
-                {payrolls.map((slip) => (
-                  <div
-                    key={slip.id}
-                    className="px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-                  >
-                    <div>
-                      <p className="text-sm font-semibold text-slate-900">
-                        {formatMonthLabel(slip.month_year)}
-                      </p>
-                      <p className="text-xs text-slate-500 font-mono tabular-nums mt-0.5">
-                        Present: {slip.present_days}/{slip.total_days}d · Overtime:{' '}
-                        {slip.overtime_hours}h · Deductions: {formatCurrency(Number(slip.deductions))}
-                      </p>
-                    </div>
-
-                    <div className="flex items-center justify-between sm:justify-end gap-4">
-                      <div className="text-left sm:text-right">
-                        <p className="text-base font-bold font-mono tabular-nums text-slate-900">
-                          {formatCurrency(Number(slip.net_salary))}
-                        </p>
-                        <p
-                          className={`text-xs font-medium capitalize ${
-                            slip.payment_status === 'paid' ? 'text-emerald-700' : 'text-amber-700'
-                          }`}
-                        >
-                          {slip.payment_status}
-                        </p>
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setActiveSlip({
-                            employee: profile,
-                            monthYear: slip.month_year,
-                            totalDays: slip.total_days,
-                            presentDays: Number(slip.present_days),
-                            overtimeHours: Number(slip.overtime_hours),
-                            deductions: Number(slip.deductions),
-                            netSalary: Number(slip.net_salary),
-                            paymentStatus: slip.payment_status,
-                            payrollRecord: slip,
-                          })
-                        }
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-colors whitespace-nowrap"
-                      >
-                        <FileText className="w-3.5 h-3.5" />
-                        <span>View Slip</span>
-                      </button>
-                    </div>
-                  </div>
-                ))}
               </div>
             )}
-          </section>
-        )}
-      </main>
 
-      {/* Live WebRTC Selfie Modal */}
+            {error && (
+              <div
+                role="alert"
+                className="flex items-start justify-between gap-2 p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700"
+              >
+                <div className="flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{error}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setError(null)}
+                  aria-label="Dismiss error"
+                  className="text-red-600 hover:text-red-800 p-0.5"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Active Tab View */}
+        <main>
+          {activeTab === 'home' && (
+            <StaffHomeTab
+              profile={profile}
+              now={now}
+              todayLog={todayLog}
+              lastPreviousLog={lastPreviousLog}
+              upcomingShift={upcomingShift}
+              leaveBalance={leaveBalance}
+              leaveRequests={leaveRequests}
+              loading={loading}
+              refreshing={refreshing}
+              busyAction={busyAction}
+              onRefresh={() => void loadStaffData(true)}
+              onPunchAction={handlePunchClick}
+              onNavigateTab={setActiveTab}
+              onOpenPayslips={() => setPayslipsOpen(true)}
+              onOpenIdCard={() => setIdCardOpen(true)}
+              onOpenAnnouncements={() => setAnnouncementsOpen(true)}
+            />
+          )}
+
+          {activeTab === 'attendance' && (
+            <StaffAttendanceTab
+              logs={recentLogs}
+              loading={loading}
+              refreshing={refreshing}
+              onRefresh={() => void loadStaffData(true)}
+            />
+          )}
+
+          {activeTab === 'shifts' && (
+            <StaffShiftsTab
+              shifts={shifts}
+              attendanceLogs={recentLogs}
+              leaveRequests={leaveRequests}
+              refreshing={refreshing}
+              onRefresh={() => void loadStaffData(true)}
+            />
+          )}
+
+          {activeTab === 'leaves' && (
+            <StaffLeavesTab
+              leaveBalance={leaveBalance}
+              leaveRequests={leaveRequests}
+              loading={loading}
+              refreshing={refreshing}
+              onRefresh={() => void loadStaffData(true)}
+              onOpenApplyModal={() => setApplyLeaveOpen(true)}
+            />
+          )}
+
+          {activeTab === 'profile' && (
+            <StaffProfileTab
+              profile={profile}
+              payrollsCount={payrolls.length}
+              announcementsCount={announcements.length}
+              onOpenPayslips={() => setPayslipsOpen(true)}
+              onOpenAnnouncements={() => setAnnouncementsOpen(true)}
+              onSignOut={signOut}
+            />
+          )}
+        </main>
+
+        {/* Fixed 5-Tab Bottom Navigation Bar */}
+        <nav
+          aria-label="Staff navigation"
+          className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 px-1 h-16 grid grid-cols-5 items-center"
+        >
+          {BOTTOM_NAV_ITEMS.map((item) => {
+            const Icon = item.icon;
+            const isActive = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setActiveTab(item.id)}
+                aria-current={isActive ? 'page' : undefined}
+                className={`min-h-[48px] flex flex-col items-center justify-center gap-1 transition-colors rounded-xl ${
+                  isActive
+                    ? 'text-[#0F5132] font-bold'
+                    : 'text-slate-500 hover:text-slate-800 font-medium'
+                }`}
+              >
+                <Icon className={`w-5 h-5 ${isActive ? 'stroke-[2.4]' : 'stroke-[1.9]'}`} />
+                <span className="text-[10px] tracking-tight leading-none whitespace-nowrap">
+                  {item.label}
+                </span>
+              </button>
+            );
+          })}
+        </nav>
+      </div>
+
+      {/* Modals */}
       <SelfieCameraModal
         open={cameraModalState.open}
         modeLabel={cameraModalState.action}
@@ -618,7 +501,36 @@ function StaffWorkspace({
         }}
       />
 
-      {/* Printable Salary Slip Modal */}
+      <ApplyLeaveModal
+        open={applyLeaveOpen}
+        userId={profile.id}
+        onClose={() => setApplyLeaveOpen(false)}
+        onSubmitted={async () => {
+          setFeedback('Leave request submitted for approval.');
+          await loadStaffData(true);
+        }}
+      />
+
+      <DigitalIdCardModal
+        open={idCardOpen}
+        profile={profile}
+        onClose={() => setIdCardOpen(false)}
+      />
+
+      <StaffPayslipsModal
+        open={payslipsOpen}
+        profile={profile}
+        payrolls={payrolls}
+        onClose={() => setPayslipsOpen(false)}
+        onSelectSlip={(slip) => setActiveSlip(slip)}
+      />
+
+      <AnnouncementsModal
+        open={announcementsOpen}
+        announcements={announcements}
+        onClose={() => setAnnouncementsOpen(false)}
+      />
+
       <SalarySlipModal slip={activeSlip} onClose={() => setActiveSlip(null)} />
     </div>
   );

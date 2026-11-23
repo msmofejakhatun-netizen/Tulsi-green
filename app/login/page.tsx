@@ -10,7 +10,6 @@ import {
   Lock,
   Mail,
   Database,
-  Smartphone,
   MessageCircle,
   ArrowLeft,
   CheckCircle2,
@@ -20,9 +19,9 @@ import { supabase, isSupabaseConfigured } from '@/lib/supabase';
 import { getRoleDashboardPath } from '@/components/AuthGuard';
 import SetupGuideModal from '@/components/SetupGuideModal';
 import TulsiGreenLoader from '@/components/TulsiGreenLoader';
-import type { OtpChannel, UserRole } from '@/types/database';
+import type { UserRole } from '@/types/database';
 
-type LoginTab = 'email' | 'otp';
+type LoginTab = 'email' | 'whatsapp';
 
 const COUNTRY_CODES = [
   { code: '+91', label: 'IN (+91)' },
@@ -42,8 +41,7 @@ export default function LoginPage() {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
 
-  // Mobile / WhatsApp OTP state
-  const [channel, setChannel] = useState<OtpChannel>('sms');
+  // WhatsApp OTP state
   const [countryCode, setCountryCode] = useState('+91');
   const [phoneInput, setPhoneInput] = useState('');
   const [otpStep, setOtpStep] = useState<'phone' | 'verify'>('phone');
@@ -206,7 +204,7 @@ export default function LoginPage() {
     return `${countryCode}${digitsOnly}`;
   };
 
-  const handleSendOtp = async (e?: React.FormEvent) => {
+  const handleSendWhatsAppOtp = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     setError(null);
     setInfoMessage(null);
@@ -227,7 +225,7 @@ export default function LoginPage() {
     setSubmitting(true);
 
     try {
-      // Verify phone is registered & active in public.users before dispatching any OTP
+      // Verify phone is registered & active in public.users before dispatching WhatsApp OTP
       const { data: eligibility, error: rpcError } = await supabase.rpc(
         'check_phone_login_eligible',
         { p_phone: fullPhone }
@@ -247,11 +245,11 @@ export default function LoginPage() {
         throw new Error('Account Inactive — Contact Admin.');
       }
 
-      if (channel === 'whatsapp' && customWhatsappWebhook) {
+      if (customWhatsappWebhook) {
         const res = await fetch('/api/auth/whatsapp-otp', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'send', phone: fullPhone }),
+          body: JSON.stringify({ action: 'send', phone: fullPhone, channel: 'whatsapp' }),
         });
         const payload = (await res.json()) as { ok?: boolean; error?: string };
         if (!res.ok || !payload.ok) {
@@ -262,7 +260,7 @@ export default function LoginPage() {
           phone: fullPhone,
           options: {
             shouldCreateUser: false,
-            ...(channel === 'whatsapp' ? { channel: 'whatsapp' } : {}),
+            channel: 'whatsapp',
           },
         });
 
@@ -274,12 +272,10 @@ export default function LoginPage() {
       setOtpStep('verify');
       setOtpDigits(['', '', '', '', '', '']);
       setResendSeconds(30);
-      setInfoMessage(
-        `6-digit OTP sent via ${channel === 'whatsapp' ? 'WhatsApp' : 'SMS'} to ${fullPhone}.`
-      );
+      setInfoMessage(`6-digit WhatsApp OTP sent to ${fullPhone}.`);
       setTimeout(() => otpInputRefs.current[0]?.focus(), 50);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to send OTP.');
+      setError(err instanceof Error ? err.message : 'Unable to send WhatsApp OTP.');
     } finally {
       setSubmitting(false);
     }
@@ -327,7 +323,7 @@ export default function LoginPage() {
     }
   };
 
-  const handleVerifyOtp = async (e: React.FormEvent) => {
+  const handleVerifyWhatsAppOtp = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     setInfoMessage(null);
@@ -344,11 +340,16 @@ export default function LoginPage() {
     try {
       let verifiedUserId: string | undefined;
 
-      if (channel === 'whatsapp' && customWhatsappWebhook) {
+      if (customWhatsappWebhook) {
         const res = await fetch('/api/auth/whatsapp-otp', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'verify', phone: fullPhone, otp: token }),
+          body: JSON.stringify({
+            action: 'verify',
+            phone: fullPhone,
+            otp: token,
+            channel: 'whatsapp',
+          }),
         });
 
         const payload = (await res.json()) as {
@@ -372,6 +373,7 @@ export default function LoginPage() {
 
         verifiedUserId = sessionData.user.id;
       } else {
+        // Supabase GoTrue /verify endpoint uses mobile verification type 'sms' for WhatsApp channel OTPs
         const { data: verifyData, error: verifyError } = await supabase.auth.verifyOtp({
           phone: fullPhone,
           token,
@@ -379,7 +381,7 @@ export default function LoginPage() {
         });
 
         if (verifyError || !verifyData.user) {
-          throw new Error(verifyError?.message || 'Invalid or expired 6-digit OTP.');
+          throw new Error(verifyError?.message || 'Invalid or expired 6-digit WhatsApp OTP.');
         }
 
         verifiedUserId = verifyData.user.id;
@@ -387,7 +389,7 @@ export default function LoginPage() {
 
       await completeRoleRedirect(verifiedUserId);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'OTP verification failed.');
+      setError(err instanceof Error ? err.message : 'WhatsApp OTP verification failed.');
       setSubmitting(false);
     }
   };
@@ -452,17 +454,17 @@ export default function LoginPage() {
           <button
             type="button"
             onClick={() => {
-              setLoginTab('otp');
+              setLoginTab('whatsapp');
               setError(null);
               setInfoMessage(null);
             }}
             className={`py-2 px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
-              loginTab === 'otp'
+              loginTab === 'whatsapp'
                 ? 'bg-white text-slate-900 shadow-xs'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            Mobile / WhatsApp OTP
+            WhatsApp OTP
           </button>
         </div>
 
@@ -559,46 +561,14 @@ export default function LoginPage() {
             </button>
           </form>
         ) : otpStep === 'phone' ? (
-          /* TAB 2 — STEP 1: SELECT CHANNEL & ENTER PHONE */
-          <form onSubmit={handleSendOtp} className="space-y-4">
-            <div>
-              <span className="block text-xs font-semibold text-slate-700 mb-1.5">
-                OTP Delivery Channel
-              </span>
-              <div className="grid grid-cols-2 gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => setChannel('sms')}
-                  className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl border text-xs font-semibold transition-colors ${
-                    channel === 'sms'
-                      ? 'border-[#15803D] bg-emerald-50 text-[#0F5132]'
-                      : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                  }`}
-                >
-                  <Smartphone className="w-4 h-4" />
-                  <span>Mobile SMS</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setChannel('whatsapp')}
-                  className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl border text-xs font-semibold transition-colors ${
-                    channel === 'whatsapp'
-                      ? 'border-[#15803D] bg-emerald-50 text-[#0F5132]'
-                      : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                  }`}
-                >
-                  <MessageCircle className="w-4 h-4" />
-                  <span>WhatsApp OTP</span>
-                </button>
-              </div>
-            </div>
-
+          /* TAB 2 — STEP 1: WHATSAPP OTP PHONE INPUT */
+          <form onSubmit={handleSendWhatsAppOtp} className="space-y-4">
             <div>
               <label
                 htmlFor="otp-phone"
                 className="block text-xs font-semibold text-slate-700 mb-1.5"
               >
-                Registered Mobile Number
+                Registered WhatsApp Mobile Number
               </label>
               <div className="flex items-stretch gap-2">
                 <select
@@ -634,18 +604,19 @@ export default function LoginPage() {
               {submitting ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Sending OTP...</span>
+                  <span>Sending WhatsApp OTP...</span>
                 </>
               ) : (
-                <span>
-                  Send {channel === 'whatsapp' ? 'WhatsApp' : 'SMS'} OTP
-                </span>
+                <>
+                  <MessageCircle className="w-4 h-4" />
+                  <span>Send WhatsApp OTP</span>
+                </>
               )}
             </button>
           </form>
         ) : (
-          /* TAB 2 — STEP 2: ENTER 6-DIGIT OTP */
-          <form onSubmit={handleVerifyOtp} className="space-y-5">
+          /* TAB 2 — STEP 2: ENTER 6-DIGIT WHATSAPP OTP */
+          <form onSubmit={handleVerifyWhatsAppOtp} className="space-y-5">
             <div className="flex items-center justify-between text-xs">
               <button
                 type="button"
@@ -666,7 +637,7 @@ export default function LoginPage() {
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-2 text-center">
-                Enter 6-Digit Verification Code
+                Enter 6-Digit WhatsApp Code
               </label>
               <div className="grid grid-cols-6 gap-2">
                 {otpDigits.map((digit, index) => (
@@ -706,16 +677,16 @@ export default function LoginPage() {
             <div className="text-center text-xs">
               {resendSeconds > 0 ? (
                 <span className="text-slate-500 font-mono tabular-nums">
-                  Resend OTP in {resendSeconds}s
+                  Resend WhatsApp OTP in {resendSeconds}s
                 </span>
               ) : (
                 <button
                   type="button"
                   disabled={submitting}
-                  onClick={() => handleSendOtp()}
+                  onClick={() => handleSendWhatsAppOtp()}
                   className="font-semibold text-[#0F5132] hover:underline"
                 >
-                  Resend {channel === 'whatsapp' ? 'WhatsApp' : 'SMS'} OTP
+                  Resend WhatsApp OTP
                 </button>
               )}
             </div>
