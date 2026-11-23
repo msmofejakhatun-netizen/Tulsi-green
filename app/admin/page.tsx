@@ -9,6 +9,7 @@ import {
   MapPin,
   ShieldCheck,
   CalendarClock,
+  CalendarOff,
   Building2,
 } from 'lucide-react';
 import AuthGuard from '@/components/AuthGuard';
@@ -21,12 +22,14 @@ import UsersPanel from '@/components/panels/UsersPanel';
 import BranchesPanel from '@/components/panels/BranchesPanel';
 import ManagerPermissionsPanel from '@/components/panels/ManagerPermissionsPanel';
 import LeavesShiftsPanel from '@/components/panels/LeavesShiftsPanel';
+import AdminLeavesPanel from '@/components/panels/AdminLeavesPanel';
 import CompanyPlanPanel from '@/components/panels/CompanyPlanPanel';
 
 const ADMIN_NAV_ITEMS: NavItem[] = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
   { id: 'attendance', label: 'Attendance Logs', icon: ClipboardCheck },
-  { id: 'shifts_leaves', label: 'Shifts & Leaves', icon: CalendarClock },
+  { id: 'leaves', label: 'Leaves', icon: CalendarOff },
+  { id: 'shifts_leaves', label: 'Shifts & Notices', icon: CalendarClock },
   { id: 'payroll', label: 'Payroll Engine', icon: Wallet },
   { id: 'users', label: 'Staff & Users', icon: Users },
   { id: 'branches', label: 'Branches & Geofencing', icon: MapPin },
@@ -60,6 +63,9 @@ export default function AdminDashboardPage() {
               />
             )}
             {activeTab === 'attendance' && <AttendancePanel canApprove />}
+            {activeTab === 'leaves' && (
+              <AdminLeavesPanel isAdmin canManageQuotas canApproveLeaves />
+            )}
             {activeTab === 'shifts_leaves' && (
               <LeavesShiftsPanel canManageShifts canApproveLeaves />
             )}

@@ -9,6 +9,7 @@ import {
   MapPin,
   ShieldAlert,
   CalendarClock,
+  CalendarOff,
 } from 'lucide-react';
 import AuthGuard from '@/components/AuthGuard';
 import DashboardShell, { type NavItem } from '@/components/DashboardShell';
@@ -19,6 +20,7 @@ import PayrollPanel from '@/components/panels/PayrollPanel';
 import UsersPanel from '@/components/panels/UsersPanel';
 import BranchesPanel from '@/components/panels/BranchesPanel';
 import LeavesShiftsPanel from '@/components/panels/LeavesShiftsPanel';
+import AdminLeavesPanel from '@/components/panels/AdminLeavesPanel';
 import { supabase } from '@/lib/supabase';
 import type { ManagerPermissions, UserProfile } from '@/types/database';
 
@@ -81,8 +83,13 @@ function ManagerWorkspace({
     const items: NavItem[] = [
       { id: 'overview', label: 'Overview', icon: LayoutDashboard },
       { id: 'attendance', label: 'Attendance Logs', icon: ClipboardCheck },
-      { id: 'shifts_leaves', label: 'Shifts & Leaves', icon: CalendarClock },
     ];
+
+    if (permissions?.can_approve_attendance || permissions?.can_manage_staff) {
+      items.push({ id: 'leaves', label: 'Leaves', icon: CalendarOff });
+    }
+
+    items.push({ id: 'shifts_leaves', label: 'Shifts & Notices', icon: CalendarClock });
 
     if (permissions?.can_view_payroll) {
       items.push({ id: 'payroll', label: 'Payroll Engine', icon: Wallet });
@@ -147,6 +154,15 @@ function ManagerWorkspace({
       {resolvedActiveTab === 'attendance' && (
         <AttendancePanel canApprove={permissions.can_approve_attendance} />
       )}
+
+      {resolvedActiveTab === 'leaves' &&
+        (permissions.can_approve_attendance || permissions.can_manage_staff) && (
+          <AdminLeavesPanel
+            isAdmin={false}
+            canManageQuotas={permissions.can_manage_staff}
+            canApproveLeaves={permissions.can_approve_attendance || permissions.can_manage_staff}
+          />
+        )}
 
       {resolvedActiveTab === 'shifts_leaves' && (
         <LeavesShiftsPanel

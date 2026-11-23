@@ -45,6 +45,7 @@ interface StaffHomeTabProps {
   upcomingShift: StaffShift | null;
   leaveBalance: LeaveBalance | null;
   leaveRequests: LeaveRequest[];
+  leavesEnabled: boolean;
   loading: boolean;
   refreshing: boolean;
   busyAction: boolean;
@@ -64,6 +65,7 @@ export default function StaffHomeTab({
   upcomingShift,
   leaveBalance,
   leaveRequests,
+  leavesEnabled,
   loading,
   refreshing,
   busyAction,
@@ -103,7 +105,7 @@ export default function StaffHomeTab({
     (item) => item.type !== 'unpaid'
   );
 
-  const quickActions = [
+  const allQuickActions = [
     {
       id: 'attendance',
       label: 'Attendance',
@@ -147,6 +149,10 @@ export default function StaffHomeTab({
       onClick: onOpenAnnouncements,
     },
   ];
+
+  const quickActions = leavesEnabled
+    ? allQuickActions
+    : allQuickActions.filter((item) => item.id !== 'leaves');
 
   return (
     <div className="space-y-5">
@@ -398,36 +404,38 @@ export default function StaffHomeTab({
           )}
         </section>
 
-        {/* Leave Balance Preview */}
-        <section className="space-y-2.5 pb-2">
-          <div className="flex items-center justify-between px-1">
-            <h2 className="text-sm font-bold text-slate-900">Leave Balance</h2>
-            <button
-              type="button"
-              onClick={() => onNavigateTab('leaves')}
-              className="inline-flex items-center gap-0.5 text-xs font-semibold text-[#15803D] hover:text-[#0F5132] min-h-[36px] px-1"
-            >
-              <span>View Leaves</span>
-              <ChevronRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
+        {/* Leave Balance Preview (hidden when Admin disables Leaves module) */}
+        {leavesEnabled && (
+          <section className="space-y-2.5 pb-2">
+            <div className="flex items-center justify-between px-1">
+              <h2 className="text-sm font-bold text-slate-900">Leave Balance</h2>
+              <button
+                type="button"
+                onClick={() => onNavigateTab('leaves')}
+                className="inline-flex items-center gap-0.5 text-xs font-semibold text-[#15803D] hover:text-[#0F5132] min-h-[36px] px-1"
+              >
+                <span>View Leaves</span>
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
 
-          <div className="bg-white border border-slate-200/90 rounded-2xl p-4 grid grid-cols-3 divide-x divide-slate-100">
-            {leaveSummary.map((item) => (
-              <div key={item.type} className="px-2 first:pl-0 last:pr-0 text-center">
-                <p className="text-lg font-bold font-mono tabular-nums text-[#0F5132]">
-                  {item.available ?? 0}
-                </p>
-                <p className="text-[11px] font-semibold text-slate-700 mt-0.5">
-                  {item.label.replace(' Leave', '')}
-                </p>
-                <p className="text-[10px] text-slate-400 font-mono tabular-nums">
-                  of {item.total ?? 0} left
-                </p>
-              </div>
-            ))}
-          </div>
-        </section>
+            <div className="bg-white border border-slate-200/90 rounded-2xl p-4 grid grid-cols-3 divide-x divide-slate-100">
+              {leaveSummary.map((item) => (
+                <div key={item.type} className="px-2 first:pl-0 last:pr-0 text-center">
+                  <p className="text-lg font-bold font-mono tabular-nums text-[#0F5132]">
+                    {item.available ?? 0}
+                  </p>
+                  <p className="text-[11px] font-semibold text-slate-700 mt-0.5">
+                    {item.label.replace(' Leave', '')}
+                  </p>
+                  <p className="text-[10px] text-slate-400 font-mono tabular-nums">
+                    of {item.total ?? 0} left
+                  </p>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
       </div>
     </div>
   );

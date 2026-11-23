@@ -66,6 +66,7 @@ function StaffWorkspace({
   const [leaveBalance, setLeaveBalance] = useState<LeaveBalance | null>(null);
   const [leaveRequests, setLeaveRequests] = useState<LeaveRequest[]>([]);
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
+  const [leavesEnabled, setLeavesEnabled] = useState<boolean>(true);
 
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -108,6 +109,7 @@ function StaffWorkspace({
           leaveBalRes,
           leaveReqRes,
           announcementsRes,
+          appSettingsRes,
         ] = await Promise.all([
           supabase
             .from('attendance_logs')
@@ -140,6 +142,11 @@ function StaffWorkspace({
             .select('*')
             .order('created_at', { ascending: false })
             .limit(30),
+          supabase
+            .from('app_settings')
+            .select('leaves_enabled')
+            .eq('id', 1)
+            .maybeSingle(),
         ]);
 
         if (logsRes.error) throw logsRes.error;
@@ -149,6 +156,10 @@ function StaffWorkspace({
         setRecentLogs(allLogs);
         setTodayLog(allLogs.find((l) => l.date === today) || null);
         setPayrolls((payrollsRes.data as PayrollRecord[]) ?? []);
+
+        if (!appSettingsRes.error && appSettingsRes.data) {
+          setLeavesEnabled(Boolean(appSettingsRes.data.leaves_enabled));
+        }
 
         // New schema tables: load live rows; surface actionable message only if missing
         const schemaWarnings: string[] = [];
@@ -198,8 +209,28 @@ function StaffWorkspace({
     void Promise.resolve().then(() => {
       if (active) return loadStaffData(false);
     });
+
+    // Realtime sync for Admin Master Leaves Enable/Disable toggle
+    const settingsChannel = supabase
+      .channel('app-settings-leaves-sync')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'app_settings', filter: 'id=eq.1' },
+        (payload) => {
+          const nextRow = payload.new as { leaves_enabled?: boolean } | null;
+          if (nextRow && typeof nextRow.leaves_enabled === 'boolean') {
+            setLeavesEnabled(nextRow.leaves_enabled);
+            if (!nextRow.leaves_enabled) {
+              setApplyLeaveOpen(false);
+            }
+          }
+        }
+      )
+      .subscribe();
+
     return () => {
       active = false;
+      supabase.removeChannel(settingsChannel);
     };
   }, [loadStaffData]);
 
@@ -337,6 +368,14 @@ function StaffWorkspace({
     );
   }, [shifts, todayStr]);
 
+  const visibleBottomNavItems = useMemo(
+    () =>
+      leavesEnabled
+        ? BOTTOM_NAV_ITEMS
+        : BOTTOM_NAV_ITEMS.filter((item) => item.id !== 'leaves'),
+    [leavesEnabled]
+  );
+
   if (loading && recentLogs.length === 0) {
     return <TulsiGreenLoader message="Loading Tulsi Green..." />;
   }
@@ -398,6 +437,7 @@ function StaffWorkspace({
               upcomingShift={upcomingShift}
               leaveBalance={leaveBalance}
               leaveRequests={leaveRequests}
+              leavesEnabled={leavesEnabled}
               loading={loading}
               refreshing={refreshing}
               busyAction={busyAction}
@@ -423,22 +463,42 @@ function StaffWorkspace({
             <StaffShiftsTab
               shifts={shifts}
               attendanceLogs={recentLogs}
-              leaveRequests={leaveRequests}
+              leaveRequests={leavesEnabled ? leaveRequests : []}
               refreshing={refreshing}
               onRefresh={() => void loadStaffData(true)}
             />
           )}
 
-          {activeTab === 'leaves' && (
-            <StaffLeavesTab
-              leaveBalance={leaveBalance}
-              leaveRequests={leaveRequests}
-              loading={loading}
-              refreshing={refreshing}
-              onRefresh={() => void loadStaffData(true)}
-              onOpenApplyModal={() => setApplyLeaveOpen(true)}
-            />
-          )}
+          {activeTab === 'leaves' &&
+            (leavesEnabled ? (
+              <StaffLeavesTab
+                leaveBalance={leaveBalance}
+                leaveRequests={leaveRequests}
+                loading={loading}
+                refreshing={refreshing}
+                onRefresh={() => void loadStaffData(true)}
+                onOpenApplyModal={() => setApplyLeaveOpen(true)}
+              />
+            ) : (
+              <div className="px-4 py-12">
+                <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center space-y-3">
+                  <div className="w-12 h-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">
+                    <CalendarOff className="w-6 h-6" />
+                  </div>
+                  <h2 className="text-base font-bold text-slate-900">Leaves Unavailable</h2>
+                  <p className="text-xs text-slate-500 leading-relaxed">
+                    Leaves module is currently disabled by your administrator.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('home')}
+                    className="min-h-[42px] px-4 py-2 rounded-xl bg-[#0F5132] hover:bg-[#15803D] text-white text-xs font-semibold transition-colors"
+                  >
+                    Return Home
+                  </button>
+                </div>
+              </div>
+            ))}
 
           {activeTab === 'profile' && (
             <StaffProfileTab
@@ -452,12 +512,14 @@ function StaffWorkspace({
           )}
         </main>
 
-        {/* Fixed 5-Tab Bottom Navigation Bar */}
+        {/* Fixed Bottom Navigation Bar (5 tabs when Leaves enabled, 4 tabs when disabled) */}
         <nav
           aria-label="Staff navigation"
-          className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 px-1 h-16 grid grid-cols-5 items-center"
+          className={`fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 px-1 h-16 grid items-center ${
+            visibleBottomNavItems.length === 4 ? 'grid-cols-4' : 'grid-cols-5'
+          }`}
         >
-          {BOTTOM_NAV_ITEMS.map((item) => {
+          {visibleBottomNavItems.map((item) => {
             const Icon = item.icon;
             const isActive = activeTab === item.id;
             return (
@@ -501,15 +563,17 @@ function StaffWorkspace({
         }}
       />
 
-      <ApplyLeaveModal
-        open={applyLeaveOpen}
-        userId={profile.id}
-        onClose={() => setApplyLeaveOpen(false)}
-        onSubmitted={async () => {
-          setFeedback('Leave request submitted for approval.');
-          await loadStaffData(true);
-        }}
-      />
+      {leavesEnabled && (
+        <ApplyLeaveModal
+          open={applyLeaveOpen}
+          userId={profile.id}
+          onClose={() => setApplyLeaveOpen(false)}
+          onSubmitted={async () => {
+            setFeedback('Leave request submitted for approval.');
+            await loadStaffData(true);
+          }}
+        />
+      )}
 
       <DigitalIdCardModal
         open={idCardOpen}

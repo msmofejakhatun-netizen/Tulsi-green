@@ -40,7 +40,7 @@ export default function LeavesShiftsPanel({
   canManageShifts,
   canApproveLeaves,
 }: LeavesShiftsPanelProps) {
-  const [section, setSection] = useState<'leaves' | 'shifts' | 'notices'>('leaves');
+  const [section, setSection] = useState<'leaves' | 'shifts' | 'notices'>('shifts');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -260,9 +260,9 @@ export default function LeavesShiftsPanel({
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold text-slate-900">Shifts, Leaves &amp; Notices</h1>
+          <h1 className="text-xl font-bold text-slate-900">Shifts &amp; Notices</h1>
           <p className="text-xs text-slate-500 mt-0.5">
-            Approve staff leave requests, assign shift schedules, and publish company holidays
+            Assign staff shift schedules, publish company holidays, and review leave requests
           </p>
         </div>
 

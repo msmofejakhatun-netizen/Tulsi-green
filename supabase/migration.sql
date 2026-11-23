@@ -1397,4 +1397,64 @@ CREATE POLICY "announcements_delete_authorized"
     AND (public.get_my_role() = 'admin' OR public.has_manager_permission('can_manage_staff'))
   );
 
+-- ============================================================================
+-- 14. APP SETTINGS (ADMIN MASTER LEAVES TOGGLE) & ADMIN GRANT LEAVE RLS
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS public.app_settings (
+  id int4 PRIMARY KEY,
+  leaves_enabled boolean NOT NULL DEFAULT true,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+INSERT INTO public.app_settings (id, leaves_enabled)
+VALUES (1, true)
+ON CONFLICT (id) DO NOTHING;
+
+ALTER TABLE public.app_settings ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "app_settings_select_authenticated" ON public.app_settings;
+CREATE POLICY "app_settings_select_authenticated"
+  ON public.app_settings FOR SELECT
+  TO authenticated
+  USING (true);
+
+DROP POLICY IF EXISTS "app_settings_insert_admin" ON public.app_settings;
+CREATE POLICY "app_settings_insert_admin"
+  ON public.app_settings FOR INSERT
+  TO authenticated
+  WITH CHECK (public.get_my_role() = 'admin');
+
+DROP POLICY IF EXISTS "app_settings_update_admin" ON public.app_settings;
+CREATE POLICY "app_settings_update_admin"
+  ON public.app_settings FOR UPDATE
+  TO authenticated
+  USING (public.get_my_role() = 'admin')
+  WITH CHECK (public.get_my_role() = 'admin');
+
+-- Allow Admin & authorized Managers to grant/log leave directly for staff in their organization
+DROP POLICY IF EXISTS "leave_requests_insert_self" ON public.leave_requests;
+DROP POLICY IF EXISTS "leave_requests_insert_self_or_authorized" ON public.leave_requests;
+CREATE POLICY "leave_requests_insert_self_or_authorized"
+  ON public.leave_requests FOR INSERT
+  TO authenticated
+  WITH CHECK (
+    organization_id = public.get_my_org_id()
+    AND (
+      (user_id = auth.uid() AND status = 'pending')
+      OR public.get_my_role() = 'admin'
+      OR public.has_manager_permission('can_approve_attendance')
+      OR public.has_manager_permission('can_manage_staff')
+    )
+  );
+
+-- Enable Realtime broadcasts for app_settings so toggling Leaves updates Staff apps immediately
+DO $$
+BEGIN
+  ALTER PUBLICATION supabase_realtime ADD TABLE public.app_settings;
+EXCEPTION WHEN OTHERS THEN
+  NULL;
+END $$;
+
+
 

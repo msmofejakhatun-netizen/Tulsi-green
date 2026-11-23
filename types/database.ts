@@ -138,7 +138,9 @@ export interface LeaveRequest {
   reason: string;
   status: LeaveStatus;
   created_at: string;
-  users?: Pick<UserProfile, 'id' | 'full_name' | 'email' | 'phone' | 'role' | 'branch_id'> | null;
+  users?: (Pick<UserProfile, 'id' | 'full_name' | 'email' | 'phone' | 'role' | 'branch_id'> & {
+    branches?: Pick<Branch, 'id' | 'name'> | null;
+  }) | null;
 }
 
 export interface Announcement {
@@ -149,4 +151,10 @@ export interface Announcement {
   category?: AnnouncementCategory;
   event_date?: string | null;
   created_at: string;
+}
+
+export interface AppSettings {
+  id: number;
+  leaves_enabled: boolean;
+  updated_at?: string;
 }

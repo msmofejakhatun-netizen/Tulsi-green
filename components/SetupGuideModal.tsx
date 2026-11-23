@@ -138,6 +138,16 @@ CREATE TABLE IF NOT EXISTS public.organizations (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
+CREATE TABLE IF NOT EXISTS public.app_settings (
+  id int4 PRIMARY KEY,
+  leaves_enabled boolean NOT NULL DEFAULT true,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+INSERT INTO public.app_settings (id, leaves_enabled)
+VALUES (1, true)
+ON CONFLICT (id) DO NOTHING;
+
 -- Storage bucket for live selfies
 INSERT INTO storage.buckets (id, name, public)
 VALUES ('attendance-selfies', 'attendance-selfies', true)
@@ -199,8 +209,8 @@ export default function SetupGuideModal({ open, onClose }: SetupGuideModalProps)
               </div>
               <p className="text-xs text-slate-600 leading-relaxed">
                 Run <code className="font-mono text-slate-900">supabase/migration.sql</code> in the
-                SQL Editor to create all 11 tables (including multi-tenant organizations), RLS, and
-                first Admin.
+                SQL Editor to create all 12 tables (including organizations &amp; app settings), RLS,
+                and first Admin.
               </p>
             </div>
 
