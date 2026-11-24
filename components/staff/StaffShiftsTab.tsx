@@ -8,6 +8,7 @@ import {
   CalendarDays,
   Clock,
   CalendarOff,
+  MapPin,
 } from 'lucide-react';
 import { calculateWorkedHours, getTodayLocalDate } from '@/lib/payroll';
 import {
@@ -15,7 +16,9 @@ import {
   formatDurationMinutes,
   formatReadableDate,
   formatTime12h,
+  getTotalShiftMinutes,
   isDateWithinRange,
+  sortShiftsChronologically,
   toLocalDateString,
 } from '@/lib/staff-helpers';
 import type { AttendanceLog, LeaveRequest, StaffShift } from '@/types/database';
@@ -44,10 +47,16 @@ export default function StaffShiftsTab({
   });
   const [selectedDate, setSelectedDate] = useState<string>(todayStr);
 
+  // Group all shifts per date in chronological order (supports single & split shifts)
   const shiftsByDate = useMemo(() => {
-    const map = new Map<string, StaffShift>();
+    const map = new Map<string, StaffShift[]>();
     for (const s of shifts) {
-      map.set(s.shift_date, s);
+      const list = map.get(s.shift_date) || [];
+      list.push(s);
+      map.set(s.shift_date, list);
+    }
+    for (const [dateKey, list] of map.entries()) {
+      map.set(dateKey, sortShiftsChronologically(list));
     }
     return map;
   }, [shifts]);
@@ -107,10 +116,13 @@ export default function StaffShiftsTab({
       return { color: 'bg-emerald-500', label: 'Approved / Present' };
     }
 
-    const shift = shiftsByDate.get(dateStr);
-    if (shift) {
+    const dayShifts = shiftsByDate.get(dateStr);
+    if (dayShifts && dayShifts.length > 0) {
       if (dateStr >= todayStr) {
-        return { color: 'bg-blue-500', label: 'Upcoming Shift' };
+        return {
+          color: 'bg-blue-500',
+          label: dayShifts.length > 1 ? `Split Shift (${dayShifts.length})` : 'Upcoming Shift',
+        };
       }
       return { color: 'bg-red-500', label: 'Absent' };
     }
@@ -118,17 +130,31 @@ export default function StaffShiftsTab({
     return null;
   };
 
-  const selectedShift = shiftsByDate.get(selectedDate) ?? null;
+  const selectedShifts = useMemo(
+    () => shiftsByDate.get(selectedDate) ?? [],
+    [shiftsByDate, selectedDate]
+  );
+  const selectedTotalMinutes = useMemo(
+    () => getTotalShiftMinutes(selectedShifts),
+    [selectedShifts]
+  );
   const selectedLog = logsByDate.get(selectedDate) ?? null;
   const selectedLeave = activeLeaveForDate(selectedDate) ?? null;
 
-  const upcomingShifts = useMemo(
-    () =>
-      shifts
-        .filter((s) => s.shift_date >= todayStr)
-        .sort((a, b) => a.shift_date.localeCompare(b.shift_date)),
-    [shifts, todayStr]
-  );
+  // Group upcoming shifts by date in chronological order
+  const upcomingShiftGroups = useMemo(() => {
+    const groups: Array<{ date: string; shifts: StaffShift[]; totalMinutes: number }> = [];
+    for (const [dateStr, dayShifts] of shiftsByDate.entries()) {
+      if (dateStr >= todayStr) {
+        groups.push({
+          date: dateStr,
+          shifts: dayShifts,
+          totalMinutes: getTotalShiftMinutes(dayShifts),
+        });
+      }
+    }
+    return groups.sort((a, b) => a.date.localeCompare(b.date));
+  }, [shiftsByDate, todayStr]);
 
   const handleJumpToday = () => {
     const now = new Date();
@@ -219,6 +245,7 @@ export default function StaffShiftsTab({
               const isSelected = cell.dateStr === selectedDate;
               const isToday = cell.dateStr === todayStr;
               const dot = getDotClassForDate(cell.dateStr);
+              const shiftCount = shiftsByDate.get(cell.dateStr)?.length ?? 0;
 
               return (
                 <button
@@ -237,11 +264,20 @@ export default function StaffShiftsTab({
                   <span className="text-xs font-mono tabular-nums leading-none">
                     {cell.dayNum}
                   </span>
-                  <span
-                    className={`w-1.5 h-1.5 rounded-full ${
-                      dot ? (isSelected ? 'bg-emerald-200' : dot.color) : 'bg-transparent'
-                    }`}
-                  />
+                  <span className="inline-flex items-center gap-0.5 h-1.5">
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full ${
+                        dot ? (isSelected ? 'bg-emerald-200' : dot.color) : 'bg-transparent'
+                      }`}
+                    />
+                    {shiftCount > 1 && (
+                      <span
+                        className={`w-1.5 h-1.5 rounded-full ${
+                          isSelected ? 'bg-emerald-200' : dot?.color || 'bg-blue-500'
+                        }`}
+                      />
+                    )}
+                  </span>
                 </button>
               );
             })}
@@ -263,7 +299,7 @@ export default function StaffShiftsTab({
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span className="w-2 h-2 rounded-full bg-blue-500" />
-              Shift
+              Shift (•• Split)
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span className="w-2 h-2 rounded-full bg-purple-500" />
@@ -272,37 +308,52 @@ export default function StaffShiftsTab({
           </div>
         </section>
 
-        {/* Selected Date Shift & Attendance Card */}
+        {/* Selected Date Multi-Shift & Attendance Card */}
         <section className="space-y-2.5">
-          <h2 className="text-sm font-bold text-slate-900 px-1">
-            {formatReadableDate(selectedDate)}
-          </h2>
+          <div className="flex items-center justify-between px-1">
+            <h2 className="text-sm font-bold text-slate-900">
+              {formatReadableDate(selectedDate)}
+            </h2>
+            {selectedShifts.length > 0 && (
+              <span className="text-xs font-mono tabular-nums font-bold text-[#0F5132]">
+                Total {formatDurationMinutes(selectedTotalMinutes)}
+              </span>
+            )}
+          </div>
 
           <div className="bg-white border border-slate-200/90 rounded-2xl p-4 space-y-3.5">
-            {selectedShift ? (
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-start gap-3 min-w-0">
-                  <div className="w-10 h-10 rounded-xl bg-emerald-50 text-[#0F5132] flex items-center justify-center shrink-0">
-                    <Clock className="w-5 h-5" />
+            {selectedShifts.length > 0 ? (
+              <div className="divide-y divide-slate-100">
+                {selectedShifts.map((shift, idx) => (
+                  <div
+                    key={shift.id}
+                    className="py-2.5 first:pt-0 last:pb-0 flex items-start justify-between gap-3"
+                  >
+                    <div className="flex items-start gap-3 min-w-0">
+                      <div className="w-9 h-9 rounded-xl bg-emerald-50 text-[#0F5132] flex items-center justify-center shrink-0">
+                        <Clock className="w-4 h-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-sm font-bold text-slate-900 truncate">
+                          {selectedShifts.length > 1 ? `Shift ${idx + 1} · ` : ''}
+                          {shift.shift_name}
+                        </p>
+                        <p className="text-xs font-mono tabular-nums text-slate-700 mt-0.5">
+                          {formatTime12h(shift.start_time)} – {formatTime12h(shift.end_time)}
+                        </p>
+                        {shift.branches?.name && (
+                          <p className="text-[11px] text-slate-400 mt-0.5 inline-flex items-center gap-1">
+                            <MapPin className="w-3 h-3 shrink-0" />
+                            <span className="truncate">{shift.branches.name}</span>
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                    <span className="text-xs font-mono tabular-nums font-bold text-[#0F5132] shrink-0">
+                      {formatDurationCompact(shift.duration_minutes)}
+                    </span>
                   </div>
-                  <div className="min-w-0">
-                    <p className="text-sm font-bold text-slate-900 truncate">
-                      {selectedShift.shift_name}
-                    </p>
-                    <p className="text-xs font-mono tabular-nums text-slate-600 mt-0.5">
-                      {formatTime12h(selectedShift.start_time)} –{' '}
-                      {formatTime12h(selectedShift.end_time)}
-                    </p>
-                    {selectedShift.branches?.name && (
-                      <p className="text-[11px] text-slate-400 mt-0.5">
-                        {selectedShift.branches.name}
-                      </p>
-                    )}
-                  </div>
-                </div>
-                <span className="text-xs font-mono tabular-nums font-bold text-[#0F5132] shrink-0">
-                  {formatDurationCompact(selectedShift.duration_minutes)}
-                </span>
+                ))}
               </div>
             ) : (
               <div className="flex items-center gap-3 text-xs text-slate-500">
@@ -369,46 +420,62 @@ export default function StaffShiftsTab({
           </div>
         </section>
 
-        {/* Upcoming Shifts List */}
+        {/* Upcoming Shifts Grouped by Date */}
         <section className="space-y-2.5 pb-2">
           <div className="flex items-center justify-between px-1">
             <h2 className="text-sm font-bold text-slate-900">Upcoming Shifts</h2>
             <span className="text-xs font-mono tabular-nums text-slate-500">
-              {upcomingShifts.length} scheduled
+              {upcomingShiftGroups.length}{' '}
+              {upcomingShiftGroups.length === 1 ? 'day' : 'days'}
             </span>
           </div>
 
-          {upcomingShifts.length === 0 ? (
+          {upcomingShiftGroups.length === 0 ? (
             <div className="bg-white border border-slate-200/90 rounded-2xl p-6 text-center text-xs text-slate-500">
               No upcoming shifts assigned yet. Your manager can schedule shifts from the Admin or
               Manager dashboard.
             </div>
           ) : (
             <div className="space-y-2.5">
-              {upcomingShifts.slice(0, 10).map((shift) => (
+              {upcomingShiftGroups.slice(0, 10).map((group) => (
                 <button
-                  key={shift.id}
+                  key={group.date}
                   type="button"
-                  onClick={() => setSelectedDate(shift.shift_date)}
-                  className="w-full text-left bg-white border border-slate-200/90 rounded-2xl p-4 flex items-center justify-between gap-3 hover:border-emerald-300 transition-colors"
+                  onClick={() => setSelectedDate(group.date)}
+                  className="w-full text-left bg-white border border-slate-200/90 rounded-2xl p-4 space-y-2.5 hover:border-emerald-300 transition-colors"
                 >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-1 self-stretch rounded-full bg-[#15803D] shrink-0" />
-                    <div className="min-w-0">
-                      <p className="text-sm font-bold text-slate-900 truncate">
-                        {shift.shift_name}
-                      </p>
-                      <p className="text-xs text-slate-500 mt-0.5">
-                        {formatReadableDate(shift.shift_date)}
-                      </p>
-                      <p className="text-xs font-mono tabular-nums text-slate-700 mt-0.5">
-                        {formatTime12h(shift.start_time)} – {formatTime12h(shift.end_time)}
-                      </p>
-                    </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs font-bold text-slate-900">
+                      {formatReadableDate(group.date)}
+                      {group.shifts.length > 1 ? ` · Split Shift (${group.shifts.length})` : ''}
+                    </p>
+                    <span className="text-xs font-mono tabular-nums font-bold text-[#0F5132] shrink-0">
+                      Total {formatDurationMinutes(group.totalMinutes)}
+                    </span>
                   </div>
-                  <span className="text-xs font-mono tabular-nums font-bold text-[#0F5132] shrink-0">
-                    {formatDurationMinutes(shift.duration_minutes)}
-                  </span>
+
+                  <div className="space-y-1.5 pt-1 border-t border-slate-100">
+                    {group.shifts.map((shift, idx) => (
+                      <div
+                        key={shift.id}
+                        className="flex items-center justify-between gap-2 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <p className="font-semibold text-slate-800 truncate">
+                            {group.shifts.length > 1 ? `Shift ${idx + 1}: ` : ''}
+                            {shift.shift_name}
+                          </p>
+                          <p className="font-mono tabular-nums text-slate-500 text-[11px]">
+                            {formatTime12h(shift.start_time)} – {formatTime12h(shift.end_time)}
+                            {shift.branches?.name ? ` · ${shift.branches.name}` : ''}
+                          </p>
+                        </div>
+                        <span className="text-[11px] font-mono tabular-nums font-semibold text-slate-600 shrink-0">
+                          {formatDurationCompact(shift.duration_minutes)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
                 </button>
               ))}
             </div>

@@ -85,17 +85,28 @@ CREATE TABLE IF NOT EXISTS public.payrolls (
   UNIQUE (user_id, month_year)
 );
 
+CREATE TABLE IF NOT EXISTS public.shift_templates (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  name text NOT NULL,
+  start_time text NOT NULL,
+  end_time text NOT NULL,
+  duration_minutes int4 NOT NULL CHECK (duration_minutes > 0),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
 CREATE TABLE IF NOT EXISTS public.staff_shifts (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id uuid NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
   branch_id uuid REFERENCES public.branches(id) ON DELETE SET NULL,
+  template_id uuid REFERENCES public.shift_templates(id) ON DELETE SET NULL,
   shift_name text NOT NULL DEFAULT 'General Day Shift',
   shift_date date NOT NULL,
   start_time text NOT NULL DEFAULT '09:00',
   end_time text NOT NULL DEFAULT '18:00',
   duration_minutes int4 NOT NULL DEFAULT 540,
+  shift_order int4 NOT NULL DEFAULT 1,
   created_at timestamptz NOT NULL DEFAULT now(),
-  UNIQUE (user_id, shift_date)
+  UNIQUE (user_id, shift_date, start_time, end_time)
 );
 
 CREATE TABLE IF NOT EXISTS public.leave_balances (
@@ -209,8 +220,8 @@ export default function SetupGuideModal({ open, onClose }: SetupGuideModalProps)
               </div>
               <p className="text-xs text-slate-600 leading-relaxed">
                 Run <code className="font-mono text-slate-900">supabase/migration.sql</code> in the
-                SQL Editor to create all 12 tables (including organizations &amp; app settings), RLS,
-                and first Admin.
+                SQL Editor to create all 13 tables (including shift templates, organizations &amp;
+                app settings), RLS, and first Admin.
               </p>
             </div>
 

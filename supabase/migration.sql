@@ -654,7 +654,7 @@ END $$;
 -- 11. STAFF SHIFTS, LEAVE BALANCES, LEAVE REQUESTS & ANNOUNCEMENTS
 -- ============================================================================
 
--- 11A. STAFF SHIFTS TABLE
+-- 11A. STAFF SHIFTS TABLE (Supports multiple / split shifts per employee per day)
 CREATE TABLE IF NOT EXISTS public.staff_shifts (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id uuid NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
@@ -664,12 +664,12 @@ CREATE TABLE IF NOT EXISTS public.staff_shifts (
   start_time text NOT NULL DEFAULT '09:00',
   end_time text NOT NULL DEFAULT '18:00',
   duration_minutes int4 NOT NULL DEFAULT 540 CHECK (duration_minutes > 0),
-  created_at timestamptz NOT NULL DEFAULT now(),
-  UNIQUE (user_id, shift_date)
+  shift_order int4 NOT NULL DEFAULT 1 CHECK (shift_order >= 1),
+  created_at timestamptz NOT NULL DEFAULT now()
 );
 
 CREATE INDEX IF NOT EXISTS idx_staff_shifts_user_date
-  ON public.staff_shifts (user_id, shift_date ASC);
+  ON public.staff_shifts (user_id, shift_date ASC, start_time ASC);
 
 -- 11B. LEAVE BALANCES TABLE (1:1 per user, auto-provisioned via trigger)
 CREATE TABLE IF NOT EXISTS public.leave_balances (
@@ -1455,6 +1455,118 @@ BEGIN
 EXCEPTION WHEN OTHERS THEN
   NULL;
 END $$;
+
+-- ============================================================================
+-- 15. SHIFT TEMPLATES & MULTI / SPLIT-SHIFT ROSTER ENGINE
+-- ============================================================================
+
+-- 15A. REUSABLE SHIFT TEMPLATES TABLE
+CREATE TABLE IF NOT EXISTS public.shift_templates (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  organization_id uuid REFERENCES public.organizations(id) ON DELETE CASCADE,
+  name text NOT NULL,
+  start_time text NOT NULL,
+  end_time text NOT NULL,
+  duration_minutes int4 NOT NULL CHECK (duration_minutes > 0),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_shift_templates_org_start
+  ON public.shift_templates (organization_id, start_time ASC);
+
+DROP TRIGGER IF EXISTS trg_assign_org_shift_templates ON public.shift_templates;
+CREATE TRIGGER trg_assign_org_shift_templates BEFORE INSERT ON public.shift_templates
+  FOR EACH ROW EXECUTE FUNCTION public.assign_caller_organization_id();
+
+ALTER TABLE public.shift_templates ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "shift_templates_select_org" ON public.shift_templates;
+CREATE POLICY "shift_templates_select_org"
+  ON public.shift_templates FOR SELECT
+  TO authenticated
+  USING (organization_id = public.get_my_org_id());
+
+DROP POLICY IF EXISTS "shift_templates_insert_authorized" ON public.shift_templates;
+CREATE POLICY "shift_templates_insert_authorized"
+  ON public.shift_templates FOR INSERT
+  TO authenticated
+  WITH CHECK (
+    organization_id = public.get_my_org_id()
+    AND (public.get_my_role() = 'admin' OR public.has_manager_permission('can_manage_staff'))
+  );
+
+DROP POLICY IF EXISTS "shift_templates_update_authorized" ON public.shift_templates;
+CREATE POLICY "shift_templates_update_authorized"
+  ON public.shift_templates FOR UPDATE
+  TO authenticated
+  USING (
+    organization_id = public.get_my_org_id()
+    AND (public.get_my_role() = 'admin' OR public.has_manager_permission('can_manage_staff'))
+  )
+  WITH CHECK (
+    organization_id = public.get_my_org_id()
+    AND (public.get_my_role() = 'admin' OR public.has_manager_permission('can_manage_staff'))
+  );
+
+DROP POLICY IF EXISTS "shift_templates_delete_authorized" ON public.shift_templates;
+CREATE POLICY "shift_templates_delete_authorized"
+  ON public.shift_templates FOR DELETE
+  TO authenticated
+  USING (
+    organization_id = public.get_my_org_id()
+    AND (public.get_my_role() = 'admin' OR public.has_manager_permission('can_manage_staff'))
+  );
+
+-- 15B. UPGRADE public.staff_shifts TO SUPPORT MULTIPLE / SPLIT SHIFTS PER DAY
+ALTER TABLE public.staff_shifts
+  ADD COLUMN IF NOT EXISTS template_id uuid REFERENCES public.shift_templates(id) ON DELETE SET NULL;
+ALTER TABLE public.staff_shifts
+  ADD COLUMN IF NOT EXISTS shift_order int4 NOT NULL DEFAULT 1;
+
+-- Safely drop legacy single-shift-per-day constraint on existing databases
+DO $$
+DECLARE
+  constraint_rec record;
+BEGIN
+  FOR constraint_rec IN
+    SELECT con.conname
+    FROM pg_constraint con
+    JOIN pg_class rel ON rel.oid = con.conrelid
+    JOIN pg_namespace nsp ON nsp.oid = rel.relnamespace
+    WHERE nsp.nspname = 'public'
+      AND rel.relname = 'staff_shifts'
+      AND con.contype = 'u'
+      AND pg_get_constraintdef(con.oid) LIKE '%(user_id, shift_date)%'
+  LOOP
+    EXECUTE format('ALTER TABLE public.staff_shifts DROP CONSTRAINT IF EXISTS %I', constraint_rec.conname);
+  END LOOP;
+END $$;
+
+-- Prevent exact duplicate time slot on the same date for the same employee, while allowing split shifts
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_constraint
+    WHERE conname = 'staff_shifts_user_date_slot_unique'
+      AND conrelid = 'public.staff_shifts'::regclass
+  ) THEN
+    ALTER TABLE public.staff_shifts
+      ADD CONSTRAINT staff_shifts_user_date_slot_unique
+      UNIQUE (user_id, shift_date, start_time, end_time);
+  END IF;
+END $$;
+
+CREATE INDEX IF NOT EXISTS idx_staff_shifts_org_date_time
+  ON public.staff_shifts (organization_id, shift_date ASC, start_time ASC);
+
+DO $$
+BEGIN
+  ALTER PUBLICATION supabase_realtime ADD TABLE public.staff_shifts;
+EXCEPTION WHEN OTHERS THEN
+  NULL;
+END $$;
+
 
 
 

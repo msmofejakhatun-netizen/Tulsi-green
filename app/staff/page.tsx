@@ -27,6 +27,11 @@ import AnnouncementsModal from '@/components/staff/AnnouncementsModal';
 import { supabase } from '@/lib/supabase';
 import { calculateHaversineDistanceMeters, getCurrentBrowserPosition } from '@/lib/geo';
 import { calculateWorkedHours, getTodayLocalDate } from '@/lib/payroll';
+import {
+  getTotalShiftMinutes,
+  isPunchInLateForShifts,
+  sortShiftsChronologically,
+} from '@/lib/staff-helpers';
 import type {
   Announcement,
   AttendanceLog,
@@ -126,7 +131,8 @@ function StaffWorkspace({
             .from('staff_shifts')
             .select('*, branches(id, name)')
             .eq('user_id', profile.id)
-            .order('shift_date', { ascending: true }),
+            .order('shift_date', { ascending: true })
+            .order('start_time', { ascending: true }),
           supabase
             .from('leave_balances')
             .select('*')
@@ -166,7 +172,7 @@ function StaffWorkspace({
         if (shiftsRes.error) {
           schemaWarnings.push('staff_shifts');
         } else {
-          setShifts((shiftsRes.data as StaffShift[]) ?? []);
+          setShifts(sortShiftsChronologically((shiftsRes.data as StaffShift[]) ?? []));
         }
 
         if (leaveBalRes.error) {
@@ -228,11 +234,24 @@ function StaffWorkspace({
       )
       .subscribe();
 
+    // Realtime sync for Staff shifts updates (single or split shifts assigned by Admin/Manager)
+    const shiftsChannel = supabase
+      .channel(`staff-shifts-sync-${profile.id}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'staff_shifts', filter: `user_id=eq.${profile.id}` },
+        () => {
+          void loadStaffData(true);
+        }
+      )
+      .subscribe();
+
     return () => {
       active = false;
       supabase.removeChannel(settingsChannel);
+      supabase.removeChannel(shiftsChannel);
     };
-  }, [loadStaffData]);
+  }, [loadStaffData, profile.id]);
 
   const submitAttendanceRecord = async (
     action: 'Punch In' | 'Punch Out',
@@ -243,10 +262,12 @@ function StaffWorkspace({
     const nowIso = new Date().toISOString();
 
     if (action === 'Punch In') {
-      // Standard shift cutoff 09:30 AM local time for late marking
+      // Compare against earliest scheduled shift for today (+15m grace), or default 09:30 cutoff
       const current = new Date();
-      const isLate =
-        current.getHours() > 9 || (current.getHours() === 9 && current.getMinutes() > 30);
+      const todaysScheduledShifts = sortShiftsChronologically(
+        shifts.filter((s) => s.shift_date === today)
+      );
+      const isLate = isPunchInLateForShifts(current, todaysScheduledShifts);
 
       const { error: insertErr } = await supabase.from('attendance_logs').upsert(
         {
@@ -271,19 +292,40 @@ function StaffWorkspace({
       }
 
       const worked = calculateWorkedHours(todayLog.punch_in_time, nowIso);
-      const nextStatus = worked > 0 && worked < 4.5 ? 'half_day' : todayLog.status;
+      const todaysScheduledShifts = sortShiftsChronologically(
+        shifts.filter((s) => s.shift_date === today)
+      );
+      const scheduledHours = getTotalShiftMinutes(todaysScheduledShifts) / 60;
+      const halfDayThreshold =
+        scheduledHours > 0 ? Math.min(4.5, Number((scheduledHours * 0.5).toFixed(2))) : 4.5;
+
+      let nextStatus = todayLog.status;
+      if (worked > 0 && worked < halfDayThreshold) {
+        nextStatus = 'half_day';
+      } else if (todayLog.status === 'half_day' && worked >= halfDayThreshold) {
+        // Restore full-day status when split-shift employee logs final Shift 2 Clock Out
+        const originalPunchIn = todayLog.punch_in_time ? new Date(todayLog.punch_in_time) : null;
+        nextStatus =
+          originalPunchIn && isPunchInLateForShifts(originalPunchIn, todaysScheduledShifts)
+            ? 'late'
+            : 'present';
+      }
 
       const { error: updateErr } = await supabase
         .from('attendance_logs')
         .update({
           punch_out_time: nowIso,
-          punch_out_selfie_url: selfieUrl,
+          punch_out_selfie_url: selfieUrl ?? todayLog.punch_out_selfie_url,
           status: nextStatus,
         })
         .eq('id', todayLog.id);
 
       if (updateErr) throw updateErr;
-      setFeedback(`Clock Out recorded (${worked}h logged today).`);
+      setFeedback(
+        todayLog.punch_out_time
+          ? `Clock Out updated for split shift (${worked}h total span logged today).`
+          : `Clock Out recorded (${worked}h logged today).`
+      );
     }
 
     await loadStaffData(true);
@@ -360,12 +402,19 @@ function StaffWorkspace({
     return recentLogs.find((l) => l.date !== todayStr) || null;
   }, [recentLogs, todayStr]);
 
-  const upcomingShift = useMemo(() => {
-    return (
-      shifts
-        .filter((s) => s.shift_date >= todayStr)
-        .sort((a, b) => a.shift_date.localeCompare(b.shift_date))[0] || null
-    );
+  const todayShifts = useMemo(
+    () => sortShiftsChronologically(shifts.filter((s) => s.shift_date === todayStr)),
+    [shifts, todayStr]
+  );
+
+  const nextShiftGroup = useMemo(() => {
+    const futureShifts = sortShiftsChronologically(shifts.filter((s) => s.shift_date > todayStr));
+    if (futureShifts.length === 0) return null;
+    const nextDate = futureShifts[0].shift_date;
+    return {
+      date: nextDate,
+      shifts: futureShifts.filter((s) => s.shift_date === nextDate),
+    };
   }, [shifts, todayStr]);
 
   const visibleBottomNavItems = useMemo(
@@ -434,7 +483,8 @@ function StaffWorkspace({
               now={now}
               todayLog={todayLog}
               lastPreviousLog={lastPreviousLog}
-              upcomingShift={upcomingShift}
+              todayShifts={todayShifts}
+              nextShiftGroup={nextShiftGroup}
               leaveBalance={leaveBalance}
               leaveRequests={leaveRequests}
               leavesEnabled={leavesEnabled}

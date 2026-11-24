@@ -101,19 +101,33 @@ export interface PayrollRecord {
   users?: UserProfile | null;
 }
 
+export interface ShiftTemplate {
+  id: string;
+  organization_id?: string | null;
+  name: string;
+  start_time: string; // 'HH:MM' 24h
+  end_time: string; // 'HH:MM' 24h
+  duration_minutes: number;
+  created_at: string;
+}
+
 export interface StaffShift {
   id: string;
   organization_id?: string | null;
   user_id: string;
   branch_id: string | null;
+  template_id?: string | null;
   shift_name: string;
   shift_date: string; // 'YYYY-MM-DD'
   start_time: string; // '09:00'
   end_time: string; // '18:00'
   duration_minutes: number;
+  shift_order?: number;
   created_at: string;
   branches?: Pick<Branch, 'id' | 'name'> | null;
-  users?: Pick<UserProfile, 'id' | 'full_name' | 'email' | 'role'> | null;
+  users?: (Pick<UserProfile, 'id' | 'full_name' | 'email' | 'role' | 'branch_id'> & {
+    branches?: Pick<Branch, 'id' | 'name'> | null;
+  }) | null;
 }
 
 export interface LeaveBalance {

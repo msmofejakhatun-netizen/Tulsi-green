@@ -20,12 +20,14 @@ import {
 import { calculateWorkedHours } from '@/lib/payroll';
 import {
   computeLeaveSummary,
+  formatDurationCompact,
   formatDurationMinutes,
   formatElapsedTimer,
   formatReadableDate,
   formatTime12h,
   getInitials,
   getTimeOfDayGreeting,
+  getTotalShiftMinutes,
 } from '@/lib/staff-helpers';
 import type {
   AttendanceLog,
@@ -42,7 +44,8 @@ interface StaffHomeTabProps {
   now: Date;
   todayLog: AttendanceLog | null;
   lastPreviousLog: AttendanceLog | null;
-  upcomingShift: StaffShift | null;
+  todayShifts: StaffShift[];
+  nextShiftGroup: { date: string; shifts: StaffShift[] } | null;
   leaveBalance: LeaveBalance | null;
   leaveRequests: LeaveRequest[];
   leavesEnabled: boolean;
@@ -62,7 +65,8 @@ export default function StaffHomeTab({
   now,
   todayLog,
   lastPreviousLog,
-  upcomingShift,
+  todayShifts,
+  nextShiftGroup,
   leaveBalance,
   leaveRequests,
   leavesEnabled,
@@ -78,6 +82,16 @@ export default function StaffHomeTab({
 }: StaffHomeTabProps) {
   const hasPunchedIn = Boolean(todayLog?.punch_in_time);
   const hasPunchedOut = Boolean(todayLog?.punch_out_time);
+  const isSplitShiftToday = todayShifts.length > 1;
+  const activeShiftGroup =
+    todayShifts.length > 0
+      ? { isToday: true, date: todayShifts[0].shift_date, shifts: todayShifts }
+      : nextShiftGroup
+        ? { isToday: false, date: nextShiftGroup.date, shifts: nextShiftGroup.shifts }
+        : null;
+  const activeShiftTotalMinutes = activeShiftGroup
+    ? getTotalShiftMinutes(activeShiftGroup.shifts)
+    : 0;
 
   const greeting = getTimeOfDayGreeting(now);
   const formattedToday = now.toLocaleDateString('en-US', {
@@ -247,7 +261,7 @@ export default function StaffHomeTab({
                 <>
                   <p className="text-base font-bold flex items-center gap-1.5">
                     <CheckCircle2 className="w-4 h-4 text-emerald-200" />
-                    <span>Shift Completed</span>
+                    <span>{isSplitShiftToday ? 'Split Shift Logged' : 'Shift Completed'}</span>
                   </p>
                   <p className="text-xs text-emerald-100/90 font-mono tabular-nums">
                     Logged{' '}
@@ -282,12 +296,12 @@ export default function StaffHomeTab({
               </button>
             )}
 
-            {!loading && hasPunchedIn && !hasPunchedOut && (
+            {!loading && hasPunchedIn && (!hasPunchedOut || isSplitShiftToday) && (
               <button
                 type="button"
                 disabled={busyAction}
                 onClick={() => onPunchAction('Punch Out')}
-                className="min-h-[44px] px-5 py-2.5 rounded-full bg-white text-[#0F5132] hover:bg-emerald-50 active:scale-[0.98] disabled:opacity-70 text-xs font-bold inline-flex items-center gap-1.5 shadow-xs transition-all whitespace-nowrap shrink-0"
+                className="min-h-[44px] px-4 py-2.5 rounded-full bg-white text-[#0F5132] hover:bg-emerald-50 active:scale-[0.98] disabled:opacity-70 text-xs font-bold inline-flex items-center gap-1.5 shadow-xs transition-all whitespace-nowrap shrink-0"
               >
                 {busyAction ? (
                   <>
@@ -297,7 +311,7 @@ export default function StaffHomeTab({
                 ) : (
                   <>
                     <LogOutIcon className="w-3.5 h-3.5" />
-                    <span>Clock Out</span>
+                    <span>{hasPunchedOut ? 'Update Clock Out' : 'Clock Out'}</span>
                   </>
                 )}
               </button>
@@ -348,10 +362,16 @@ export default function StaffHomeTab({
           </div>
         </section>
 
-        {/* Upcoming Shift Card */}
+        {/* Today's / Upcoming Shift Card (Supports Single & Split Shifts) */}
         <section className="space-y-2.5">
           <div className="flex items-center justify-between px-1">
-            <h2 className="text-sm font-bold text-slate-900">Upcoming Shift</h2>
+            <h2 className="text-sm font-bold text-slate-900">
+              {activeShiftGroup?.isToday
+                ? activeShiftGroup.shifts.length > 1
+                  ? "Today's Split Shifts"
+                  : "Today's Shift"
+                : 'Upcoming Shift'}
+            </h2>
             <button
               type="button"
               onClick={() => onNavigateTab('shifts')}
@@ -362,31 +382,58 @@ export default function StaffHomeTab({
             </button>
           </div>
 
-          {upcomingShift ? (
+          {activeShiftGroup ? (
             <button
               type="button"
               onClick={() => onNavigateTab('shifts')}
-              className="w-full text-left bg-white border border-slate-200/90 rounded-2xl p-4 flex items-center gap-3.5 hover:border-emerald-300 transition-colors"
+              className="w-full text-left bg-white border border-slate-200/90 rounded-2xl p-4 space-y-3 hover:border-emerald-300 transition-colors"
             >
-              <div className="w-1 self-stretch rounded-full bg-[#15803D] shrink-0" />
-              <div className="w-10 h-10 rounded-xl bg-emerald-50 text-[#0F5132] flex items-center justify-center shrink-0">
-                <CalendarDays className="w-5 h-5" />
-              </div>
-              <div className="flex-1 min-w-0">
-                <p className="text-sm font-bold text-slate-900 truncate">
-                  {upcomingShift.shift_name}
-                </p>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  {formatReadableDate(upcomingShift.shift_date)}
-                </p>
-                <p className="text-xs font-mono tabular-nums font-medium text-slate-700 mt-1">
-                  {formatTime12h(upcomingShift.start_time)} – {formatTime12h(upcomingShift.end_time)}
-                </p>
-              </div>
-              <div className="text-right shrink-0">
-                <span className="text-xs font-mono tabular-nums font-bold text-[#0F5132]">
-                  {formatDurationMinutes(upcomingShift.duration_minutes)}
+              <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
+                <div className="flex items-center gap-2 min-w-0">
+                  <div className="w-8 h-8 rounded-xl bg-emerald-50 text-[#0F5132] flex items-center justify-center shrink-0">
+                    <CalendarDays className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-slate-900 truncate">
+                      {formatReadableDate(activeShiftGroup.date)}
+                    </p>
+                    <p className="text-[11px] text-slate-500 truncate">
+                      {activeShiftGroup.shifts.length > 1
+                        ? `${activeShiftGroup.shifts.length} shifts scheduled`
+                        : activeShiftGroup.shifts[0].branches?.name ||
+                          profile.branches?.name ||
+                          'Scheduled shift'}
+                    </p>
+                  </div>
+                </div>
+                <span className="text-xs font-mono tabular-nums font-bold text-[#0F5132] shrink-0">
+                  Total {formatDurationMinutes(activeShiftTotalMinutes)}
                 </span>
+              </div>
+
+              <div className="divide-y divide-slate-100">
+                {activeShiftGroup.shifts.map((shift, idx) => (
+                  <div
+                    key={shift.id}
+                    className="py-2 first:pt-0 last:pb-0 flex items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-slate-900 truncate">
+                        {activeShiftGroup.shifts.length > 1 ? `Shift ${idx + 1}: ` : ''}
+                        {shift.shift_name}
+                      </p>
+                      <p className="text-xs font-mono tabular-nums text-slate-600 mt-0.5">
+                        {formatTime12h(shift.start_time)} – {formatTime12h(shift.end_time)}
+                        {activeShiftGroup.shifts.length > 1 && shift.branches?.name
+                          ? ` · ${shift.branches.name}`
+                          : ''}
+                      </p>
+                    </div>
+                    <span className="text-xs font-mono tabular-nums font-semibold text-slate-700 shrink-0">
+                      {formatDurationCompact(shift.duration_minutes)}
+                    </span>
+                  </div>
+                ))}
               </div>
             </button>
           ) : (

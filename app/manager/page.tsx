@@ -89,7 +89,7 @@ function ManagerWorkspace({
       items.push({ id: 'leaves', label: 'Leaves', icon: CalendarOff });
     }
 
-    items.push({ id: 'shifts_leaves', label: 'Shifts & Notices', icon: CalendarClock });
+    items.push({ id: 'shifts_leaves', label: 'Shifts & Roster', icon: CalendarClock });
 
     if (permissions?.can_view_payroll) {
       items.push({ id: 'payroll', label: 'Payroll Engine', icon: Wallet });

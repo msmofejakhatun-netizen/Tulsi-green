@@ -29,7 +29,7 @@ const ADMIN_NAV_ITEMS: NavItem[] = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
   { id: 'attendance', label: 'Attendance Logs', icon: ClipboardCheck },
   { id: 'leaves', label: 'Leaves', icon: CalendarOff },
-  { id: 'shifts_leaves', label: 'Shifts & Notices', icon: CalendarClock },
+  { id: 'shifts_leaves', label: 'Shifts & Roster', icon: CalendarClock },
   { id: 'payroll', label: 'Payroll Engine', icon: Wallet },
   { id: 'users', label: 'Staff & Users', icon: Users },
   { id: 'branches', label: 'Branches & Geofencing', icon: MapPin },

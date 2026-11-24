@@ -186,3 +186,67 @@ export function computeLeaveSummary(
 export function isDateWithinRange(dateStr: string, startStr: string, endStr: string): boolean {
   return dateStr >= startStr && dateStr <= endStr;
 }
+
+export function timeStringToMinutes(time24: string): number {
+  const [hStr, mStr] = time24.split(':');
+  const h = Number(hStr);
+  const m = Number(mStr ?? 0);
+  if (!Number.isFinite(h)) return 0;
+  return h * 60 + (Number.isFinite(m) ? m : 0);
+}
+
+export function sortShiftsChronologically<
+  T extends { shift_date?: string; start_time: string; shift_order?: number }
+>(shifts: T[]): T[] {
+  return [...shifts].sort((a, b) => {
+    if (a.shift_date && b.shift_date && a.shift_date !== b.shift_date) {
+      return a.shift_date.localeCompare(b.shift_date);
+    }
+    const timeDiff = timeStringToMinutes(a.start_time) - timeStringToMinutes(b.start_time);
+    if (timeDiff !== 0) return timeDiff;
+    return (a.shift_order ?? 1) - (b.shift_order ?? 1);
+  });
+}
+
+export function getTotalShiftMinutes(shifts: Array<{ duration_minutes: number }>): number {
+  return shifts.reduce((acc, s) => acc + Math.max(0, Number(s.duration_minutes || 0)), 0);
+}
+
+/** Returns Monday (YYYY-MM-DD) of the week containing the given local date string */
+export function getWeekStartMonday(dateStr: string): string {
+  const dt = parseLocalDate(dateStr);
+  const day = dt.getDay(); // 0=Sun, 1=Mon...
+  const diffToMonday = day === 0 ? -6 : 1 - day;
+  const monday = new Date(dt.getFullYear(), dt.getMonth(), dt.getDate() + diffToMonday);
+  return toLocalDateString(monday);
+}
+
+/** Returns an array of 7 YYYY-MM-DD strings starting from startDateStr */
+export function getDateRangeList(startDateStr: string, daysCount: number): string[] {
+  const start = parseLocalDate(startDateStr);
+  return Array.from({ length: daysCount }, (_, i) =>
+    toLocalDateString(new Date(start.getFullYear(), start.getMonth(), start.getDate() + i))
+  );
+}
+
+export function addDaysToDateString(dateStr: string, offsetDays: number): string {
+  const dt = parseLocalDate(dateStr);
+  return toLocalDateString(new Date(dt.getFullYear(), dt.getMonth(), dt.getDate() + offsetDays));
+}
+
+/**
+ * Checks if a punch-in time is late relative to the earliest scheduled shift for today
+ * (with a 15-minute grace window), or falls back to 09:30 AM if no shift is scheduled.
+ */
+export function isPunchInLateForShifts(
+  punchDate: Date,
+  todayShifts: Array<{ start_time: string; shift_order?: number }>
+): boolean {
+  const punchMinutes = punchDate.getHours() * 60 + punchDate.getMinutes();
+  if (todayShifts.length > 0) {
+    const earliest = sortShiftsChronologically(todayShifts)[0];
+    const cutoffMinutes = timeStringToMinutes(earliest.start_time) + 15;
+    return punchMinutes > cutoffMinutes;
+  }
+  return punchMinutes > 9 * 60 + 30;
+}
