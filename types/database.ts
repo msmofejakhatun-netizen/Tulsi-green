@@ -9,6 +9,24 @@ export type LeaveType = 'casual' | 'paid' | 'sick' | 'unpaid';
 export type LeaveStatus = 'pending' | 'approved' | 'rejected';
 export type AnnouncementCategory = 'holiday' | 'notice';
 export type SubscriptionPlan = 'trial' | 'starter' | 'pro';
+export type OnboardingStatus = 'pending' | 'approved' | 'rejected';
+export type EmployeeDocType = 'aadhaar' | 'pan' | 'resume' | 'photo' | 'other';
+export type HrLetterType = 'offer' | 'appointment' | 'joining' | 'experience';
+
+export interface CompanySettings {
+  id: number;
+  organization_id?: string | null;
+  company_name: string;
+  address: string;
+  phone: string;
+  email: string;
+  gst_cin?: string;
+  logo_url: string | null;
+  signature_url: string | null;
+  hr_name: string;
+  hr_designation: string;
+  updated_at?: string;
+}
 
 export interface Organization {
   id: string;
@@ -33,9 +51,20 @@ export interface Branch {
 export interface UserProfile {
   id: string;
   organization_id?: string | null;
+  emp_code?: string | null;
   full_name: string;
   email: string;
   phone: string | null;
+  designation?: string | null;
+  department?: string | null;
+  joining_date?: string | null;
+  blood_group?: string | null;
+  emergency_contact?: string | null;
+  address?: string | null;
+  bank_account?: string | null;
+  ifsc_code?: string | null;
+  onboarding_status?: OnboardingStatus;
+  profile_photo_url?: string | null;
   role: UserRole;
   branch_id: string | null;
   base_salary: number;
@@ -50,10 +79,62 @@ export interface UserProfile {
 export interface ManagerPermissions {
   id: number;
   can_manage_staff: boolean;
+  can_manage_letters: boolean;
   can_approve_attendance: boolean;
   can_view_payroll: boolean;
   can_generate_payroll: boolean;
   can_edit_locations: boolean;
+}
+
+export interface EmployeeDocument {
+  id: string;
+  organization_id?: string | null;
+  user_id: string;
+  doc_type: EmployeeDocType;
+  doc_number: string;
+  file_name?: string;
+  file_url: string;
+  verified_by_admin: boolean;
+  uploaded_at: string;
+}
+
+export interface LetterContentJson {
+  reference_no: string;
+  employee_name: string;
+  emp_code: string;
+  employee_email: string;
+  employee_address: string;
+  designation: string;
+  department: string;
+  branch_name: string;
+  joining_date: string;
+  relieving_date?: string;
+  reporting_manager: string;
+  probation_days: number;
+  working_hours: string;
+  salary_type: SalaryType;
+  monthly_gross: number;
+  annual_ctc: number;
+  basic_salary: number;
+  hra: number;
+  special_allowance: number;
+  standard_deductions: number;
+  custom_remarks?: string;
+}
+
+export interface GeneratedLetter {
+  id: string;
+  organization_id?: string | null;
+  user_id: string;
+  letter_type: HrLetterType;
+  issue_date: string;
+  content_json: LetterContentJson;
+  issued_by: string | null;
+  created_at: string;
+  users?: Pick<
+    UserProfile,
+    'id' | 'emp_code' | 'full_name' | 'email' | 'designation' | 'department' | 'role'
+  > | null;
 }
 
 export interface OtpVerification {

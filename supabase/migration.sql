@@ -1567,6 +1567,417 @@ EXCEPTION WHEN OTHERS THEN
   NULL;
 END $$;
 
+-- ============================================================================
+-- 16. ONBOARDING KYC, DIGITAL ID, COMPANY LETTERHEAD & HR LETTERS ENGINE
+-- ============================================================================
+
+-- 16A. COMPANY & LETTERHEAD SETTINGS TABLE
+CREATE TABLE IF NOT EXISTS public.company_settings (
+  id int4 PRIMARY KEY,
+  organization_id uuid REFERENCES public.organizations(id) ON DELETE CASCADE,
+  company_name text NOT NULL DEFAULT 'Tulsi Green',
+  address text NOT NULL DEFAULT '',
+  phone text NOT NULL DEFAULT '',
+  email text NOT NULL DEFAULT '',
+  gst_cin text NOT NULL DEFAULT '',
+  logo_url text,
+  signature_url text,
+  hr_name text NOT NULL DEFAULT 'HR Department',
+  hr_designation text NOT NULL DEFAULT 'Authorized Signatory',
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+INSERT INTO public.company_settings (
+  id, company_name, address, phone, email, hr_name, hr_designation
+)
+VALUES (
+  1,
+  'Tulsi Green',
+  'Corporate Office, Business Park, India',
+  '+91 98765 43210',
+  'hr@tulsigreen.com',
+  'HR Manager',
+  'Authorized Signatory'
+)
+ON CONFLICT (id) DO NOTHING;
+
+ALTER TABLE public.company_settings ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "company_settings_select_authenticated" ON public.company_settings;
+CREATE POLICY "company_settings_select_authenticated"
+  ON public.company_settings FOR SELECT
+  TO authenticated
+  USING (true);
+
+DROP POLICY IF EXISTS "company_settings_insert_admin" ON public.company_settings;
+CREATE POLICY "company_settings_insert_admin"
+  ON public.company_settings FOR INSERT
+  TO authenticated
+  WITH CHECK (public.get_my_role() = 'admin');
+
+DROP POLICY IF EXISTS "company_settings_update_admin" ON public.company_settings;
+CREATE POLICY "company_settings_update_admin"
+  ON public.company_settings FOR UPDATE
+  TO authenticated
+  USING (public.get_my_role() = 'admin')
+  WITH CHECK (public.get_my_role() = 'admin');
+
+-- 16B. EXTEND public.users WITH EMPLOYEE CODE, KYC & ONBOARDING FIELDS
+ALTER TABLE public.users ADD COLUMN IF NOT EXISTS emp_code text;
+ALTER TABLE public.users ADD COLUMN IF NOT EXISTS designation text NOT NULL DEFAULT '';
+ALTER TABLE public.users ADD COLUMN IF NOT EXISTS department text NOT NULL DEFAULT '';
+ALTER TABLE public.users ADD COLUMN IF NOT EXISTS joining_date date DEFAULT CURRENT_DATE;
+ALTER TABLE public.users ADD COLUMN IF NOT EXISTS blood_group text NOT NULL DEFAULT '';
+ALTER TABLE public.users ADD COLUMN IF NOT EXISTS emergency_contact text NOT NULL DEFAULT '';
+ALTER TABLE public.users ADD COLUMN IF NOT EXISTS address text NOT NULL DEFAULT '';
+ALTER TABLE public.users ADD COLUMN IF NOT EXISTS bank_account text NOT NULL DEFAULT '';
+ALTER TABLE public.users ADD COLUMN IF NOT EXISTS ifsc_code text NOT NULL DEFAULT '';
+ALTER TABLE public.users ADD COLUMN IF NOT EXISTS onboarding_status text NOT NULL DEFAULT 'approved';
+ALTER TABLE public.users ADD COLUMN IF NOT EXISTS profile_photo_url text;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conname = 'users_onboarding_status_check'
+      AND conrelid = 'public.users'::regclass
+  ) THEN
+    ALTER TABLE public.users
+      ADD CONSTRAINT users_onboarding_status_check
+      CHECK (onboarding_status IN ('pending', 'approved', 'rejected'));
+  END IF;
+END $$;
+
+-- Auto-generate unique EMP-YYYY-NNN employee code sequence & trigger
+CREATE SEQUENCE IF NOT EXISTS public.emp_code_seq START 1;
+
+CREATE OR REPLACE FUNCTION public.assign_default_emp_code()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  yr text;
+  next_num bigint;
+BEGIN
+  IF NEW.emp_code IS NULL OR btrim(NEW.emp_code) = '' THEN
+    yr := to_char(COALESCE(NEW.joining_date, CURRENT_DATE), 'YYYY');
+    next_num := nextval('public.emp_code_seq');
+    NEW.emp_code := 'EMP-' || yr || '-' || lpad(next_num::text, 3, '0');
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_assign_emp_code ON public.users;
+CREATE TRIGGER trg_assign_emp_code BEFORE INSERT ON public.users
+  FOR EACH ROW EXECUTE FUNCTION public.assign_default_emp_code();
+
+-- Backfill emp_code for existing users without one
+DO $$
+DECLARE
+  u_rec record;
+  yr text;
+  next_num bigint;
+BEGIN
+  FOR u_rec IN
+    SELECT id, joining_date FROM public.users
+    WHERE emp_code IS NULL OR btrim(emp_code) = ''
+    ORDER BY created_at ASC
+  LOOP
+    yr := to_char(COALESCE(u_rec.joining_date, CURRENT_DATE), 'YYYY');
+    next_num := nextval('public.emp_code_seq');
+    UPDATE public.users
+    SET emp_code = 'EMP-' || yr || '-' || lpad(next_num::text, 3, '0')
+    WHERE id = u_rec.id;
+  END LOOP;
+END $$;
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_users_emp_code_unique
+  ON public.users (emp_code) WHERE emp_code IS NOT NULL;
+
+-- 16C. EXTEND manager_permissions WITH can_manage_letters
+ALTER TABLE public.manager_permissions
+  ADD COLUMN IF NOT EXISTS can_manage_letters boolean NOT NULL DEFAULT false;
+
+CREATE OR REPLACE FUNCTION public.has_manager_permission(perm_name text)
+RETURNS boolean
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  caller_role text;
+  allowed boolean := false;
+BEGIN
+  SELECT role INTO caller_role FROM public.users WHERE id = auth.uid() AND is_active = true;
+  IF caller_role = 'admin' THEN
+    RETURN true;
+  END IF;
+  IF caller_role <> 'manager' THEN
+    RETURN false;
+  END IF;
+
+  SELECT CASE perm_name
+    WHEN 'can_manage_staff' THEN can_manage_staff
+    WHEN 'can_manage_letters' THEN can_manage_letters
+    WHEN 'can_approve_attendance' THEN can_approve_attendance
+    WHEN 'can_view_payroll' THEN can_view_payroll
+    WHEN 'can_generate_payroll' THEN can_generate_payroll
+    WHEN 'can_edit_locations' THEN can_edit_locations
+    ELSE false
+  END
+  INTO allowed
+  FROM public.manager_permissions
+  WHERE id = 1;
+
+  RETURN COALESCE(allowed, false);
+END;
+$$;
+
+-- 16D. EMPLOYEE SELF-SIGNUP SUPPORT (SAFE RESTRICTED RLS + PUBLIC BRANCH LIST RPC)
+CREATE OR REPLACE FUNCTION public.get_public_signup_branches()
+RETURNS TABLE (id uuid, name text, address text)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT b.id, b.name, b.address
+  FROM public.branches b
+  ORDER BY b.name ASC;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.get_public_signup_branches() TO anon, authenticated;
+
+-- Allow newly registered self-signup staff to insert ONLY their own pending/inactive staff profile
+DROP POLICY IF EXISTS "users_insert_self_signup" ON public.users;
+CREATE POLICY "users_insert_self_signup"
+  ON public.users FOR INSERT
+  TO authenticated
+  WITH CHECK (
+    id = auth.uid()
+    AND role = 'staff'
+    AND onboarding_status = 'pending'
+    AND is_active = false
+    AND COALESCE(base_salary, 0) = 0
+  );
+
+-- 16E. EMPLOYEE KYC DOCUMENTS TABLE
+CREATE TABLE IF NOT EXISTS public.employee_documents (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  organization_id uuid REFERENCES public.organizations(id) ON DELETE CASCADE,
+  user_id uuid NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+  doc_type text NOT NULL CHECK (doc_type IN ('aadhaar', 'pan', 'resume', 'photo', 'other')),
+  doc_number text NOT NULL DEFAULT '',
+  file_name text NOT NULL DEFAULT '',
+  file_url text NOT NULL,
+  verified_by_admin boolean NOT NULL DEFAULT false,
+  uploaded_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_employee_documents_user
+  ON public.employee_documents (user_id, uploaded_at DESC);
+
+DROP TRIGGER IF EXISTS trg_assign_org_employee_documents ON public.employee_documents;
+CREATE TRIGGER trg_assign_org_employee_documents BEFORE INSERT ON public.employee_documents
+  FOR EACH ROW EXECUTE FUNCTION public.assign_caller_organization_id();
+
+ALTER TABLE public.employee_documents ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "employee_documents_select_self_or_authorized" ON public.employee_documents;
+CREATE POLICY "employee_documents_select_self_or_authorized"
+  ON public.employee_documents FOR SELECT
+  TO authenticated
+  USING (
+    user_id = auth.uid()
+    OR (
+      organization_id = public.get_my_org_id()
+      AND (public.get_my_role() = 'admin' OR public.has_manager_permission('can_manage_staff'))
+    )
+  );
+
+DROP POLICY IF EXISTS "employee_documents_insert_self_or_authorized" ON public.employee_documents;
+CREATE POLICY "employee_documents_insert_self_or_authorized"
+  ON public.employee_documents FOR INSERT
+  TO authenticated
+  WITH CHECK (
+    (user_id = auth.uid() AND verified_by_admin = false)
+    OR (
+      organization_id = public.get_my_org_id()
+      AND (public.get_my_role() = 'admin' OR public.has_manager_permission('can_manage_staff'))
+    )
+  );
+
+DROP POLICY IF EXISTS "employee_documents_update_authorized" ON public.employee_documents;
+CREATE POLICY "employee_documents_update_authorized"
+  ON public.employee_documents FOR UPDATE
+  TO authenticated
+  USING (
+    organization_id = public.get_my_org_id()
+    AND (public.get_my_role() = 'admin' OR public.has_manager_permission('can_manage_staff'))
+  )
+  WITH CHECK (
+    organization_id = public.get_my_org_id()
+    AND (public.get_my_role() = 'admin' OR public.has_manager_permission('can_manage_staff'))
+  );
+
+DROP POLICY IF EXISTS "employee_documents_delete_self_or_authorized" ON public.employee_documents;
+CREATE POLICY "employee_documents_delete_self_or_authorized"
+  ON public.employee_documents FOR DELETE
+  TO authenticated
+  USING (
+    (user_id = auth.uid() AND verified_by_admin = false)
+    OR (
+      organization_id = public.get_my_org_id()
+      AND (public.get_my_role() = 'admin' OR public.has_manager_permission('can_manage_staff'))
+    )
+  );
+
+-- 16F. GENERATED HR LETTERS TABLE (OFFER, APPOINTMENT, JOINING, EXPERIENCE)
+CREATE TABLE IF NOT EXISTS public.generated_letters (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  organization_id uuid REFERENCES public.organizations(id) ON DELETE CASCADE,
+  user_id uuid NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+  letter_type text NOT NULL CHECK (letter_type IN ('offer', 'appointment', 'joining', 'experience')),
+  issue_date date NOT NULL DEFAULT CURRENT_DATE,
+  content_json jsonb NOT NULL DEFAULT '{}'::jsonb,
+  issued_by uuid REFERENCES public.users(id) ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_generated_letters_user
+  ON public.generated_letters (user_id, created_at DESC);
+
+DROP TRIGGER IF EXISTS trg_assign_org_generated_letters ON public.generated_letters;
+CREATE TRIGGER trg_assign_org_generated_letters BEFORE INSERT ON public.generated_letters
+  FOR EACH ROW EXECUTE FUNCTION public.assign_caller_organization_id();
+
+ALTER TABLE public.generated_letters ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "generated_letters_select_self_or_authorized" ON public.generated_letters;
+CREATE POLICY "generated_letters_select_self_or_authorized"
+  ON public.generated_letters FOR SELECT
+  TO authenticated
+  USING (
+    user_id = auth.uid()
+    OR (
+      organization_id = public.get_my_org_id()
+      AND (public.get_my_role() = 'admin' OR public.has_manager_permission('can_manage_letters'))
+    )
+  );
+
+DROP POLICY IF EXISTS "generated_letters_insert_authorized" ON public.generated_letters;
+CREATE POLICY "generated_letters_insert_authorized"
+  ON public.generated_letters FOR INSERT
+  TO authenticated
+  WITH CHECK (
+    organization_id = public.get_my_org_id()
+    AND (
+      public.get_my_role() = 'admin'
+      OR public.has_manager_permission('can_manage_letters')
+      OR public.has_manager_permission('can_manage_staff')
+    )
+  );
+
+DROP POLICY IF EXISTS "generated_letters_update_authorized" ON public.generated_letters;
+CREATE POLICY "generated_letters_update_authorized"
+  ON public.generated_letters FOR UPDATE
+  TO authenticated
+  USING (
+    organization_id = public.get_my_org_id()
+    AND (public.get_my_role() = 'admin' OR public.has_manager_permission('can_manage_letters'))
+  )
+  WITH CHECK (
+    organization_id = public.get_my_org_id()
+    AND (public.get_my_role() = 'admin' OR public.has_manager_permission('can_manage_letters'))
+  );
+
+DROP POLICY IF EXISTS "generated_letters_delete_authorized" ON public.generated_letters;
+CREATE POLICY "generated_letters_delete_authorized"
+  ON public.generated_letters FOR DELETE
+  TO authenticated
+  USING (
+    organization_id = public.get_my_org_id()
+    AND (public.get_my_role() = 'admin' OR public.has_manager_permission('can_manage_letters'))
+  );
+
+-- 16G. SUPABASE STORAGE BUCKETS FOR KYC DOCUMENTS & COMPANY LETTERHEAD ASSETS
+INSERT INTO storage.buckets (id, name, public)
+VALUES ('employee-documents', 'employee-documents', true)
+ON CONFLICT (id) DO UPDATE SET public = true;
+
+INSERT INTO storage.buckets (id, name, public)
+VALUES ('company-assets', 'company-assets', true)
+ON CONFLICT (id) DO UPDATE SET public = true;
+
+DROP POLICY IF EXISTS "employee_documents_storage_read" ON storage.objects;
+CREATE POLICY "employee_documents_storage_read"
+  ON storage.objects FOR SELECT
+  TO authenticated
+  USING (bucket_id = 'employee-documents');
+
+DROP POLICY IF EXISTS "employee_documents_storage_insert" ON storage.objects;
+CREATE POLICY "employee_documents_storage_insert"
+  ON storage.objects FOR INSERT
+  TO authenticated
+  WITH CHECK (
+    bucket_id = 'employee-documents'
+    AND (
+      (storage.foldername(name))[1] = auth.uid()::text
+      OR public.get_my_role() = 'admin'
+      OR public.has_manager_permission('can_manage_staff')
+    )
+  );
+
+DROP POLICY IF EXISTS "employee_documents_storage_delete" ON storage.objects;
+CREATE POLICY "employee_documents_storage_delete"
+  ON storage.objects FOR DELETE
+  TO authenticated
+  USING (
+    bucket_id = 'employee-documents'
+    AND (
+      (storage.foldername(name))[1] = auth.uid()::text
+      OR public.get_my_role() = 'admin'
+    )
+  );
+
+DROP POLICY IF EXISTS "company_assets_storage_read" ON storage.objects;
+CREATE POLICY "company_assets_storage_read"
+  ON storage.objects FOR SELECT
+  TO public
+  USING (bucket_id = 'company-assets');
+
+DROP POLICY IF EXISTS "company_assets_storage_admin_write" ON storage.objects;
+CREATE POLICY "company_assets_storage_admin_write"
+  ON storage.objects FOR INSERT
+  TO authenticated
+  WITH CHECK (
+    bucket_id = 'company-assets'
+    AND public.get_my_role() = 'admin'
+  );
+
+DROP POLICY IF EXISTS "company_assets_storage_admin_update" ON storage.objects;
+CREATE POLICY "company_assets_storage_admin_update"
+  ON storage.objects FOR UPDATE
+  TO authenticated
+  USING (
+    bucket_id = 'company-assets'
+    AND public.get_my_role() = 'admin'
+  );
+
+DROP POLICY IF EXISTS "company_assets_storage_admin_delete" ON storage.objects;
+CREATE POLICY "company_assets_storage_admin_delete"
+  ON storage.objects FOR DELETE
+  TO authenticated
+  USING (
+    bucket_id = 'company-assets'
+    AND public.get_my_role() = 'admin'
+  );
+
+
 
 
 

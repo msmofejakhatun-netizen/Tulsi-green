@@ -10,6 +10,7 @@ import {
   ShieldAlert,
   CalendarClock,
   CalendarOff,
+  FileBadge,
 } from 'lucide-react';
 import AuthGuard from '@/components/AuthGuard';
 import DashboardShell, { type NavItem } from '@/components/DashboardShell';
@@ -21,6 +22,7 @@ import UsersPanel from '@/components/panels/UsersPanel';
 import BranchesPanel from '@/components/panels/BranchesPanel';
 import LeavesShiftsPanel from '@/components/panels/LeavesShiftsPanel';
 import AdminLeavesPanel from '@/components/panels/AdminLeavesPanel';
+import HRLettersPanel from '@/components/panels/HRLettersPanel';
 import { supabase } from '@/lib/supabase';
 import type { ManagerPermissions, UserProfile } from '@/types/database';
 
@@ -44,11 +46,21 @@ function ManagerWorkspace({
         .single();
 
       if (data) {
-        setPermissions(data as ManagerPermissions);
+        const row = data as Partial<ManagerPermissions>;
+        setPermissions({
+          id: row.id ?? 1,
+          can_manage_staff: Boolean(row.can_manage_staff),
+          can_manage_letters: Boolean(row.can_manage_letters),
+          can_approve_attendance: Boolean(row.can_approve_attendance),
+          can_view_payroll: Boolean(row.can_view_payroll),
+          can_generate_payroll: Boolean(row.can_generate_payroll),
+          can_edit_locations: Boolean(row.can_edit_locations),
+        });
       } else {
         setPermissions({
           id: 1,
           can_manage_staff: false,
+          can_manage_letters: false,
           can_approve_attendance: false,
           can_view_payroll: false,
           can_generate_payroll: false,
@@ -95,7 +107,10 @@ function ManagerWorkspace({
       items.push({ id: 'payroll', label: 'Payroll Engine', icon: Wallet });
     }
     if (permissions?.can_manage_staff) {
-      items.push({ id: 'users', label: 'Staff & Users', icon: Users });
+      items.push({ id: 'users', label: 'Staff & Onboarding', icon: Users });
+    }
+    if (permissions?.can_manage_letters) {
+      items.push({ id: 'hr_letters', label: 'HR Letters', icon: FileBadge });
     }
     if (permissions?.can_edit_locations) {
       items.push({ id: 'branches', label: 'Branches & Geofencing', icon: MapPin });
@@ -136,7 +151,8 @@ function ManagerWorkspace({
                 Active Permissions:{' '}
                 <strong className="text-slate-900">
                   {[
-                    permissions.can_manage_staff && 'Staff Management',
+                    permissions.can_manage_staff && 'Staff & Onboarding',
+                    permissions.can_manage_letters && 'HR Letters',
                     permissions.can_approve_attendance && 'Attendance Approval',
                     permissions.can_view_payroll && 'View Payroll',
                     permissions.can_generate_payroll && 'Process Payroll',
@@ -177,6 +193,10 @@ function ManagerWorkspace({
 
       {resolvedActiveTab === 'users' && permissions.can_manage_staff && (
         <UsersPanel currentUser={profile} canViewSalary={permissions.can_view_payroll} />
+      )}
+
+      {resolvedActiveTab === 'hr_letters' && permissions.can_manage_letters && (
+        <HRLettersPanel currentUser={profile} canManageLetters={permissions.can_manage_letters} />
       )}
 
       {resolvedActiveTab === 'branches' && permissions.can_edit_locations && (

@@ -69,6 +69,18 @@ export default function AuthGuard({ allowedRoles, children }: AuthGuardProps) {
 
       const typedProfile = userRow as UserProfile;
 
+      if (typedProfile.onboarding_status === 'pending') {
+        await supabase.auth.signOut();
+        router.replace('/login?reason=pending');
+        return;
+      }
+
+      if (typedProfile.onboarding_status === 'rejected') {
+        await supabase.auth.signOut();
+        router.replace('/login?reason=rejected');
+        return;
+      }
+
       if (!typedProfile.is_active) {
         await supabase.auth.signOut();
         router.replace('/login?reason=inactive');

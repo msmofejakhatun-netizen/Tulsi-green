@@ -1,9 +1,15 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { X, Printer, CheckCircle2, Clock, Leaf } from 'lucide-react';
+import { supabase } from '@/lib/supabase';
 import { formatCurrency, formatMonthLabel } from '@/lib/payroll';
-import type { PayrollRecord, UserProfile } from '@/types/database';
+import {
+  DEFAULT_COMPANY_SETTINGS,
+  getDisplayEmpCode,
+  isSafeHttpUrl,
+} from '@/lib/hr-letters';
+import type { CompanySettings, PayrollRecord, UserProfile } from '@/types/database';
 
 export interface SalarySlipData {
   employee: UserProfile;
@@ -23,11 +29,40 @@ export interface SalarySlipData {
 
 interface SalarySlipModalProps {
   slip: SalarySlipData | null;
+  companySettings?: CompanySettings | null;
   onClose: () => void;
 }
 
-export default function SalarySlipModal({ slip, onClose }: SalarySlipModalProps) {
+export default function SalarySlipModal({
+  slip,
+  companySettings,
+  onClose,
+}: SalarySlipModalProps) {
+  const [fetchedSettings, setFetchedSettings] = useState<CompanySettings | null>(null);
+
+  useEffect(() => {
+    if (!slip || companySettings) return;
+    let active = true;
+    void supabase
+      .from('company_settings')
+      .select('*')
+      .eq('id', 1)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (active && data) {
+          setFetchedSettings(data as CompanySettings);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [slip, companySettings]);
+
   if (!slip) return null;
+
+  const company = companySettings || fetchedSettings || DEFAULT_COMPANY_SETTINGS;
+  const hasLogo = isSafeHttpUrl(company.logo_url);
+  const hasSignature = isSafeHttpUrl(company.signature_url);
 
   const basePayDisplay =
     slip.baseEarnedPay !== undefined
@@ -74,13 +109,27 @@ export default function SalarySlipModal({ slip, onClose }: SalarySlipModalProps)
           {/* Header */}
           <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-5 border-b border-slate-200">
             <div>
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-[#0F5132] text-emerald-100 flex items-center justify-center">
-                  <Leaf className="w-4 h-4" />
-                </div>
+              <div className="flex items-start gap-2.5">
+                {hasLogo && company.logo_url ? (
+                  /* eslint-disable-next-line @next/next/no-img-element */
+                  <img
+                    src={company.logo_url}
+                    alt={company.company_name}
+                    className="w-10 h-10 object-contain rounded-lg border border-slate-200 bg-white p-0.5 shrink-0"
+                  />
+                ) : (
+                  <div className="w-9 h-9 rounded-lg bg-[#0F5132] text-emerald-100 flex items-center justify-center shrink-0">
+                    <Leaf className="w-4 h-4" />
+                  </div>
+                )}
                 <div>
-                  <p className="text-base font-bold text-slate-900">Tulsi Green</p>
-                  <p className="text-xs text-slate-500">Smart Attendance &amp; Payroll · Payslip Statement</p>
+                  <p className="text-base font-bold text-slate-900">{company.company_name}</p>
+                  <p className="text-xs text-slate-500 max-w-xs">{company.address}</p>
+                  {company.gst_cin && (
+                    <p className="text-[11px] font-mono text-slate-400">
+                      GSTIN/CIN: {company.gst_cin}
+                    </p>
+                  )}
                 </div>
               </div>
             </div>
@@ -110,11 +159,14 @@ export default function SalarySlipModal({ slip, onClose }: SalarySlipModalProps)
             <div>
               <p className="text-slate-500">Employee Name</p>
               <p className="font-semibold text-slate-900 mt-0.5">{slip.employee.full_name}</p>
+              <p className="text-[11px] font-mono text-slate-500">
+                {getDisplayEmpCode(slip.employee)}
+              </p>
             </div>
             <div>
-              <p className="text-slate-500">Role &amp; Pay Type</p>
+              <p className="text-slate-500">Designation &amp; Pay Type</p>
               <p className="font-semibold text-slate-900 mt-0.5 capitalize">
-                {slip.employee.role} · {slip.employee.salary_type}
+                {slip.employee.designation || slip.employee.role} · {slip.employee.salary_type}
               </p>
             </div>
             <div>
@@ -218,10 +270,24 @@ export default function SalarySlipModal({ slip, onClose }: SalarySlipModalProps)
             </table>
           </div>
 
-          <p className="text-xs text-slate-400 text-center">
-            System-generated salary statement from Tulsi Green · Verified against daily
-            attendance records.
-          </p>
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pt-2 border-t border-slate-100">
+            <p className="text-xs text-slate-400">
+              System-generated salary statement from {company.company_name} · Verified against daily
+              attendance records.
+            </p>
+            <div className="sm:text-right shrink-0">
+              {hasSignature && company.signature_url && (
+                /* eslint-disable-next-line @next/next/no-img-element */
+                <img
+                  src={company.signature_url}
+                  alt="Authorized Signatory"
+                  className="max-h-10 max-w-[120px] object-contain sm:ml-auto mb-1"
+                />
+              )}
+              <p className="text-xs font-semibold text-slate-700">{company.hr_name}</p>
+              <p className="text-[11px] text-slate-400">{company.hr_designation}</p>
+            </div>
+          </div>
         </div>
       </div>
     </div>

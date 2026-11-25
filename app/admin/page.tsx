@@ -11,6 +11,7 @@ import {
   CalendarClock,
   CalendarOff,
   Building2,
+  FileBadge,
 } from 'lucide-react';
 import AuthGuard from '@/components/AuthGuard';
 import DashboardShell, { type NavItem } from '@/components/DashboardShell';
@@ -24,6 +25,7 @@ import ManagerPermissionsPanel from '@/components/panels/ManagerPermissionsPanel
 import LeavesShiftsPanel from '@/components/panels/LeavesShiftsPanel';
 import AdminLeavesPanel from '@/components/panels/AdminLeavesPanel';
 import CompanyPlanPanel from '@/components/panels/CompanyPlanPanel';
+import HRLettersPanel from '@/components/panels/HRLettersPanel';
 
 const ADMIN_NAV_ITEMS: NavItem[] = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
@@ -31,10 +33,11 @@ const ADMIN_NAV_ITEMS: NavItem[] = [
   { id: 'leaves', label: 'Leaves', icon: CalendarOff },
   { id: 'shifts_leaves', label: 'Shifts & Roster', icon: CalendarClock },
   { id: 'payroll', label: 'Payroll Engine', icon: Wallet },
-  { id: 'users', label: 'Staff & Users', icon: Users },
+  { id: 'users', label: 'Staff & Onboarding', icon: Users },
+  { id: 'hr_letters', label: 'HR Letters', icon: FileBadge },
   { id: 'branches', label: 'Branches & Geofencing', icon: MapPin },
   { id: 'permissions', label: 'Manager Permissions', icon: ShieldCheck },
-  { id: 'company_plan', label: 'Company & Plan', icon: Building2 },
+  { id: 'company_plan', label: 'Company & Letterhead', icon: Building2 },
 ];
 
 export default function AdminDashboardPage() {
@@ -71,6 +74,9 @@ export default function AdminDashboardPage() {
             )}
             {activeTab === 'payroll' && <PayrollPanel canGenerate />}
             {activeTab === 'users' && <UsersPanel currentUser={profile} canViewSalary />}
+            {activeTab === 'hr_letters' && (
+              <HRLettersPanel currentUser={profile} canManageLetters />
+            )}
             {activeTab === 'branches' && <BranchesPanel isAdmin />}
             {activeTab === 'permissions' && <ManagerPermissionsPanel />}
             {activeTab === 'company_plan' && <CompanyPlanPanel profile={profile} />}

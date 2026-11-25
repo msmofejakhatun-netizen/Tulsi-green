@@ -159,9 +159,45 @@ INSERT INTO public.app_settings (id, leaves_enabled)
 VALUES (1, true)
 ON CONFLICT (id) DO NOTHING;
 
--- Storage bucket for live selfies
+CREATE TABLE IF NOT EXISTS public.company_settings (
+  id int4 PRIMARY KEY,
+  company_name text NOT NULL DEFAULT 'Tulsi Green',
+  address text NOT NULL DEFAULT '',
+  phone text NOT NULL DEFAULT '',
+  email text NOT NULL DEFAULT '',
+  gst_cin text NOT NULL DEFAULT '',
+  logo_url text,
+  signature_url text,
+  hr_name text NOT NULL DEFAULT 'HR Department',
+  hr_designation text NOT NULL DEFAULT 'Authorized Signatory'
+);
+
+CREATE TABLE IF NOT EXISTS public.employee_documents (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+  doc_type text NOT NULL CHECK (doc_type IN ('aadhaar', 'pan', 'resume', 'photo', 'other')),
+  doc_number text DEFAULT '',
+  file_url text NOT NULL,
+  verified_by_admin boolean NOT NULL DEFAULT false,
+  uploaded_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.generated_letters (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+  letter_type text NOT NULL CHECK (letter_type IN ('offer', 'appointment', 'joining', 'experience')),
+  issue_date date NOT NULL DEFAULT CURRENT_DATE,
+  content_json jsonb NOT NULL DEFAULT '{}'::jsonb,
+  issued_by uuid REFERENCES public.users(id) ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- Storage buckets for live selfies, KYC documents, and company letterhead assets
 INSERT INTO storage.buckets (id, name, public)
-VALUES ('attendance-selfies', 'attendance-selfies', true)
+VALUES
+  ('attendance-selfies', 'attendance-selfies', true),
+  ('employee-documents', 'employee-documents', true),
+  ('company-assets', 'company-assets', true)
 ON CONFLICT (id) DO UPDATE SET public = true;`;
 
 interface SetupGuideModalProps {
@@ -243,9 +279,9 @@ export default function SetupGuideModal({ open, onClose }: SetupGuideModalProps)
                 <span>3. Storage &amp; Env Vars</span>
               </div>
               <p className="text-xs text-slate-600 leading-relaxed">
-                Verify public bucket <code className="font-mono text-slate-900">attendance-selfies</code>{' '}
-                and set <code className="font-mono text-slate-900">VITE_SUPABASE_URL</code> &amp;{' '}
-                <code className="font-mono text-slate-900">VITE_SUPABASE_ANON_KEY</code>.
+                Verify buckets <code className="font-mono text-slate-900">attendance-selfies</code>,{' '}
+                <code className="font-mono text-slate-900">employee-documents</code>, and{' '}
+                <code className="font-mono text-slate-900">company-assets</code>, plus Supabase env vars.
               </p>
             </div>
           </div>

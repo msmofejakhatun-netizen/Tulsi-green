@@ -16,9 +16,15 @@ interface PermissionItem {
 const PERMISSION_ITEMS: PermissionItem[] = [
   {
     key: 'can_manage_staff',
-    title: 'Can Add / Edit Staff',
+    title: 'Can Add / Edit Staff & Approve Onboarding',
     description:
-      'Allows managers to view the Staff & Users directory, onboard new staff accounts, and update employee branch or attendance settings.',
+      'Allows managers to view the Staff & Onboarding directory, review KYC documents, approve new employee signups, and update employee branch or attendance settings.',
+  },
+  {
+    key: 'can_manage_letters',
+    title: 'Can Generate / View HR Letters',
+    description:
+      'Allows managers to generate, preview, and print official Offer, Appointment, Joining, and Experience/Relieving letters on company letterhead.',
   },
   {
     key: 'can_approve_attendance',

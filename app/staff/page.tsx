@@ -24,6 +24,9 @@ import ApplyLeaveModal from '@/components/staff/ApplyLeaveModal';
 import DigitalIdCardModal from '@/components/staff/DigitalIdCardModal';
 import StaffPayslipsModal from '@/components/staff/StaffPayslipsModal';
 import AnnouncementsModal from '@/components/staff/AnnouncementsModal';
+import StaffDocumentsModal from '@/components/staff/StaffDocumentsModal';
+import StaffLettersModal from '@/components/staff/StaffLettersModal';
+import HRLetterModal from '@/components/HRLetterModal';
 import { supabase } from '@/lib/supabase';
 import { calculateHaversineDistanceMeters, getCurrentBrowserPosition } from '@/lib/geo';
 import { calculateWorkedHours, getTodayLocalDate } from '@/lib/payroll';
@@ -35,6 +38,9 @@ import {
 import type {
   Announcement,
   AttendanceLog,
+  CompanySettings,
+  EmployeeDocument,
+  GeneratedLetter,
   LeaveBalance,
   LeaveRequest,
   PayrollRecord,
@@ -71,6 +77,9 @@ function StaffWorkspace({
   const [leaveBalance, setLeaveBalance] = useState<LeaveBalance | null>(null);
   const [leaveRequests, setLeaveRequests] = useState<LeaveRequest[]>([]);
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
+  const [documents, setDocuments] = useState<EmployeeDocument[]>([]);
+  const [letters, setLetters] = useState<GeneratedLetter[]>([]);
+  const [companySettings, setCompanySettings] = useState<CompanySettings | null>(null);
   const [leavesEnabled, setLeavesEnabled] = useState<boolean>(true);
 
   const [loading, setLoading] = useState(true);
@@ -89,7 +98,10 @@ function StaffWorkspace({
   const [idCardOpen, setIdCardOpen] = useState(false);
   const [payslipsOpen, setPayslipsOpen] = useState(false);
   const [announcementsOpen, setAnnouncementsOpen] = useState(false);
+  const [documentsOpen, setDocumentsOpen] = useState(false);
+  const [lettersOpen, setLettersOpen] = useState(false);
   const [activeSlip, setActiveSlip] = useState<SalarySlipData | null>(null);
+  const [activeLetter, setActiveLetter] = useState<GeneratedLetter | null>(null);
 
   useEffect(() => {
     const interval = setInterval(() => setNow(new Date()), 1000);
@@ -115,6 +127,9 @@ function StaffWorkspace({
           leaveReqRes,
           announcementsRes,
           appSettingsRes,
+          docsRes,
+          lettersRes,
+          companyRes,
         ] = await Promise.all([
           supabase
             .from('attendance_logs')
@@ -153,6 +168,17 @@ function StaffWorkspace({
             .select('leaves_enabled')
             .eq('id', 1)
             .maybeSingle(),
+          supabase
+            .from('employee_documents')
+            .select('*')
+            .eq('user_id', profile.id)
+            .order('uploaded_at', { ascending: false }),
+          supabase
+            .from('generated_letters')
+            .select('*')
+            .eq('user_id', profile.id)
+            .order('created_at', { ascending: false }),
+          supabase.from('company_settings').select('*').eq('id', 1).maybeSingle(),
         ]);
 
         if (logsRes.error) throw logsRes.error;
@@ -165,6 +191,15 @@ function StaffWorkspace({
 
         if (!appSettingsRes.error && appSettingsRes.data) {
           setLeavesEnabled(Boolean(appSettingsRes.data.leaves_enabled));
+        }
+        if (!docsRes.error) {
+          setDocuments((docsRes.data as EmployeeDocument[]) ?? []);
+        }
+        if (!lettersRes.error) {
+          setLetters((lettersRes.data as GeneratedLetter[]) ?? []);
+        }
+        if (!companyRes.error && companyRes.data) {
+          setCompanySettings(companyRes.data as CompanySettings);
         }
 
         // New schema tables: load live rows; surface actionable message only if missing
@@ -497,6 +532,8 @@ function StaffWorkspace({
               onOpenPayslips={() => setPayslipsOpen(true)}
               onOpenIdCard={() => setIdCardOpen(true)}
               onOpenAnnouncements={() => setAnnouncementsOpen(true)}
+              onOpenLetters={() => setLettersOpen(true)}
+              onOpenDocuments={() => setDocumentsOpen(true)}
             />
           )}
 
@@ -553,8 +590,14 @@ function StaffWorkspace({
           {activeTab === 'profile' && (
             <StaffProfileTab
               profile={profile}
+              companySettings={companySettings}
               payrollsCount={payrolls.length}
               announcementsCount={announcements.length}
+              documentsCount={documents.length}
+              lettersCount={letters.length}
+              onOpenIdCard={() => setIdCardOpen(true)}
+              onOpenDocuments={() => setDocumentsOpen(true)}
+              onOpenLetters={() => setLettersOpen(true)}
               onOpenPayslips={() => setPayslipsOpen(true)}
               onOpenAnnouncements={() => setAnnouncementsOpen(true)}
               onSignOut={signOut}
@@ -628,7 +671,23 @@ function StaffWorkspace({
       <DigitalIdCardModal
         open={idCardOpen}
         profile={profile}
+        companySettings={companySettings}
         onClose={() => setIdCardOpen(false)}
+      />
+
+      <StaffDocumentsModal
+        open={documentsOpen}
+        profile={profile}
+        documents={documents}
+        onClose={() => setDocumentsOpen(false)}
+        onUploaded={() => loadStaffData(true)}
+      />
+
+      <StaffLettersModal
+        open={lettersOpen}
+        letters={letters}
+        onClose={() => setLettersOpen(false)}
+        onSelectLetter={(letter) => setActiveLetter(letter)}
       />
 
       <StaffPayslipsModal
@@ -645,7 +704,17 @@ function StaffWorkspace({
         onClose={() => setAnnouncementsOpen(false)}
       />
 
-      <SalarySlipModal slip={activeSlip} onClose={() => setActiveSlip(null)} />
+      <SalarySlipModal
+        slip={activeSlip}
+        companySettings={companySettings}
+        onClose={() => setActiveSlip(null)}
+      />
+
+      <HRLetterModal
+        letter={activeLetter}
+        companySettings={companySettings}
+        onClose={() => setActiveLetter(null)}
+      />
     </div>
   );
 }

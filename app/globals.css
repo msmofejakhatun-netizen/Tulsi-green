@@ -25,22 +25,38 @@
 }
 
 @media print {
+  @page {
+    size: A4;
+    margin: 14mm;
+  }
+
   body {
     background: #ffffff !important;
     color: #0f172a !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
 
   .no-print {
     display: none !important;
   }
 
-  .print-only-slip {
+  .print-only-slip,
+  .print-only-letter {
     position: static !important;
     box-shadow: none !important;
-    border: 1px solid #e2e8f0 !important;
+    border: none !important;
     margin: 0 !important;
-    padding: 24px !important;
+    padding: 0 !important;
     width: 100% !important;
     max-width: 100% !important;
+  }
+
+  .print-only-id-card {
+    position: static !important;
+    box-shadow: none !important;
+    margin: 0 auto !important;
+    max-width: 380px !important;
+    break-inside: avoid;
   }
 }

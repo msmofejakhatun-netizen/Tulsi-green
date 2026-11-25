@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import {
   UserPlus,
   Search,
@@ -11,12 +11,29 @@ import {
   CheckCircle2,
   Eye,
   EyeOff,
+  FileCheck2,
+  ExternalLink,
+  Upload,
+  ShieldCheck,
+  UserCheck,
+  UserX,
+  FileText,
 } from 'lucide-react';
 import { supabase, createNonPersistingSupabaseClient } from '@/lib/supabase';
-import { formatCurrency } from '@/lib/payroll';
+import { formatCurrency, getTodayLocalDate } from '@/lib/payroll';
+import {
+  DOC_TYPE_LABELS,
+  buildLetterContentJson,
+  getDisplayEmpCode,
+  isSafeHttpUrl,
+  validateUploadFile,
+} from '@/lib/hr-letters';
 import type {
   AttendanceMode,
   Branch,
+  EmployeeDocType,
+  EmployeeDocument,
+  HrLetterType,
   SalaryType,
   UserProfile,
   UserRole,
@@ -32,6 +49,11 @@ interface UserFormState {
   email: string;
   password: string;
   phone: string;
+  designation: string;
+  department: string;
+  joining_date: string;
+  blood_group: string;
+  emergency_contact: string;
   role: UserRole;
   branch_id: string;
   base_salary: string;
@@ -45,6 +67,11 @@ const DEFAULT_FORM: UserFormState = {
   email: '',
   password: '',
   phone: '',
+  designation: '',
+  department: 'Operations',
+  joining_date: getTodayLocalDate(),
+  blood_group: '',
+  emergency_contact: '',
   role: 'staff',
   branch_id: '',
   base_salary: '25000',
@@ -52,6 +79,10 @@ const DEFAULT_FORM: UserFormState = {
   attendance_mode: 'both',
   is_active: true,
 };
+
+type OnboardingTab = 'all' | 'pending' | 'active' | 'rejected';
+
+const KYC_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
 
 export default function UsersPanel({ currentUser, canViewSalary }: UsersPanelProps) {
   const [users, setUsers] = useState<UserProfile[]>([]);
@@ -62,13 +93,35 @@ export default function UsersPanel({ currentUser, canViewSalary }: UsersPanelPro
 
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState<'all' | UserRole>('all');
+  const [statusTab, setStatusTab] = useState<OnboardingTab>('all');
 
+  // Add / Edit User Modal state
   const [modalOpen, setModalOpen] = useState(false);
   const [editingUser, setEditingUser] = useState<UserProfile | null>(null);
   const [form, setForm] = useState<UserFormState>(DEFAULT_FORM);
   const [showPassword, setShowPassword] = useState(false);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+
+  // KYC Review & Onboarding Approval Modal state
+  const [kycUser, setKycUser] = useState<UserProfile | null>(null);
+  const [kycDocs, setKycDocs] = useState<EmployeeDocument[]>([]);
+  const [loadingDocs, setLoadingDocs] = useState(false);
+  const [kycActionBusy, setKycActionBusy] = useState(false);
+  const [kycError, setKycError] = useState<string | null>(null);
+
+  // Approval configuration inputs inside KYC modal
+  const [approveBranchId, setApproveBranchId] = useState('');
+  const [approveSalary, setApproveSalary] = useState('25000');
+  const [approveSalaryType, setApproveSalaryType] = useState<SalaryType>('monthly');
+  const [approveAttendanceMode, setApproveAttendanceMode] = useState<AttendanceMode>('both');
+  const [approveDesignation, setApproveDesignation] = useState('');
+  const [approveDepartment, setApproveDepartment] = useState('Operations');
+
+  // Admin upload doc to employee vault state
+  const [uploadDocType, setUploadDocType] = useState<EmployeeDocType>('other');
+  const [uploadDocNumber, setUploadDocNumber] = useState('');
+  const [uploadingDoc, setUploadingDoc] = useState(false);
 
   const isAdmin = currentUser.role === 'admin';
 
@@ -107,10 +160,16 @@ export default function UsersPanel({ currentUser, canViewSalary }: UsersPanelPro
     };
   }, [loadData]);
 
+  const pendingCount = useMemo(
+    () => users.filter((u) => u.onboarding_status === 'pending').length,
+    [users]
+  );
+
   const openAddModal = () => {
     setEditingUser(null);
     setForm({
       ...DEFAULT_FORM,
+      joining_date: getTodayLocalDate(),
       branch_id: branches[0]?.id || '',
     });
     setFormError(null);
@@ -125,6 +184,11 @@ export default function UsersPanel({ currentUser, canViewSalary }: UsersPanelPro
       email: user.email,
       password: '',
       phone: user.phone || '',
+      designation: user.designation || '',
+      department: user.department || 'Operations',
+      joining_date: user.joining_date || getTodayLocalDate(),
+      blood_group: user.blood_group || '',
+      emergency_contact: user.emergency_contact || '',
       role: user.role,
       branch_id: user.branch_id || '',
       base_salary: String(user.base_salary ?? 0),
@@ -134,6 +198,230 @@ export default function UsersPanel({ currentUser, canViewSalary }: UsersPanelPro
     });
     setFormError(null);
     setModalOpen(true);
+  };
+
+  const openKycModal = async (user: UserProfile) => {
+    setKycUser(user);
+    setKycError(null);
+    setLoadingDocs(true);
+    setApproveBranchId(user.branch_id || branches[0]?.id || '');
+    setApproveSalary(String(user.base_salary && user.base_salary > 0 ? user.base_salary : 25000));
+    setApproveSalaryType(user.salary_type || 'monthly');
+    setApproveAttendanceMode(user.attendance_mode || 'both');
+    setApproveDesignation(user.designation || 'Team Associate');
+    setApproveDepartment(user.department || 'Operations');
+    setUploadDocType('other');
+    setUploadDocNumber('');
+
+    try {
+      const { data, error: docsErr } = await supabase
+        .from('employee_documents')
+        .select('*')
+        .eq('user_id', user.id)
+        .order('uploaded_at', { ascending: false });
+
+      if (docsErr) throw docsErr;
+      setKycDocs((data as EmployeeDocument[]) ?? []);
+    } catch (err) {
+      setKycError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to load employee_documents. Run latest supabase/migration.sql.'
+      );
+      setKycDocs([]);
+    } finally {
+      setLoadingDocs(false);
+    }
+  };
+
+  const handleToggleVerifyDoc = async (doc: EmployeeDocument) => {
+    setKycError(null);
+    const nextVal = !doc.verified_by_admin;
+    try {
+      const { error: updateErr } = await supabase
+        .from('employee_documents')
+        .update({ verified_by_admin: nextVal })
+        .eq('id', doc.id);
+      if (updateErr) throw updateErr;
+      setKycDocs((prev) =>
+        prev.map((d) => (d.id === doc.id ? { ...d, verified_by_admin: nextVal } : d))
+      );
+    } catch (err) {
+      setKycError(err instanceof Error ? err.message : 'Unable to update document status.');
+    }
+  };
+
+  const handleAdminUploadDoc = async (file: File | null) => {
+    if (!file || !kycUser) return;
+    setKycError(null);
+
+    const check = validateUploadFile(file, KYC_MIME_TYPES, 5);
+    if (!check.valid || !check.safeExt) {
+      setKycError(check.error || 'Unsupported file.');
+      return;
+    }
+
+    setUploadingDoc(true);
+    try {
+      const path = `${kycUser.id}/${uploadDocType}-${Date.now()}.${check.safeExt}`;
+      const { error: uploadErr } = await supabase.storage
+        .from('employee-documents')
+        .upload(path, file, {
+          contentType: file.type,
+          upsert: true,
+        });
+
+      if (uploadErr) {
+        throw new Error(
+          `Upload failed (${uploadErr.message}). Ensure "employee-documents" bucket exists.`
+        );
+      }
+
+      const { data: pub } = supabase.storage.from('employee-documents').getPublicUrl(path);
+
+      const { data: inserted, error: insertErr } = await supabase
+        .from('employee_documents')
+        .insert({
+          organization_id: kycUser.organization_id || currentUser.organization_id || null,
+          user_id: kycUser.id,
+          doc_type: uploadDocType,
+          doc_number: uploadDocNumber.trim(),
+          file_name: file.name,
+          file_url: pub.publicUrl,
+          verified_by_admin: true,
+        })
+        .select('*')
+        .single();
+
+      if (insertErr) throw insertErr;
+
+      if (uploadDocType === 'photo') {
+        await supabase
+          .from('users')
+          .update({ profile_photo_url: pub.publicUrl })
+          .eq('id', kycUser.id);
+        setKycUser((prev) => (prev ? { ...prev, profile_photo_url: pub.publicUrl } : prev));
+      }
+
+      if (inserted) {
+        setKycDocs((prev) => [inserted as EmployeeDocument, ...prev]);
+      }
+      setUploadDocNumber('');
+    } catch (err) {
+      setKycError(err instanceof Error ? err.message : 'Unable to upload document.');
+    } finally {
+      setUploadingDoc(false);
+    }
+  };
+
+  const handleApproveOnboarding = async () => {
+    if (!kycUser) return;
+    setKycError(null);
+    setFeedback(null);
+
+    const numericSalary = Number(approveSalary);
+    if (!Number.isFinite(numericSalary) || numericSalary < 0) {
+      setKycError('Enter a valid non-negative base salary before approving.');
+      return;
+    }
+
+    setKycActionBusy(true);
+    try {
+      const updatePayload: Record<string, unknown> = {
+        onboarding_status: 'approved',
+        is_active: true,
+        branch_id: approveBranchId || null,
+        salary_type: approveSalaryType,
+        attendance_mode: approveAttendanceMode,
+        designation: approveDesignation.trim() || 'Team Associate',
+        department: approveDepartment.trim() || 'Operations',
+      };
+
+      if (canViewSalary || isAdmin) {
+        updatePayload.base_salary = numericSalary;
+      }
+
+      const { error: userErr } = await supabase
+        .from('users')
+        .update(updatePayload)
+        .eq('id', kycUser.id);
+
+      if (userErr) throw userErr;
+
+      // Mark all uploaded KYC documents verified
+      await supabase
+        .from('employee_documents')
+        .update({ verified_by_admin: true })
+        .eq('user_id', kycUser.id);
+
+      // Auto-generate Offer, Appointment, and Joining HR letters on approval
+      const branchObj = branches.find((b) => b.id === approveBranchId) || kycUser.branches || null;
+      const approvedProfile: UserProfile = {
+        ...kycUser,
+        onboarding_status: 'approved',
+        is_active: true,
+        branch_id: approveBranchId || null,
+        base_salary: canViewSalary || isAdmin ? numericSalary : kycUser.base_salary,
+        salary_type: approveSalaryType,
+        attendance_mode: approveAttendanceMode,
+        designation: approveDesignation.trim() || 'Team Associate',
+        department: approveDepartment.trim() || 'Operations',
+        branches: branchObj,
+      };
+
+      const today = getTodayLocalDate();
+      const autoTypes: HrLetterType[] = ['offer', 'appointment', 'joining'];
+      const letterRows = autoTypes.map((lt) => ({
+        organization_id: approvedProfile.organization_id || currentUser.organization_id || null,
+        user_id: approvedProfile.id,
+        letter_type: lt,
+        issue_date: today,
+        content_json: buildLetterContentJson(approvedProfile, lt, {
+          branchName: branchObj?.name || 'Head Office',
+        }),
+        issued_by: currentUser.id,
+      }));
+
+      // Best-effort insert of official letters (do not fail activation if letters table not migrated yet)
+      const { error: lettersErr } = await supabase.from('generated_letters').insert(letterRows);
+
+      setKycUser(null);
+      setFeedback(
+        lettersErr
+          ? `Approved & activated ${approvedProfile.full_name}. (Note: HR letters auto-generation skipped: ${lettersErr.message})`
+          : `Approved & activated ${approvedProfile.full_name}. Offer, Appointment & Joining Letters have been generated automatically!`
+      );
+      await loadData();
+    } catch (err) {
+      setKycError(err instanceof Error ? err.message : 'Unable to approve onboarding.');
+    } finally {
+      setKycActionBusy(false);
+    }
+  };
+
+  const handleRejectOnboarding = async () => {
+    if (!kycUser) return;
+    setKycError(null);
+    setFeedback(null);
+    setKycActionBusy(true);
+    try {
+      const { error: rejErr } = await supabase
+        .from('users')
+        .update({
+          onboarding_status: 'rejected',
+          is_active: false,
+        })
+        .eq('id', kycUser.id);
+      if (rejErr) throw rejErr;
+
+      setKycUser(null);
+      setFeedback(`Onboarding application for ${kycUser.full_name} marked as Rejected.`);
+      await loadData();
+    } catch (err) {
+      setKycError(err instanceof Error ? err.message : 'Unable to reject application.');
+    } finally {
+      setKycActionBusy(false);
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -165,6 +453,11 @@ export default function UsersPanel({ currentUser, canViewSalary }: UsersPanelPro
         const updatePayload: Record<string, unknown> = {
           full_name: form.full_name.trim(),
           phone: cleanedPhone || null,
+          designation: form.designation.trim() || null,
+          department: form.department.trim() || null,
+          joining_date: form.joining_date || null,
+          blood_group: form.blood_group.trim() || null,
+          emergency_contact: form.emergency_contact.trim() || null,
           role: isAdmin ? form.role : editingUser.role,
           branch_id: form.branch_id || null,
           salary_type: form.salary_type,
@@ -231,11 +524,17 @@ export default function UsersPanel({ currentUser, canViewSalary }: UsersPanelPro
           full_name: form.full_name.trim(),
           email: form.email.trim().toLowerCase(),
           phone: cleanedPhone || null,
+          designation: form.designation.trim() || null,
+          department: form.department.trim() || 'Operations',
+          joining_date: form.joining_date || getTodayLocalDate(),
+          blood_group: form.blood_group.trim() || null,
+          emergency_contact: form.emergency_contact.trim() || null,
           role: assignedRole,
           branch_id: form.branch_id || null,
           base_salary: numericSalary,
           salary_type: form.salary_type,
           attendance_mode: form.attendance_mode,
+          onboarding_status: 'approved',
           is_active: true,
         });
 
@@ -259,12 +558,18 @@ export default function UsersPanel({ currentUser, canViewSalary }: UsersPanelPro
   };
 
   const filteredUsers = users.filter((u) => {
+    if (statusTab === 'pending' && u.onboarding_status !== 'pending') return false;
+    if (statusTab === 'rejected' && u.onboarding_status !== 'rejected') return false;
+    if (statusTab === 'active' && (!u.is_active || u.onboarding_status === 'pending')) return false;
+
     const matchesRole = roleFilter === 'all' || u.role === roleFilter;
     const q = search.trim().toLowerCase();
     const matchesQuery =
       !q ||
       u.full_name.toLowerCase().includes(q) ||
       u.email.toLowerCase().includes(q) ||
+      (u.emp_code || '').toLowerCase().includes(q) ||
+      (u.designation || '').toLowerCase().includes(q) ||
       (u.phone || '').toLowerCase().includes(q);
     return matchesRole && matchesQuery;
   });
@@ -273,9 +578,9 @@ export default function UsersPanel({ currentUser, canViewSalary }: UsersPanelPro
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl font-bold text-slate-900">Staff &amp; User Directory</h2>
+          <h2 className="text-xl font-bold text-slate-900">Staff &amp; Onboarding Directory</h2>
           <p className="text-sm text-slate-500 mt-0.5">
-            Provision employee accounts, branch assignments, salary rates, and attendance modes
+            Review self-signup KYC applications, manage document vaults, and provision employee accounts
           </p>
         </div>
         <button
@@ -302,6 +607,39 @@ export default function UsersPanel({ currentUser, canViewSalary }: UsersPanelPro
         </div>
       )}
 
+      {/* Onboarding Status Tabs */}
+      <div className="flex flex-wrap items-center gap-2">
+        {(
+          [
+            { id: 'all', label: `All Staff (${users.length})` },
+            { id: 'pending', label: `Pending Onboarding (${pendingCount})` },
+            {
+              id: 'active',
+              label: `Active (${users.filter((u) => u.is_active && u.onboarding_status !== 'pending').length})`,
+            },
+            {
+              id: 'rejected',
+              label: `Rejected (${users.filter((u) => u.onboarding_status === 'rejected').length})`,
+            },
+          ] as Array<{ id: OnboardingTab; label: string }>
+        ).map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            onClick={() => setStatusTab(tab.id)}
+            className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+              statusTab === tab.id
+                ? 'bg-[#0F5132] text-white'
+                : tab.id === 'pending' && pendingCount > 0
+                  ? 'bg-amber-50 border border-amber-200 text-amber-800 hover:bg-amber-100'
+                  : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
       {/* Filter Toolbar */}
       <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
         <div className="relative flex-1 max-w-md">
@@ -310,7 +648,7 @@ export default function UsersPanel({ currentUser, canViewSalary }: UsersPanelPro
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by name, email, or phone..."
+            placeholder="Search by name, EMP code, designation, email, or phone..."
             className="w-full pl-9 pr-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-[#15803D]"
           />
         </div>
@@ -345,7 +683,7 @@ export default function UsersPanel({ currentUser, canViewSalary }: UsersPanelPro
           <div className="p-10 text-center">
             <p className="text-sm font-medium text-slate-700">No matching users found</p>
             <p className="text-xs text-slate-500 mt-1">
-              Add a new employee or adjust your search filter.
+              Add a new employee, share the /signup portal link, or adjust your search filter.
             </p>
           </div>
         ) : (
@@ -366,21 +704,51 @@ export default function UsersPanel({ currentUser, canViewSalary }: UsersPanelPro
               <tbody className="divide-y divide-slate-200">
                 {filteredUsers.map((u) => {
                   const canEditRow = isAdmin || u.role !== 'admin';
+                  const isPending = u.onboarding_status === 'pending';
+                  const isRejected = u.onboarding_status === 'rejected';
                   return (
                     <tr key={u.id} className="hover:bg-slate-50/80 transition-colors">
                       <td className="px-5 py-3.5">
-                        <p className="font-semibold text-slate-900">{u.full_name}</p>
-                        <p className="text-xs text-slate-500">
-                          {u.email}
-                          {u.phone ? ` · ${u.phone}` : ''}
-                        </p>
+                        <div className="flex items-center gap-3">
+                          {isSafeHttpUrl(u.profile_photo_url) && u.profile_photo_url ? (
+                            /* eslint-disable-next-line @next/next/no-img-element */
+                            <img
+                              src={u.profile_photo_url}
+                              alt={u.full_name}
+                              className="w-9 h-9 rounded-full object-cover border border-slate-200 shrink-0"
+                            />
+                          ) : (
+                            <div className="w-9 h-9 rounded-full bg-emerald-50 text-[#0F5132] font-bold text-xs flex items-center justify-center shrink-0">
+                              {u.full_name.slice(0, 2).toUpperCase()}
+                            </div>
+                          )}
+                          <div>
+                            <p className="font-semibold text-slate-900">
+                              {u.full_name}{' '}
+                              <span className="font-mono text-[11px] font-normal text-slate-400">
+                                {getDisplayEmpCode(u)}
+                              </span>
+                            </p>
+                            <p className="text-xs text-slate-500">
+                              {u.designation ? `${u.designation} · ` : ''}
+                              {u.email}
+                              {u.phone ? ` · ${u.phone}` : ''}
+                            </p>
+                          </div>
+                        </div>
                       </td>
                       <td className="px-5 py-3.5 text-xs">
                         <span className="font-medium text-slate-800 capitalize">{u.role}</span>
                         <span className="text-slate-300 mx-1.5">·</span>
-                        <span className={u.is_active ? 'text-emerald-700 font-medium' : 'text-red-600 font-medium'}>
-                          {u.is_active ? 'Active' : 'Inactive'}
-                        </span>
+                        {isPending ? (
+                          <span className="text-amber-700 font-semibold">Pending KYC</span>
+                        ) : isRejected ? (
+                          <span className="text-red-600 font-semibold">Rejected</span>
+                        ) : u.is_active ? (
+                          <span className="text-emerald-700 font-medium">Active</span>
+                        ) : (
+                          <span className="text-red-600 font-medium">Inactive</span>
+                        )}
                       </td>
                       <td className="px-5 py-3.5 text-xs text-slate-700">
                         {u.branches?.name || 'Unassigned'}
@@ -398,14 +766,28 @@ export default function UsersPanel({ currentUser, canViewSalary }: UsersPanelPro
                       )}
                       <td className="px-5 py-3.5 text-right">
                         {canEditRow && (
-                          <button
-                            type="button"
-                            onClick={() => openEditModal(u)}
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-700 text-xs font-medium transition-colors"
-                          >
-                            <Edit3 className="w-3.5 h-3.5" />
-                            <span>Edit</span>
-                          </button>
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => openKycModal(u)}
+                              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+                                isPending
+                                  ? 'bg-amber-600 hover:bg-amber-700 text-white'
+                                  : 'bg-emerald-50 hover:bg-emerald-100 text-[#0F5132]'
+                              }`}
+                            >
+                              <FileCheck2 className="w-3.5 h-3.5" />
+                              <span>{isPending ? 'Review & Approve' : 'KYC & Docs'}</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openEditModal(u)}
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-700 text-xs font-medium transition-colors"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                              <span>Edit</span>
+                            </button>
+                          </div>
                         )}
                       </td>
                     </tr>
@@ -416,6 +798,338 @@ export default function UsersPanel({ currentUser, canViewSalary }: UsersPanelPro
           </div>
         )}
       </div>
+
+      {/* KYC Review, Document Vault & Onboarding Approval Modal */}
+      {kycUser && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 backdrop-blur-sm p-4 overflow-y-auto"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="bg-white border border-slate-200 rounded-2xl w-full max-w-2xl shadow-xl my-6 overflow-hidden">
+            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+              <div className="flex items-center gap-3 min-w-0">
+                {isSafeHttpUrl(kycUser.profile_photo_url) && kycUser.profile_photo_url ? (
+                  /* eslint-disable-next-line @next/next/no-img-element */
+                  <img
+                    src={kycUser.profile_photo_url}
+                    alt={kycUser.full_name}
+                    className="w-11 h-11 rounded-xl object-cover border border-slate-200 shrink-0"
+                  />
+                ) : (
+                  <div className="w-11 h-11 rounded-xl bg-[#0F5132] text-emerald-100 font-bold text-sm flex items-center justify-center shrink-0">
+                    {kycUser.full_name.slice(0, 2).toUpperCase()}
+                  </div>
+                )}
+                <div className="min-w-0">
+                  <h3 className="text-base font-bold text-slate-900 truncate">
+                    {kycUser.full_name} ·{' '}
+                    <span className="font-mono text-xs text-slate-500">
+                      {getDisplayEmpCode(kycUser)}
+                    </span>
+                  </h3>
+                  <p className="text-xs text-slate-500 truncate">
+                    {kycUser.designation || kycUser.role} · {kycUser.email}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setKycUser(null)}
+                className="p-2 rounded-lg text-slate-500 hover:bg-slate-200/70"
+                aria-label="Close KYC modal"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-6 max-h-[80vh] overflow-y-auto">
+              {kycError && (
+                <div className="flex items-start gap-2 p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{kycError}</span>
+                </div>
+              )}
+
+              {/* Personal, Emergency & Bank Details */}
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+                <div>
+                  <p className="text-slate-500">Joining Date</p>
+                  <p className="font-semibold font-mono text-slate-900 mt-0.5">
+                    {kycUser.joining_date || '—'}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-slate-500">Blood Group</p>
+                  <p className="font-semibold text-slate-900 mt-0.5">
+                    {kycUser.blood_group || '—'}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-slate-500">Emergency Contact</p>
+                  <p className="font-semibold font-mono text-slate-900 mt-0.5">
+                    {kycUser.emergency_contact || '—'}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-slate-500">Bank Account</p>
+                  <p className="font-semibold font-mono text-slate-900 mt-0.5">
+                    {kycUser.bank_account || '—'}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-slate-500">IFSC Code</p>
+                  <p className="font-semibold font-mono text-slate-900 mt-0.5">
+                    {kycUser.ifsc_code || '—'}
+                  </p>
+                </div>
+                <div className="col-span-2 sm:col-span-1">
+                  <p className="text-slate-500">Phone</p>
+                  <p className="font-semibold font-mono text-slate-900 mt-0.5">
+                    {kycUser.phone || '—'}
+                  </p>
+                </div>
+                {kycUser.address && (
+                  <div className="col-span-2 sm:col-span-3 pt-2 border-t border-slate-200">
+                    <p className="text-slate-500">Residential Address</p>
+                    <p className="font-medium text-slate-900 mt-0.5">{kycUser.address}</p>
+                  </div>
+                )}
+              </div>
+
+              {/* Uploaded KYC Documents List */}
+              <div className="space-y-3">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700">
+                  Uploaded KYC &amp; Vault Documents ({kycDocs.length})
+                </h4>
+
+                {loadingDocs ? (
+                  <div className="h-20 bg-slate-100 rounded-xl animate-pulse" />
+                ) : kycDocs.length === 0 ? (
+                  <div className="p-5 rounded-xl border border-dashed border-slate-300 text-center text-xs text-slate-500">
+                    No documents uploaded for this employee yet.
+                  </div>
+                ) : (
+                  <div className="divide-y divide-slate-200 border border-slate-200 rounded-xl overflow-hidden">
+                    {kycDocs.map((doc) => {
+                      const safeUrl = isSafeHttpUrl(doc.file_url);
+                      return (
+                        <div
+                          key={doc.id}
+                          className="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white"
+                        >
+                          <div className="flex items-start gap-2.5 min-w-0">
+                            <FileText className="w-4 h-4 text-[#0F5132] shrink-0 mt-0.5" />
+                            <div className="min-w-0">
+                              <p className="text-xs font-semibold text-slate-900">
+                                {DOC_TYPE_LABELS[doc.doc_type] || doc.doc_type}
+                              </p>
+                              <p className="text-[11px] text-slate-500 truncate">
+                                {doc.doc_number ? `No: ${doc.doc_number} · ` : ''}
+                                {doc.file_name || 'Document'}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-2 shrink-0">
+                            {safeUrl && (
+                              <a
+                                href={doc.file_url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-[11px] font-semibold text-slate-700"
+                              >
+                                <ExternalLink className="w-3 h-3" />
+                                <span>View</span>
+                              </a>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => handleToggleVerifyDoc(doc)}
+                              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-colors ${
+                                doc.verified_by_admin
+                                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                              }`}
+                            >
+                              <ShieldCheck className="w-3.5 h-3.5" />
+                              <span>{doc.verified_by_admin ? 'Verified' : 'Mark Verified'}</span>
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* Admin Upload Additional Document to Employee Vault */}
+                <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row sm:items-center gap-2.5">
+                  <select
+                    value={uploadDocType}
+                    onChange={(e) => setUploadDocType(e.target.value as EmployeeDocType)}
+                    className="px-2.5 py-2 text-xs border border-slate-200 rounded-lg bg-white"
+                  >
+                    <option value="aadhaar">Aadhaar / ID</option>
+                    <option value="pan">PAN Card</option>
+                    <option value="photo">Profile Photo</option>
+                    <option value="resume">Resume / Cert.</option>
+                    <option value="other">Other Document</option>
+                  </select>
+                  <input
+                    type="text"
+                    value={uploadDocNumber}
+                    onChange={(e) => setUploadDocNumber(e.target.value)}
+                    placeholder="Document ref / number (optional)"
+                    className="flex-1 px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white"
+                  />
+                  <label className="min-h-[36px] px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-xs font-semibold text-slate-700 inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0">
+                    {uploadingDoc ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Upload className="w-3.5 h-3.5" />
+                    )}
+                    <span>Upload to Vault</span>
+                    <input
+                      type="file"
+                      accept=".pdf,image/jpeg,image/png,image/webp"
+                      disabled={uploadingDoc}
+                      onChange={(e) => handleAdminUploadDoc(e.target.files?.[0] || null)}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+              </div>
+
+              {/* Onboarding Approval & Activation Block */}
+              {(kycUser.onboarding_status === 'pending' ||
+                kycUser.onboarding_status === 'rejected') && (
+                <div className="p-4 rounded-xl border border-emerald-200 bg-emerald-50/40 space-y-4">
+                  <div>
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-[#0F5132]">
+                      Approve &amp; Activate Employee Onboarding
+                    </h4>
+                    <p className="text-xs text-slate-600 mt-0.5">
+                      Set branch, designation, and base salary below. Clicking Approve activates the
+                      account, verifies uploaded KYC docs, and automatically generates Offer,
+                      Appointment &amp; Joining Letters.
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                        Designation
+                      </label>
+                      <input
+                        type="text"
+                        value={approveDesignation}
+                        onChange={(e) => setApproveDesignation(e.target.value)}
+                        className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                        Department
+                      </label>
+                      <input
+                        type="text"
+                        value={approveDepartment}
+                        onChange={(e) => setApproveDepartment(e.target.value)}
+                        className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                        Assigned Branch
+                      </label>
+                      <select
+                        value={approveBranchId}
+                        onChange={(e) => setApproveBranchId(e.target.value)}
+                        className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white"
+                      >
+                        <option value="">Unassigned</option>
+                        {branches.map((b) => (
+                          <option key={b.id} value={b.id}>
+                            {b.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                        Attendance Mode
+                      </label>
+                      <select
+                        value={approveAttendanceMode}
+                        onChange={(e) =>
+                          setApproveAttendanceMode(e.target.value as AttendanceMode)
+                        }
+                        className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white"
+                      >
+                        <option value="both">Selfie + GPS Location</option>
+                        <option value="selfie_only">Selfie Only</option>
+                        <option value="location_only">Location Only</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                        Base Salary (INR)
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        step="0.01"
+                        disabled={!canViewSalary && !isAdmin}
+                        value={approveSalary}
+                        onChange={(e) => setApproveSalary(e.target.value)}
+                        className="w-full px-3 py-2 text-xs font-mono border border-slate-200 rounded-lg bg-white disabled:bg-slate-100"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                        Salary Type
+                      </label>
+                      <select
+                        value={approveSalaryType}
+                        onChange={(e) => setApproveSalaryType(e.target.value as SalaryType)}
+                        className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white"
+                      >
+                        <option value="monthly">Monthly</option>
+                        <option value="hourly">Hourly</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-end gap-2 pt-2">
+                    <button
+                      type="button"
+                      disabled={kycActionBusy}
+                      onClick={handleRejectOnboarding}
+                      className="min-h-[40px] px-4 py-2 rounded-xl border border-red-200 bg-white hover:bg-red-50 text-red-700 text-xs font-semibold inline-flex items-center justify-center gap-1.5"
+                    >
+                      <UserX className="w-4 h-4" />
+                      <span>Reject Application</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={kycActionBusy}
+                      onClick={handleApproveOnboarding}
+                      className="min-h-[40px] px-4 py-2 rounded-xl bg-[#0F5132] hover:bg-[#15803D] disabled:bg-slate-400 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5"
+                    >
+                      {kycActionBusy ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <UserCheck className="w-4 h-4" />
+                      )}
+                      <span>Approve &amp; Activate Employee</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Add / Edit User Modal */}
       {modalOpen && (
@@ -525,6 +1239,73 @@ export default function UsersPanel({ currentUser, canViewSalary }: UsersPanelPro
                   </div>
                 </div>
               )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Designation
+                  </label>
+                  <input
+                    type="text"
+                    value={form.designation}
+                    onChange={(e) => setForm((f) => ({ ...f, designation: e.target.value }))}
+                    placeholder="e.g. Store Supervisor"
+                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-[#15803D]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Department
+                  </label>
+                  <input
+                    type="text"
+                    value={form.department}
+                    onChange={(e) => setForm((f) => ({ ...f, department: e.target.value }))}
+                    placeholder="e.g. Operations"
+                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-[#15803D]"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Joining Date
+                  </label>
+                  <input
+                    type="date"
+                    value={form.joining_date}
+                    onChange={(e) => setForm((f) => ({ ...f, joining_date: e.target.value }))}
+                    className="w-full px-3 py-2 text-sm font-mono border border-slate-200 rounded-lg focus:outline-none focus:border-[#15803D]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Blood Group
+                  </label>
+                  <input
+                    type="text"
+                    value={form.blood_group}
+                    onChange={(e) => setForm((f) => ({ ...f, blood_group: e.target.value }))}
+                    placeholder="e.g. O+"
+                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-[#15803D]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Emergency Contact
+                  </label>
+                  <input
+                    type="tel"
+                    value={form.emergency_contact}
+                    onChange={(e) =>
+                      setForm((f) => ({ ...f, emergency_contact: e.target.value }))
+                    }
+                    placeholder="Phone"
+                    className="w-full px-3 py-2 text-sm font-mono border border-slate-200 rounded-lg focus:outline-none focus:border-[#15803D]"
+                  />
+                </div>
+              </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
