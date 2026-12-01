@@ -91,10 +91,10 @@ export interface EmployeeDocument {
   organization_id?: string | null;
   user_id: string;
   doc_type: EmployeeDocType;
-  doc_number: string;
+  doc_number?: string;
   file_name?: string;
   file_url: string;
-  verified_by_admin: boolean;
+  verified_by_admin?: boolean;
   uploaded_at: string;
 }
 

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   X,
   FolderOpen,
@@ -12,11 +12,10 @@ import {
   Loader2,
   AlertCircle,
 } from 'lucide-react';
-import { supabase } from '@/lib/supabase';
 import {
   DOC_TYPE_LABELS,
-  isSafeHttpUrl,
-  validateUploadFile,
+  resolveEmployeeDocSignedUrls,
+  uploadEmployeeDocumentToVault,
 } from '@/lib/hr-letters';
 import type { EmployeeDocType, EmployeeDocument, UserProfile } from '@/types/database';
 
@@ -42,6 +41,18 @@ export default function StaffDocumentsModal({
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+  const [signedUrls, setSignedUrls] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    void resolveEmployeeDocSignedUrls(documents, 3600).then((map) => {
+      if (active) setSignedUrls(map);
+    });
+    return () => {
+      active = false;
+    };
+  }, [open, documents]);
 
   if (!open) return null;
 
@@ -49,42 +60,19 @@ export default function StaffDocumentsModal({
     if (!file) return;
     setError(null);
     setSuccess(null);
-
-    const check = validateUploadFile(file, KYC_MIME_TYPES, 5);
-    if (!check.valid || !check.safeExt) {
-      setError(check.error || 'Unsupported file type or size > 5 MB.');
-      return;
-    }
-
     setUploading(true);
+
     try {
-      const path = `${profile.id}/${docType}-${Date.now()}.${check.safeExt}`;
-      const { error: uploadErr } = await supabase.storage
-        .from('employee-documents')
-        .upload(path, file, {
-          contentType: file.type,
-          upsert: true,
-        });
-
-      if (uploadErr) {
-        throw new Error(
-          `Upload failed (${uploadErr.message}). Ensure the "employee-documents" storage bucket is configured.`
-        );
-      }
-
-      const { data: pub } = supabase.storage.from('employee-documents').getPublicUrl(path);
-
-      const { error: insertErr } = await supabase.from('employee_documents').insert({
-        organization_id: profile.organization_id || null,
-        user_id: profile.id,
-        doc_type: docType,
-        doc_number: docNumber.trim(),
-        file_name: file.name,
-        file_url: pub.publicUrl,
-        verified_by_admin: false,
+      await uploadEmployeeDocumentToVault({
+        file,
+        employeeId: profile.id,
+        preferredOrgId: profile.organization_id,
+        docType,
+        docNumber,
+        verifiedByAdmin: false,
+        allowedMimeTypes: KYC_MIME_TYPES,
+        maxMb: 5,
       });
-
-      if (insertErr) throw insertErr;
 
       setDocNumber('');
       setSuccess(`${DOC_TYPE_LABELS[docType]} uploaded to your vault.`);
@@ -184,7 +172,11 @@ export default function StaffDocumentsModal({
                 type="file"
                 accept=".pdf,image/jpeg,image/png,image/webp"
                 disabled={uploading}
-                onChange={(e) => handleFileUpload(e.target.files?.[0] || null)}
+                onChange={(e) => {
+                  const selected = e.target.files?.[0] || null;
+                  e.target.value = '';
+                  void handleFileUpload(selected);
+                }}
                 className="hidden"
               />
             </label>
@@ -202,7 +194,7 @@ export default function StaffDocumentsModal({
           ) : (
             <div className="space-y-2.5">
               {documents.map((doc) => {
-                const safeUrl = isSafeHttpUrl(doc.file_url);
+                const signedUrl = signedUrls[doc.id];
                 return (
                   <div
                     key={doc.id}
@@ -235,9 +227,9 @@ export default function StaffDocumentsModal({
                       </p>
                     </div>
 
-                    {safeUrl && (
+                    {signedUrl && (
                       <a
-                        href={doc.file_url}
+                        href={signedUrl}
                         target="_blank"
                         rel="noreferrer"
                         className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold inline-flex items-center gap-1.5 shrink-0"

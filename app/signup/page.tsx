@@ -20,8 +20,7 @@ import {
 } from 'lucide-react';
 import { supabase, isSupabaseConfigured } from '@/lib/supabase';
 import { getTodayLocalDate } from '@/lib/payroll';
-import { validateUploadFile } from '@/lib/hr-letters';
-import type { EmployeeDocType } from '@/types/database';
+import { uploadEmployeeDocumentToVault, validateUploadFile } from '@/lib/hr-letters';
 
 interface PublicBranch {
   id: string;
@@ -148,37 +147,6 @@ export default function EmployeeSignupPage() {
     setter(file);
   };
 
-  const uploadKycDocument = async (
-    userId: string,
-    docType: EmployeeDocType,
-    file: File,
-    allowedMimes: string[]
-  ): Promise<string> => {
-    const validation = validateUploadFile(file, allowedMimes, 5);
-    if (!validation.valid || !validation.safeExt) {
-      throw new Error(validation.error || `Invalid file for ${docType}`);
-    }
-    const filePath = `${userId}/${docType}-${Date.now()}.${validation.safeExt}`;
-    const { error: uploadErr } = await supabase.storage
-      .from('employee-documents')
-      .upload(filePath, file, {
-        contentType: file.type,
-        upsert: true,
-      });
-
-    if (uploadErr) {
-      throw new Error(
-        `Failed to upload ${docType} (${uploadErr.message}). Ensure the "employee-documents" storage bucket is created in Supabase.`
-      );
-    }
-
-    const { data: pubData } = supabase.storage
-      .from('employee-documents')
-      .getPublicUrl(filePath);
-
-    return pubData.publicUrl;
-  };
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -243,40 +211,35 @@ export default function EmployeeSignupPage() {
       const userId = authData.user.id;
       const selectedBranch = branches.find((b) => b.id === branchId) || null;
 
-      // 1. Upload mandatory & optional documents to employee-documents bucket
-      const photoUrl = await uploadKycDocument(userId, 'photo', photoFile, IMAGE_MIME_TYPES);
-      const aadhaarUrl = await uploadKycDocument(userId, 'aadhaar', aadhaarFile, KYC_MIME_TYPES);
-      const panUrl = panFile
-        ? await uploadKycDocument(userId, 'pan', panFile, KYC_MIME_TYPES)
-        : null;
-      const resumeUrl = resumeFile
-        ? await uploadKycDocument(userId, 'resume', resumeFile, KYC_MIME_TYPES)
-        : null;
-
-      // 2. Create pending employee profile in public.users (RLS enforces role='staff', onboarding_status='pending', is_active=false, base_salary=0)
-      const { error: userInsertErr } = await supabase.from('users').insert({
-        id: userId,
-        organization_id: selectedBranch?.organization_id || null,
-        full_name: fullName.trim(),
-        email: email.trim().toLowerCase(),
-        phone: normalizedPhone,
-        designation: designation.trim(),
-        department: department.trim() || 'Operations',
-        joining_date: joiningDate || getTodayLocalDate(),
-        blood_group: bloodGroup,
-        emergency_contact: emergencyContact.trim() || null,
-        address: address.trim() || null,
-        bank_account: bankAccount.trim() || null,
-        ifsc_code: ifscCode.trim().toUpperCase() || null,
-        profile_photo_url: photoUrl,
-        role: 'staff',
-        branch_id: selectedBranch?.id || null,
-        base_salary: 0,
-        salary_type: 'monthly',
-        attendance_mode: 'both',
-        onboarding_status: 'pending',
-        is_active: false,
-      });
+      // 1. Create pending employee profile in public.users FIRST so the tenant trigger
+      // assigns the authoritative organization_id and Storage RLS can verify tenant ownership.
+      const { data: createdUserRow, error: userInsertErr } = await supabase
+        .from('users')
+        .insert({
+          id: userId,
+          organization_id: selectedBranch?.organization_id || null,
+          full_name: fullName.trim(),
+          email: email.trim().toLowerCase(),
+          phone: normalizedPhone,
+          designation: designation.trim(),
+          department: department.trim() || 'Operations',
+          joining_date: joiningDate || getTodayLocalDate(),
+          blood_group: bloodGroup,
+          emergency_contact: emergencyContact.trim() || null,
+          address: address.trim() || null,
+          bank_account: bankAccount.trim() || null,
+          ifsc_code: ifscCode.trim().toUpperCase() || null,
+          profile_photo_url: null,
+          role: 'staff',
+          branch_id: selectedBranch?.id || null,
+          base_salary: 0,
+          salary_type: 'monthly',
+          attendance_mode: 'both',
+          onboarding_status: 'pending',
+          is_active: false,
+        })
+        .select('id, organization_id')
+        .single();
 
       if (userInsertErr) {
         throw new Error(
@@ -284,66 +247,57 @@ export default function EmployeeSignupPage() {
         );
       }
 
-      // 3. Insert KYC documents into public.employee_documents
-      const docsToInsert: Array<{
-        organization_id: string | null;
-        user_id: string;
-        doc_type: EmployeeDocType;
-        doc_number: string;
-        file_name: string;
-        file_url: string;
-        verified_by_admin: boolean;
-      }> = [
-        {
-          organization_id: selectedBranch?.organization_id || null,
-          user_id: userId,
-          doc_type: 'photo',
-          doc_number: 'ID-PHOTO',
-          file_name: photoFile.name,
-          file_url: photoUrl,
-          verified_by_admin: false,
-        },
-        {
-          organization_id: selectedBranch?.organization_id || null,
-          user_id: userId,
-          doc_type: 'aadhaar',
-          doc_number: aadhaarNumber.trim(),
-          file_name: aadhaarFile.name,
-          file_url: aadhaarUrl,
-          verified_by_admin: false,
-        },
-      ];
+      const resolvedOrgId =
+        createdUserRow?.organization_id || selectedBranch?.organization_id || null;
 
-      if (panFile && panUrl) {
-        docsToInsert.push({
-          organization_id: selectedBranch?.organization_id || null,
-          user_id: userId,
-          doc_type: 'pan',
-          doc_number: panNumber.trim().toUpperCase(),
-          file_name: panFile.name,
-          file_url: panUrl,
-          verified_by_admin: false,
+      // 2. Upload mandatory & optional KYC documents using tenant-scoped path
+      //    `${organizationId}/${userId}/${uniqueFileName}` and insert metadata into employee_documents.
+      await uploadEmployeeDocumentToVault({
+        file: photoFile,
+        employeeId: userId,
+        preferredOrgId: resolvedOrgId,
+        docType: 'photo',
+        docNumber: 'ID-PHOTO',
+        verifiedByAdmin: false,
+        allowedMimeTypes: IMAGE_MIME_TYPES,
+        maxMb: 5,
+      });
+
+      await uploadEmployeeDocumentToVault({
+        file: aadhaarFile,
+        employeeId: userId,
+        preferredOrgId: resolvedOrgId,
+        docType: 'aadhaar',
+        docNumber: aadhaarNumber.trim(),
+        verifiedByAdmin: false,
+        allowedMimeTypes: KYC_MIME_TYPES,
+        maxMb: 5,
+      });
+
+      if (panFile) {
+        await uploadEmployeeDocumentToVault({
+          file: panFile,
+          employeeId: userId,
+          preferredOrgId: resolvedOrgId,
+          docType: 'pan',
+          docNumber: panNumber.trim().toUpperCase(),
+          verifiedByAdmin: false,
+          allowedMimeTypes: KYC_MIME_TYPES,
+          maxMb: 5,
         });
       }
 
-      if (resumeFile && resumeUrl) {
-        docsToInsert.push({
-          organization_id: selectedBranch?.organization_id || null,
-          user_id: userId,
-          doc_type: 'resume',
-          doc_number: '',
-          file_name: resumeFile.name,
-          file_url: resumeUrl,
-          verified_by_admin: false,
+      if (resumeFile) {
+        await uploadEmployeeDocumentToVault({
+          file: resumeFile,
+          employeeId: userId,
+          preferredOrgId: resolvedOrgId,
+          docType: 'resume',
+          docNumber: '',
+          verifiedByAdmin: false,
+          allowedMimeTypes: KYC_MIME_TYPES,
+          maxMb: 5,
         });
-      }
-
-      const { error: docsErr } = await supabase
-        .from('employee_documents')
-        .insert(docsToInsert);
-
-      if (docsErr) {
-        throw new Error(`Profile saved, but document records failed: ${docsErr.message}`);
       }
 
       // Sign out pending account until Admin verifies and activates it

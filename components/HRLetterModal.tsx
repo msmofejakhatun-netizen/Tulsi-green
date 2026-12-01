@@ -1,6 +1,7 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { X, Printer, Leaf, Mail, Phone, MapPin } from 'lucide-react';
 import { formatCurrency } from '@/lib/payroll';
 import {
@@ -32,7 +33,17 @@ export default function HRLetterModal({
   companySettings,
   onClose,
 }: HRLetterModalProps) {
-  if (!letter) return null;
+  const articleRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (!letter) return;
+    document.body.classList.add('printing-hr-letter');
+    return () => {
+      document.body.classList.remove('printing-hr-letter');
+    };
+  }, [letter]);
+
+  if (!letter || typeof document === 'undefined') return null;
 
   const company = companySettings || DEFAULT_COMPANY_SETTINGS;
   const data = letter.content_json;
@@ -40,14 +51,47 @@ export default function HRLetterModal({
   const hasLogo = isSafeHttpUrl(company.logo_url);
   const hasSignature = isSafeHttpUrl(company.signature_url);
 
-  return (
+  const handlePrint = async () => {
+    // Ensure high-resolution logo & signature images are decoded before printing/PDF export
+    const imgs = articleRef.current?.querySelectorAll('img');
+    if (imgs && imgs.length > 0) {
+      await Promise.all(
+        Array.from(imgs).map((img) => {
+          if (img.complete && img.naturalWidth > 0) {
+            return typeof img.decode === 'function' ? img.decode().catch(() => {}) : Promise.resolve();
+          }
+          return new Promise<void>((resolve) => {
+            const done = () => resolve();
+            img.addEventListener('load', done, { once: true });
+            img.addEventListener('error', done, { once: true });
+            window.setTimeout(done, 1500);
+          });
+        })
+      );
+    }
+
+    const previousTitle = document.title;
+    const safeFileTitle = `${letterTitle} - ${data.employee_name} (${data.reference_no})`
+      .replace(/[\\/:*?"<>|]+/g, ' ')
+      .trim();
+    document.title = safeFileTitle;
+
+    const restoreTitle = () => {
+      document.title = previousTitle;
+    };
+    window.addEventListener('afterprint', restoreTitle, { once: true });
+    window.print();
+    window.setTimeout(restoreTitle, 1000);
+  };
+
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-slate-900/60 backdrop-blur-sm p-3 sm:p-6 overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-slate-900/60 backdrop-blur-sm p-3 sm:p-6 overflow-y-auto print-letter-portal"
       role="dialog"
       aria-modal="true"
       aria-labelledby="hr-letter-modal-title"
     >
-      <div className="bg-white border border-slate-200 rounded-xl w-full max-w-3xl shadow-xl my-2 print-only-letter">
+      <div className="bg-white border border-slate-200 rounded-xl w-full max-w-[820px] shadow-xl my-2 print-only-letter">
         {/* Top Action Bar (hidden in print) */}
         <div className="flex items-center justify-between px-5 sm:px-6 py-4 border-b border-slate-200 no-print sticky top-0 bg-white rounded-t-xl z-10">
           <div className="min-w-0">
@@ -64,8 +108,8 @@ export default function HRLetterModal({
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
-              onClick={() => window.print()}
-              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-[#0F5132] hover:bg-[#15803D] text-white text-xs font-semibold transition-colors whitespace-nowrap"
+              onClick={() => void handlePrint()}
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-[#166534] hover:bg-[#15803D] text-white text-xs font-semibold transition-colors whitespace-nowrap"
             >
               <Printer className="w-4 h-4" />
               <span>Download PDF / Print</span>
@@ -82,51 +126,69 @@ export default function HRLetterModal({
         </div>
 
         {/* Official A4 Letterhead Body */}
-        <article className="p-6 sm:p-10 text-slate-800 space-y-6 text-sm leading-relaxed">
-          {/* Letterhead Header */}
-          <header className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-5 border-b-2 border-[#0F5132]">
-            <div className="flex items-start gap-3.5">
-              {hasLogo && company.logo_url ? (
-                /* eslint-disable-next-line @next/next/no-img-element */
-                <img
-                  src={company.logo_url}
-                  alt={company.company_name}
-                  className="w-14 h-14 object-contain rounded-lg border border-slate-200 bg-white p-1 shrink-0"
-                />
-              ) : (
-                <div className="w-12 h-12 rounded-xl bg-[#0F5132] text-emerald-100 flex items-center justify-center shrink-0">
-                  <Leaf className="w-6 h-6" />
-                </div>
-              )}
-              <div className="space-y-1">
-                <h1 className="text-xl font-bold text-[#0F5132] tracking-tight leading-tight">
+        <article
+          ref={articleRef}
+          className="p-6 sm:p-11 print:p-0 text-slate-800 space-y-6 print:space-y-5 text-sm leading-relaxed"
+        >
+          {/* Full-Width Professional Corporate Letterhead Header */}
+          <header className="print-avoid-break">
+            <div className="flex flex-col sm:flex-row print:flex-row sm:items-center print:items-center justify-between gap-5 sm:gap-8 print:gap-6">
+              {/* Left: Large Uncropped Company Logo */}
+              <div className="shrink-0 flex items-center">
+                {hasLogo && company.logo_url ? (
+                  /* eslint-disable-next-line @next/next/no-img-element */
+                  <img
+                    src={company.logo_url}
+                    alt={company.company_name}
+                    loading="eager"
+                    decoding="sync"
+                    className="h-24 sm:h-[104px] print:h-[96px] w-auto max-w-[260px] sm:max-w-[300px] print:max-w-[260px] object-contain object-left block"
+                  />
+                ) : (
+                  <div className="w-16 h-16 rounded-2xl bg-[#166534] text-emerald-50 flex items-center justify-center shrink-0">
+                    <Leaf className="w-9 h-9" />
+                  </div>
+                )}
+              </div>
+
+              {/* Right: Company Name & Registered Corporate Contact Details */}
+              <div className="flex-1 min-w-0 text-left sm:text-right print:text-right space-y-1.5">
+                <h1 className="text-xl sm:text-2xl print:text-[22px] font-extrabold text-[#166534] tracking-tight leading-snug">
                   {company.company_name}
                 </h1>
-                <p className="text-xs text-slate-600 flex items-start gap-1.5 max-w-md">
-                  <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
-                  <span>{company.address}</span>
-                </p>
+                {company.address && (
+                  <p className="text-xs text-slate-600 leading-relaxed flex sm:justify-end print:justify-end items-start gap-1.5 max-w-md sm:ml-auto print:ml-auto">
+                    <MapPin className="w-3.5 h-3.5 text-[#166534]/70 shrink-0 mt-0.5" />
+                    <span>{company.address}</span>
+                  </p>
+                )}
+                {(company.phone || company.email) && (
+                  <div className="flex flex-wrap sm:justify-end print:justify-end items-center gap-x-4 gap-y-1 text-xs text-slate-700 pt-0.5">
+                    {company.phone && (
+                      <span className="inline-flex items-center gap-1.5 font-mono tabular-nums">
+                        <Phone className="w-3.5 h-3.5 text-[#166534]/75 shrink-0" />
+                        <span>{company.phone}</span>
+                      </span>
+                    )}
+                    {company.email && (
+                      <span className="inline-flex items-center gap-1.5">
+                        <Mail className="w-3.5 h-3.5 text-[#166534]/75 shrink-0" />
+                        <span>{company.email}</span>
+                      </span>
+                    )}
+                  </div>
+                )}
                 {company.gst_cin && (
-                  <p className="text-[11px] font-mono text-slate-500">
+                  <p className="text-[11px] font-mono tracking-wide text-slate-500">
                     GSTIN / CIN: {company.gst_cin}
                   </p>
                 )}
               </div>
             </div>
 
-            <div className="text-xs text-slate-600 sm:text-right space-y-1 shrink-0">
-              {company.phone && (
-                <p className="inline-flex sm:justify-end items-center gap-1.5 font-mono tabular-nums">
-                  <Phone className="w-3.5 h-3.5 text-slate-400" />
-                  <span>{company.phone}</span>
-                </p>
-              )}
-              {company.email && (
-                <p className="flex sm:justify-end items-center gap-1.5">
-                  <Mail className="w-3.5 h-3.5 text-slate-400" />
-                  <span>{company.email}</span>
-                </p>
-              )}
+            {/* Dual-Rule Corporate Brand Divider (#166534 primary + warm gold accent) */}
+            <div className="mt-5 pt-[3px] border-t-[2.5px] border-[#166534]">
+              <div className="border-t border-[#C5A059]" />
             </div>
           </header>
 
@@ -143,7 +205,7 @@ export default function HRLetterModal({
           </div>
 
           {/* Addressee Block */}
-          <div className="space-y-0.5 text-xs sm:text-sm">
+          <div className="space-y-0.5 text-xs sm:text-sm print-avoid-break">
             <p className="font-semibold text-slate-900">To,</p>
             <p className="font-bold text-slate-900 text-base">{data.employee_name}</p>
             <p className="text-slate-600">
@@ -160,8 +222,8 @@ export default function HRLetterModal({
           </div>
 
           {/* Document Heading */}
-          <div className="text-center py-2 border-y border-slate-200 bg-slate-50/70">
-            <h2 className="text-sm sm:text-base font-bold uppercase tracking-wider text-slate-900">
+          <div className="text-center py-2.5 border-y border-slate-200 bg-[#166534]/[0.04] print-avoid-break">
+            <h2 className="text-sm sm:text-base font-bold uppercase tracking-[0.14em] text-[#166534]">
               {letterTitle}
             </h2>
           </div>
@@ -179,7 +241,7 @@ export default function HRLetterModal({
                 <strong className="text-slate-900">{data.department}</strong> department, based at{' '}
                 <strong className="text-slate-900">{data.branch_name}</strong>.
               </p>
-              <div className="border border-slate-200 rounded-lg overflow-hidden">
+              <div className="border border-slate-200 rounded-lg overflow-hidden print-avoid-break">
                 <table className="w-full text-xs sm:text-sm">
                   <tbody className="divide-y divide-slate-200">
                     <tr>
@@ -288,7 +350,7 @@ export default function HRLetterModal({
               </div>
 
               {/* Structured Compensation Breakup */}
-              <div className="space-y-2">
+              <div className="space-y-2 print-avoid-break">
                 <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900">
                   2. Compensation &amp; Salary Breakup ({data.salary_type === 'hourly' ? 'Estimated Monthly Equivalent' : 'Monthly Structure'})
                 </h3>
@@ -366,7 +428,7 @@ export default function HRLetterModal({
                 <strong className="text-slate-900">{formatReadableDate(data.joining_date)}</strong>.
               </p>
 
-              <div className="border border-slate-200 rounded-lg overflow-hidden">
+              <div className="border border-slate-200 rounded-lg overflow-hidden print-avoid-break">
                 <table className="w-full text-xs sm:text-sm">
                   <tbody className="divide-y divide-slate-200">
                     <tr>
@@ -469,49 +531,54 @@ export default function HRLetterModal({
             </div>
           )}
 
-          {/* Signatory & Acceptance Footer */}
-          <footer className="pt-8 mt-8 border-t border-slate-200 grid grid-cols-1 sm:grid-cols-2 gap-8 items-end">
-            <div className="space-y-2">
-              <p className="text-xs font-semibold text-slate-600">
-                For {company.company_name}
-              </p>
-              {hasSignature && company.signature_url ? (
-                <div className="h-16 flex items-end">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={company.signature_url}
-                    alt="Authorized Signature"
-                    className="max-h-16 max-w-[180px] object-contain"
-                  />
-                </div>
-              ) : (
-                <div className="h-14 border-b border-dashed border-slate-300 w-48" />
-              )}
-              <div>
-                <p className="text-sm font-bold text-slate-900">{company.hr_name}</p>
-                <p className="text-xs text-slate-500">{company.hr_designation}</p>
-              </div>
-            </div>
-
-            {letter.letter_type !== 'experience' && (
-              <div className="space-y-2 sm:text-right">
+          {/* Signatory & Acceptance Footer (kept together across page breaks) */}
+          <div className="print-avoid-break pt-6 mt-6 border-t border-slate-200 space-y-5">
+            <footer className="grid grid-cols-1 sm:grid-cols-2 print:grid-cols-2 gap-8 items-end">
+              <div className="space-y-2">
                 <p className="text-xs font-semibold text-slate-600">
-                  Employee Acknowledgement
+                  For {company.company_name}
                 </p>
-                <div className="h-14 border-b border-dashed border-slate-300 w-48 sm:ml-auto" />
+                {hasSignature && company.signature_url ? (
+                  <div className="h-16 flex items-end">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={company.signature_url}
+                      alt="Authorized Signature"
+                      loading="eager"
+                      decoding="sync"
+                      className="max-h-16 max-w-[190px] w-auto object-contain object-left block"
+                    />
+                  </div>
+                ) : (
+                  <div className="h-14 border-b border-dashed border-slate-300 w-48" />
+                )}
                 <div>
-                  <p className="text-sm font-bold text-slate-900">{data.employee_name}</p>
-                  <p className="text-xs text-slate-500 font-mono">{data.emp_code}</p>
+                  <p className="text-sm font-bold text-slate-900">{company.hr_name}</p>
+                  <p className="text-xs text-slate-500">{company.hr_designation}</p>
                 </div>
               </div>
-            )}
-          </footer>
 
-          <p className="text-[11px] text-slate-400 text-center pt-4 border-t border-slate-100">
-            This is an official digitally generated HR document from {company.company_name}.
-          </p>
+              {letter.letter_type !== 'experience' && (
+                <div className="space-y-2 sm:text-right print:text-right">
+                  <p className="text-xs font-semibold text-slate-600">
+                    Employee Acknowledgement
+                  </p>
+                  <div className="h-14 border-b border-dashed border-slate-300 w-48 sm:ml-auto print:ml-auto" />
+                  <div>
+                    <p className="text-sm font-bold text-slate-900">{data.employee_name}</p>
+                    <p className="text-xs text-slate-500 font-mono">{data.emp_code}</p>
+                  </div>
+                </div>
+              )}
+            </footer>
+
+            <p className="text-[11px] text-slate-400 text-center pt-4 border-t border-slate-100">
+              This is an official digitally generated HR document from {company.company_name}.
+            </p>
+          </div>
         </article>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

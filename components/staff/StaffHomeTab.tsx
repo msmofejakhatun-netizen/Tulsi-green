@@ -20,7 +20,7 @@ import {
   FolderOpen,
 } from 'lucide-react';
 import { calculateWorkedHours } from '@/lib/payroll';
-import { isSafeHttpUrl } from '@/lib/hr-letters';
+import EmployeeAvatar from '@/components/EmployeeAvatar';
 import {
   computeLeaveSummary,
   formatDurationCompact,
@@ -189,26 +189,19 @@ export default function StaffHomeTab({
     ? allQuickActions
     : allQuickActions.filter((item) => item.id !== 'leaves');
 
-  const hasAvatarPhoto = isSafeHttpUrl(profile.profile_photo_url);
-
   return (
     <div className="space-y-5">
       {/* Top Header Banner (Deep Tulsi Green #0F5132) */}
       <header className="bg-[#0F5132] text-white px-5 pt-5 pb-6 rounded-b-3xl shadow-xs">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            {hasAvatarPhoto && profile.profile_photo_url ? (
-              /* eslint-disable-next-line @next/next/no-img-element */
-              <img
-                src={profile.profile_photo_url}
-                alt={profile.full_name}
-                className="w-11 h-11 rounded-full object-cover border border-white/30 shrink-0"
-              />
-            ) : (
-              <div className="w-11 h-11 rounded-full bg-white/15 border border-white/25 text-white flex items-center justify-center text-sm font-bold shrink-0">
-                {getInitials(profile.full_name)}
-              </div>
-            )}
+            <EmployeeAvatar
+              photoUrlOrPath={profile.profile_photo_url}
+              fullName={profile.full_name}
+              fallbackText={getInitials(profile.full_name)}
+              className="w-11 h-11 rounded-full object-cover border border-white/30 shrink-0"
+              fallbackClassName="w-11 h-11 rounded-full bg-white/15 border border-white/25 text-white flex items-center justify-center text-sm font-bold shrink-0"
+            />
             <div className="min-w-0">
               <p className="text-xs text-emerald-100/90 leading-tight">{greeting},</p>
               <h1 className="text-base font-bold text-white truncate mt-0.5">

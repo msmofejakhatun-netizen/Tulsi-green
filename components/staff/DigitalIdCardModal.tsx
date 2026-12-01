@@ -14,6 +14,7 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { getInitials } from '@/lib/staff-helpers';
+import EmployeeAvatar from '@/components/EmployeeAvatar';
 import {
   DEFAULT_COMPANY_SETTINGS,
   generateBarcodeBars,
@@ -39,7 +40,6 @@ export default function DigitalIdCardModal({
   const empCode = getDisplayEmpCode(profile);
   const company = companySettings || DEFAULT_COMPANY_SETTINGS;
   const hasCompanyLogo = isSafeHttpUrl(company.logo_url);
-  const hasPhoto = isSafeHttpUrl(profile.profile_photo_url);
 
   const qrMatrix = useMemo(
     () => generateDeterministicQrMatrix(`${empCode}|${profile.id}|${profile.email}`),
@@ -129,18 +129,13 @@ export default function DigitalIdCardModal({
             {/* Employee Photo + Core Identity + QR */}
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
-                {hasPhoto && profile.profile_photo_url ? (
-                  /* eslint-disable-next-line @next/next/no-img-element */
-                  <img
-                    src={profile.profile_photo_url}
-                    alt={profile.full_name}
-                    className="w-16 h-16 rounded-2xl object-cover border-2 border-emerald-200 shrink-0"
-                  />
-                ) : (
-                  <div className="w-16 h-16 rounded-2xl bg-[#ECFDF5] border border-emerald-200 text-[#0F5132] flex items-center justify-center text-lg font-bold shrink-0">
-                    {getInitials(profile.full_name)}
-                  </div>
-                )}
+                <EmployeeAvatar
+                  photoUrlOrPath={profile.profile_photo_url}
+                  fullName={profile.full_name}
+                  fallbackText={getInitials(profile.full_name)}
+                  className="w-16 h-16 rounded-2xl object-cover border-2 border-emerald-200 shrink-0"
+                  fallbackClassName="w-16 h-16 rounded-2xl bg-[#ECFDF5] border border-emerald-200 text-[#0F5132] flex items-center justify-center text-lg font-bold shrink-0"
+                />
                 <div className="min-w-0">
                   <h3 className="text-base font-bold text-slate-900 truncate">
                     {profile.full_name}

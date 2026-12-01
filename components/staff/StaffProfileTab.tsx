@@ -19,11 +19,11 @@ import {
   Droplets,
 } from 'lucide-react';
 import PWAInstallButton from '@/components/PWAInstallButton';
+import EmployeeAvatar from '@/components/EmployeeAvatar';
 import { getInitials } from '@/lib/staff-helpers';
 import {
   DEFAULT_COMPANY_SETTINGS,
   getDisplayEmpCode,
-  isSafeHttpUrl,
 } from '@/lib/hr-letters';
 import type { CompanySettings, UserProfile } from '@/types/database';
 
@@ -58,7 +58,6 @@ export default function StaffProfileTab({
 }: StaffProfileTabProps) {
   const empCode = getDisplayEmpCode(profile);
   const company = companySettings || DEFAULT_COMPANY_SETTINGS;
-  const hasPhoto = isSafeHttpUrl(profile.profile_photo_url);
 
   return (
     <div className="space-y-4">
@@ -89,18 +88,13 @@ export default function StaffProfileTab({
           <div className="p-5 space-y-4">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-3.5 min-w-0">
-                {hasPhoto && profile.profile_photo_url ? (
-                  /* eslint-disable-next-line @next/next/no-img-element */
-                  <img
-                    src={profile.profile_photo_url}
-                    alt={profile.full_name}
-                    className="w-14 h-14 rounded-2xl object-cover border border-emerald-200 shrink-0"
-                  />
-                ) : (
-                  <div className="w-14 h-14 rounded-2xl bg-[#ECFDF5] border border-emerald-200 text-[#0F5132] flex items-center justify-center text-lg font-bold shrink-0">
-                    {getInitials(profile.full_name)}
-                  </div>
-                )}
+                <EmployeeAvatar
+                  photoUrlOrPath={profile.profile_photo_url}
+                  fullName={profile.full_name}
+                  fallbackText={getInitials(profile.full_name)}
+                  className="w-14 h-14 rounded-2xl object-cover border border-emerald-200 shrink-0"
+                  fallbackClassName="w-14 h-14 rounded-2xl bg-[#ECFDF5] border border-emerald-200 text-[#0F5132] flex items-center justify-center text-lg font-bold shrink-0"
+                />
                 <div className="min-w-0">
                   <h2 className="text-base font-bold text-slate-900 truncate">
                     {profile.full_name}

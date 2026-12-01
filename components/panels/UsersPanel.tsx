@@ -25,9 +25,10 @@ import {
   DOC_TYPE_LABELS,
   buildLetterContentJson,
   getDisplayEmpCode,
-  isSafeHttpUrl,
-  validateUploadFile,
+  resolveEmployeeDocSignedUrls,
+  uploadEmployeeDocumentToVault,
 } from '@/lib/hr-letters';
+import EmployeeAvatar from '@/components/EmployeeAvatar';
 import type {
   AttendanceMode,
   Branch,
@@ -106,9 +107,11 @@ export default function UsersPanel({ currentUser, canViewSalary }: UsersPanelPro
   // KYC Review & Onboarding Approval Modal state
   const [kycUser, setKycUser] = useState<UserProfile | null>(null);
   const [kycDocs, setKycDocs] = useState<EmployeeDocument[]>([]);
+  const [kycSignedUrls, setKycSignedUrls] = useState<Record<string, string>>({});
   const [loadingDocs, setLoadingDocs] = useState(false);
   const [kycActionBusy, setKycActionBusy] = useState(false);
   const [kycError, setKycError] = useState<string | null>(null);
+  const [kycSuccess, setKycSuccess] = useState<string | null>(null);
 
   // Approval configuration inputs inside KYC modal
   const [approveBranchId, setApproveBranchId] = useState('');
@@ -200,9 +203,25 @@ export default function UsersPanel({ currentUser, canViewSalary }: UsersPanelPro
     setModalOpen(true);
   };
 
+  const refreshKycDocs = useCallback(async (employeeId: string) => {
+    const { data, error: docsErr } = await supabase
+      .from('employee_documents')
+      .select('*')
+      .eq('user_id', employeeId)
+      .order('uploaded_at', { ascending: false });
+
+    if (docsErr) throw docsErr;
+    const docsList = (data as EmployeeDocument[]) ?? [];
+    setKycDocs(docsList);
+    const signedMap = await resolveEmployeeDocSignedUrls(docsList, 3600);
+    setKycSignedUrls(signedMap);
+  }, []);
+
   const openKycModal = async (user: UserProfile) => {
     setKycUser(user);
     setKycError(null);
+    setKycSuccess(null);
+    setKycSignedUrls({});
     setLoadingDocs(true);
     setApproveBranchId(user.branch_id || branches[0]?.id || '');
     setApproveSalary(String(user.base_salary && user.base_salary > 0 ? user.base_salary : 25000));
@@ -214,14 +233,7 @@ export default function UsersPanel({ currentUser, canViewSalary }: UsersPanelPro
     setUploadDocNumber('');
 
     try {
-      const { data, error: docsErr } = await supabase
-        .from('employee_documents')
-        .select('*')
-        .eq('user_id', user.id)
-        .order('uploaded_at', { ascending: false });
-
-      if (docsErr) throw docsErr;
-      setKycDocs((data as EmployeeDocument[]) ?? []);
+      await refreshKycDocs(user.id);
     } catch (err) {
       setKycError(
         err instanceof Error
@@ -254,59 +266,38 @@ export default function UsersPanel({ currentUser, canViewSalary }: UsersPanelPro
   const handleAdminUploadDoc = async (file: File | null) => {
     if (!file || !kycUser) return;
     setKycError(null);
-
-    const check = validateUploadFile(file, KYC_MIME_TYPES, 5);
-    if (!check.valid || !check.safeExt) {
-      setKycError(check.error || 'Unsupported file.');
-      return;
-    }
-
+    setKycSuccess(null);
     setUploadingDoc(true);
+
     try {
-      const path = `${kycUser.id}/${uploadDocType}-${Date.now()}.${check.safeExt}`;
-      const { error: uploadErr } = await supabase.storage
-        .from('employee-documents')
-        .upload(path, file, {
-          contentType: file.type,
-          upsert: true,
-        });
-
-      if (uploadErr) {
-        throw new Error(
-          `Upload failed (${uploadErr.message}). Ensure "employee-documents" bucket exists.`
-        );
-      }
-
-      const { data: pub } = supabase.storage.from('employee-documents').getPublicUrl(path);
-
-      const { data: inserted, error: insertErr } = await supabase
-        .from('employee_documents')
-        .insert({
-          organization_id: kycUser.organization_id || currentUser.organization_id || null,
-          user_id: kycUser.id,
-          doc_type: uploadDocType,
-          doc_number: uploadDocNumber.trim(),
-          file_name: file.name,
-          file_url: pub.publicUrl,
-          verified_by_admin: true,
-        })
-        .select('*')
-        .single();
-
-      if (insertErr) throw insertErr;
+      const result = await uploadEmployeeDocumentToVault({
+        file,
+        employeeId: kycUser.id,
+        preferredOrgId: kycUser.organization_id,
+        fallbackOrgId: currentUser.organization_id,
+        docType: uploadDocType,
+        docNumber: uploadDocNumber,
+        verifiedByAdmin: true,
+        allowedMimeTypes: KYC_MIME_TYPES,
+        maxMb: 5,
+      });
 
       if (uploadDocType === 'photo') {
         await supabase
           .from('users')
-          .update({ profile_photo_url: pub.publicUrl })
+          .update({ profile_photo_url: result.filePath })
           .eq('id', kycUser.id);
-        setKycUser((prev) => (prev ? { ...prev, profile_photo_url: pub.publicUrl } : prev));
+        setKycUser((prev) => (prev ? { ...prev, profile_photo_url: result.filePath } : prev));
+        setUsers((prev) =>
+          prev.map((u) =>
+            u.id === kycUser.id ? { ...u, profile_photo_url: result.filePath } : u
+          )
+        );
       }
 
-      if (inserted) {
-        setKycDocs((prev) => [inserted as EmployeeDocument, ...prev]);
-      }
       setUploadDocNumber('');
+      setKycSuccess(`${DOC_TYPE_LABELS[uploadDocType]} uploaded successfully.`);
+      await refreshKycDocs(kycUser.id);
     } catch (err) {
       setKycError(err instanceof Error ? err.message : 'Unable to upload document.');
     } finally {
@@ -327,6 +318,7 @@ export default function UsersPanel({ currentUser, canViewSalary }: UsersPanelPro
 
     setKycActionBusy(true);
     try {
+      const photoDoc = kycDocs.find((d) => d.doc_type === 'photo');
       const updatePayload: Record<string, unknown> = {
         onboarding_status: 'approved',
         is_active: true,
@@ -336,6 +328,10 @@ export default function UsersPanel({ currentUser, canViewSalary }: UsersPanelPro
         designation: approveDesignation.trim() || 'Team Associate',
         department: approveDepartment.trim() || 'Operations',
       };
+
+      if (!kycUser.profile_photo_url && photoDoc?.file_url) {
+        updatePayload.profile_photo_url = photoDoc.file_url;
+      }
 
       if (canViewSalary || isAdmin) {
         updatePayload.base_salary = numericSalary;
@@ -710,18 +706,12 @@ export default function UsersPanel({ currentUser, canViewSalary }: UsersPanelPro
                     <tr key={u.id} className="hover:bg-slate-50/80 transition-colors">
                       <td className="px-5 py-3.5">
                         <div className="flex items-center gap-3">
-                          {isSafeHttpUrl(u.profile_photo_url) && u.profile_photo_url ? (
-                            /* eslint-disable-next-line @next/next/no-img-element */
-                            <img
-                              src={u.profile_photo_url}
-                              alt={u.full_name}
-                              className="w-9 h-9 rounded-full object-cover border border-slate-200 shrink-0"
-                            />
-                          ) : (
-                            <div className="w-9 h-9 rounded-full bg-emerald-50 text-[#0F5132] font-bold text-xs flex items-center justify-center shrink-0">
-                              {u.full_name.slice(0, 2).toUpperCase()}
-                            </div>
-                          )}
+                          <EmployeeAvatar
+                            photoUrlOrPath={u.profile_photo_url}
+                            fullName={u.full_name}
+                            className="w-9 h-9 rounded-full object-cover border border-slate-200 shrink-0"
+                            fallbackClassName="w-9 h-9 rounded-full bg-emerald-50 text-[#0F5132] font-bold text-xs flex items-center justify-center shrink-0"
+                          />
                           <div>
                             <p className="font-semibold text-slate-900">
                               {u.full_name}{' '}
@@ -809,18 +799,12 @@ export default function UsersPanel({ currentUser, canViewSalary }: UsersPanelPro
           <div className="bg-white border border-slate-200 rounded-2xl w-full max-w-2xl shadow-xl my-6 overflow-hidden">
             <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
               <div className="flex items-center gap-3 min-w-0">
-                {isSafeHttpUrl(kycUser.profile_photo_url) && kycUser.profile_photo_url ? (
-                  /* eslint-disable-next-line @next/next/no-img-element */
-                  <img
-                    src={kycUser.profile_photo_url}
-                    alt={kycUser.full_name}
-                    className="w-11 h-11 rounded-xl object-cover border border-slate-200 shrink-0"
-                  />
-                ) : (
-                  <div className="w-11 h-11 rounded-xl bg-[#0F5132] text-emerald-100 font-bold text-sm flex items-center justify-center shrink-0">
-                    {kycUser.full_name.slice(0, 2).toUpperCase()}
-                  </div>
-                )}
+                <EmployeeAvatar
+                  photoUrlOrPath={kycUser.profile_photo_url}
+                  fullName={kycUser.full_name}
+                  className="w-11 h-11 rounded-xl object-cover border border-slate-200 shrink-0"
+                  fallbackClassName="w-11 h-11 rounded-xl bg-[#0F5132] text-emerald-100 font-bold text-sm flex items-center justify-center shrink-0"
+                />
                 <div className="min-w-0">
                   <h3 className="text-base font-bold text-slate-900 truncate">
                     {kycUser.full_name} ·{' '}
@@ -844,6 +828,13 @@ export default function UsersPanel({ currentUser, canViewSalary }: UsersPanelPro
             </div>
 
             <div className="p-6 space-y-6 max-h-[80vh] overflow-y-auto">
+              {kycSuccess && (
+                <div className="flex items-start gap-2 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800">
+                  <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600" />
+                  <span>{kycSuccess}</span>
+                </div>
+              )}
+
               {kycError && (
                 <div className="flex items-start gap-2 p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700">
                   <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
@@ -912,7 +903,7 @@ export default function UsersPanel({ currentUser, canViewSalary }: UsersPanelPro
                 ) : (
                   <div className="divide-y divide-slate-200 border border-slate-200 rounded-xl overflow-hidden">
                     {kycDocs.map((doc) => {
-                      const safeUrl = isSafeHttpUrl(doc.file_url);
+                      const signedUrl = kycSignedUrls[doc.id];
                       return (
                         <div
                           key={doc.id}
@@ -932,9 +923,9 @@ export default function UsersPanel({ currentUser, canViewSalary }: UsersPanelPro
                           </div>
 
                           <div className="flex items-center gap-2 shrink-0">
-                            {safeUrl && (
+                            {signedUrl && (
                               <a
-                                href={doc.file_url}
+                                href={signedUrl}
                                 target="_blank"
                                 rel="noreferrer"
                                 className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-[11px] font-semibold text-slate-700"
@@ -993,7 +984,11 @@ export default function UsersPanel({ currentUser, canViewSalary }: UsersPanelPro
                       type="file"
                       accept=".pdf,image/jpeg,image/png,image/webp"
                       disabled={uploadingDoc}
-                      onChange={(e) => handleAdminUploadDoc(e.target.files?.[0] || null)}
+                      onChange={(e) => {
+                        const selected = e.target.files?.[0] || null;
+                        e.target.value = '';
+                        void handleAdminUploadDoc(selected);
+                      }}
                       className="hidden"
                     />
                   </label>
