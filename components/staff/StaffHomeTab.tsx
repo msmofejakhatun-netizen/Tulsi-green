@@ -18,8 +18,14 @@ import {
   LogOut as LogOutIcon,
   FileBadge,
   FolderOpen,
+  Banknote,
 } from 'lucide-react';
-import { calculateWorkedHours } from '@/lib/payroll';
+import {
+  calculateWorkedHours,
+  formatCurrency,
+  getCurrentMonthYear,
+} from '@/lib/payroll';
+import { summarizeAdvances } from '@/lib/advances';
 import EmployeeAvatar from '@/components/EmployeeAvatar';
 import {
   computeLeaveSummary,
@@ -36,6 +42,7 @@ import type {
   AttendanceLog,
   LeaveBalance,
   LeaveRequest,
+  StaffAdvance,
   StaffShift,
   UserProfile,
 } from '@/types/database';
@@ -51,6 +58,7 @@ interface StaffHomeTabProps {
   nextShiftGroup: { date: string; shifts: StaffShift[] } | null;
   leaveBalance: LeaveBalance | null;
   leaveRequests: LeaveRequest[];
+  advances?: StaffAdvance[];
   leavesEnabled: boolean;
   loading: boolean;
   refreshing: boolean;
@@ -59,6 +67,7 @@ interface StaffHomeTabProps {
   onPunchAction: (action: 'Punch In' | 'Punch Out') => void;
   onNavigateTab: (tab: StaffNavTab) => void;
   onOpenPayslips: () => void;
+  onOpenAdvances: () => void;
   onOpenIdCard: () => void;
   onOpenAnnouncements: () => void;
   onOpenLetters: () => void;
@@ -74,6 +83,7 @@ export default function StaffHomeTab({
   nextShiftGroup,
   leaveBalance,
   leaveRequests,
+  advances = [],
   leavesEnabled,
   loading,
   refreshing,
@@ -82,6 +92,7 @@ export default function StaffHomeTab({
   onPunchAction,
   onNavigateTab,
   onOpenPayslips,
+  onOpenAdvances,
   onOpenIdCard,
   onOpenAnnouncements,
   onOpenLetters,
@@ -125,6 +136,8 @@ export default function StaffHomeTab({
   const leaveSummary = computeLeaveSummary(leaveBalance, leaveRequests).filter(
     (item) => item.type !== 'unpaid'
   );
+  const currentMonth = getCurrentMonthYear();
+  const advanceSummary = summarizeAdvances(advances, currentMonth);
 
   const allQuickActions = [
     {
@@ -154,6 +167,13 @@ export default function StaffHomeTab({
       icon: FileText,
       bg: 'bg-amber-50 text-amber-700',
       onClick: onOpenPayslips,
+    },
+    {
+      id: 'advances',
+      label: 'Advances',
+      icon: Banknote,
+      bg: 'bg-emerald-50 text-[#0F5132]',
+      onClick: onOpenAdvances,
     },
     {
       id: 'id-card',
@@ -474,6 +494,50 @@ export default function StaffHomeTab({
               </div>
             </div>
           )}
+        </section>
+
+        {/* Salary Advances Summary Card */}
+        <section className="space-y-2.5">
+          <div className="flex items-center justify-between px-1">
+            <h2 className="text-sm font-bold text-slate-900">Salary Advances</h2>
+            <button
+              type="button"
+              onClick={onOpenAdvances}
+              className="inline-flex items-center gap-0.5 text-xs font-semibold text-[#15803D] hover:text-[#0F5132] min-h-[36px] px-1"
+            >
+              <span>View / Request</span>
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={onOpenAdvances}
+            className="w-full text-left bg-white border border-slate-200/90 rounded-2xl p-4 flex items-center justify-between gap-3 hover:border-emerald-300 transition-colors"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-emerald-50 text-[#0F5132] flex items-center justify-center shrink-0">
+                <Banknote className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs text-slate-500">Taken This Month</p>
+                <p className="text-base font-bold font-mono tabular-nums text-slate-900">
+                  {formatCurrency(advanceSummary.totalGivenThisMonth)}
+                </p>
+              </div>
+            </div>
+            <div className="text-right shrink-0">
+              <p className="text-[11px] text-slate-500">Pending Deduction</p>
+              <p className="text-xs font-bold font-mono tabular-nums text-[#0F5132] mt-0.5">
+                {formatCurrency(advanceSummary.pendingDeduction)}
+              </p>
+              {advanceSummary.pendingRequestsCount > 0 && (
+                <p className="text-[10px] font-semibold text-amber-700 mt-0.5">
+                  {advanceSummary.pendingRequestsCount} pending approval
+                </p>
+              )}
+            </div>
+          </button>
         </section>
 
         {/* Leave Balance Preview (hidden when Admin disables Leaves module) */}

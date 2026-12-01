@@ -26,6 +26,7 @@ import StaffPayslipsModal from '@/components/staff/StaffPayslipsModal';
 import AnnouncementsModal from '@/components/staff/AnnouncementsModal';
 import StaffDocumentsModal from '@/components/staff/StaffDocumentsModal';
 import StaffLettersModal from '@/components/staff/StaffLettersModal';
+import StaffAdvancesModal from '@/components/staff/StaffAdvancesModal';
 import HRLetterModal from '@/components/HRLetterModal';
 import { supabase } from '@/lib/supabase';
 import { calculateHaversineDistanceMeters, getCurrentBrowserPosition } from '@/lib/geo';
@@ -44,6 +45,7 @@ import type {
   LeaveBalance,
   LeaveRequest,
   PayrollRecord,
+  StaffAdvance,
   StaffShift,
   UserProfile,
 } from '@/types/database';
@@ -79,6 +81,7 @@ function StaffWorkspace({
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   const [documents, setDocuments] = useState<EmployeeDocument[]>([]);
   const [letters, setLetters] = useState<GeneratedLetter[]>([]);
+  const [advances, setAdvances] = useState<StaffAdvance[]>([]);
   const [companySettings, setCompanySettings] = useState<CompanySettings | null>(null);
   const [leavesEnabled, setLeavesEnabled] = useState<boolean>(true);
 
@@ -97,6 +100,7 @@ function StaffWorkspace({
   const [applyLeaveOpen, setApplyLeaveOpen] = useState(false);
   const [idCardOpen, setIdCardOpen] = useState(false);
   const [payslipsOpen, setPayslipsOpen] = useState(false);
+  const [advancesOpen, setAdvancesOpen] = useState(false);
   const [announcementsOpen, setAnnouncementsOpen] = useState(false);
   const [documentsOpen, setDocumentsOpen] = useState(false);
   const [lettersOpen, setLettersOpen] = useState(false);
@@ -130,6 +134,7 @@ function StaffWorkspace({
           docsRes,
           lettersRes,
           companyRes,
+          advancesRes,
         ] = await Promise.all([
           supabase
             .from('attendance_logs')
@@ -179,6 +184,12 @@ function StaffWorkspace({
             .eq('user_id', profile.id)
             .order('created_at', { ascending: false }),
           supabase.from('company_settings').select('*').eq('id', 1).maybeSingle(),
+          supabase
+            .from('staff_advances')
+            .select('*')
+            .eq('user_id', profile.id)
+            .order('advance_date', { ascending: false })
+            .order('created_at', { ascending: false }),
         ]);
 
         if (logsRes.error) throw logsRes.error;
@@ -200,6 +211,9 @@ function StaffWorkspace({
         }
         if (!companyRes.error && companyRes.data) {
           setCompanySettings(companyRes.data as CompanySettings);
+        }
+        if (!advancesRes.error) {
+          setAdvances((advancesRes.data as StaffAdvance[]) ?? []);
         }
 
         // New schema tables: load live rows; surface actionable message only if missing
@@ -269,12 +283,19 @@ function StaffWorkspace({
       )
       .subscribe();
 
-    // Realtime sync for Staff shifts updates (single or split shifts assigned by Admin/Manager)
+    // Realtime sync for Staff shifts and advances updates
     const shiftsChannel = supabase
       .channel(`staff-shifts-sync-${profile.id}`)
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'staff_shifts', filter: `user_id=eq.${profile.id}` },
+        () => {
+          void loadStaffData(true);
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'staff_advances', filter: `user_id=eq.${profile.id}` },
         () => {
           void loadStaffData(true);
         }
@@ -522,6 +543,7 @@ function StaffWorkspace({
               nextShiftGroup={nextShiftGroup}
               leaveBalance={leaveBalance}
               leaveRequests={leaveRequests}
+              advances={advances}
               leavesEnabled={leavesEnabled}
               loading={loading}
               refreshing={refreshing}
@@ -530,6 +552,7 @@ function StaffWorkspace({
               onPunchAction={handlePunchClick}
               onNavigateTab={setActiveTab}
               onOpenPayslips={() => setPayslipsOpen(true)}
+              onOpenAdvances={() => setAdvancesOpen(true)}
               onOpenIdCard={() => setIdCardOpen(true)}
               onOpenAnnouncements={() => setAnnouncementsOpen(true)}
               onOpenLetters={() => setLettersOpen(true)}
@@ -595,10 +618,12 @@ function StaffWorkspace({
               announcementsCount={announcements.length}
               documentsCount={documents.length}
               lettersCount={letters.length}
+              advancesCount={advances.length}
               onOpenIdCard={() => setIdCardOpen(true)}
               onOpenDocuments={() => setDocumentsOpen(true)}
               onOpenLetters={() => setLettersOpen(true)}
               onOpenPayslips={() => setPayslipsOpen(true)}
+              onOpenAdvances={() => setAdvancesOpen(true)}
               onOpenAnnouncements={() => setAnnouncementsOpen(true)}
               onSignOut={signOut}
             />
@@ -696,6 +721,14 @@ function StaffWorkspace({
         payrolls={payrolls}
         onClose={() => setPayslipsOpen(false)}
         onSelectSlip={(slip) => setActiveSlip(slip)}
+      />
+
+      <StaffAdvancesModal
+        open={advancesOpen}
+        profile={profile}
+        advances={advances}
+        onClose={() => setAdvancesOpen(false)}
+        onRefresh={() => loadStaffData(true)}
       />
 
       <AnnouncementsModal

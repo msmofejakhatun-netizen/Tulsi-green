@@ -17,6 +17,7 @@ import {
   FileBadge,
   IdCard,
   Droplets,
+  Banknote,
 } from 'lucide-react';
 import PWAInstallButton from '@/components/PWAInstallButton';
 import EmployeeAvatar from '@/components/EmployeeAvatar';
@@ -34,10 +35,12 @@ interface StaffProfileTabProps {
   announcementsCount: number;
   documentsCount: number;
   lettersCount: number;
+  advancesCount?: number;
   onOpenIdCard: () => void;
   onOpenDocuments: () => void;
   onOpenLetters: () => void;
   onOpenPayslips: () => void;
+  onOpenAdvances: () => void;
   onOpenAnnouncements: () => void;
   onSignOut: () => Promise<void>;
 }
@@ -49,10 +52,12 @@ export default function StaffProfileTab({
   announcementsCount,
   documentsCount,
   lettersCount,
+  advancesCount = 0,
   onOpenIdCard,
   onOpenDocuments,
   onOpenLetters,
   onOpenPayslips,
+  onOpenAdvances,
   onOpenAnnouncements,
   onSignOut,
 }: StaffProfileTabProps) {
@@ -233,6 +238,25 @@ export default function StaffProfileTab({
                 <p className="text-sm font-semibold text-slate-900">My Salary Slips</p>
                 <p className="text-xs text-slate-500 font-mono tabular-nums">
                   {payrollsCount} processed statements
+                </p>
+              </div>
+            </div>
+            <ChevronRight className="w-4 h-4 text-slate-400" />
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenAdvances}
+            className="w-full px-4 py-3.5 min-h-[56px] flex items-center justify-between gap-3 hover:bg-slate-50 transition-colors"
+          >
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-xl bg-emerald-50 text-[#0F5132] flex items-center justify-center">
+                <Banknote className="w-4 h-4" />
+              </div>
+              <div className="text-left">
+                <p className="text-sm font-semibold text-slate-900">My Salary Advances</p>
+                <p className="text-xs text-slate-500 font-mono tabular-nums">
+                  {advancesCount} advance records &amp; requests
                 </p>
               </div>
             </div>

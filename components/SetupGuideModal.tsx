@@ -192,12 +192,30 @@ CREATE TABLE IF NOT EXISTS public.generated_letters (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
--- Storage buckets for live selfies, KYC documents, and company letterhead assets
+CREATE TABLE IF NOT EXISTS public.staff_advances (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  organization_id uuid REFERENCES public.organizations(id) ON DELETE CASCADE,
+  user_id uuid NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+  amount numeric(12, 2) NOT NULL CHECK (amount > 0),
+  advance_date date NOT NULL DEFAULT CURRENT_DATE,
+  deduct_month text NOT NULL CHECK (deduct_month ~ '^\d{4}-\d{2}$'),
+  payment_mode text NOT NULL CHECK (payment_mode IN ('Cash', 'UPI', 'Bank Transfer')),
+  reason text NOT NULL DEFAULT '',
+  photo_url text,
+  status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected', 'deducted')),
+  approved_by uuid REFERENCES public.users(id) ON DELETE SET NULL,
+  created_by uuid REFERENCES public.users(id) ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- Storage buckets for live selfies, KYC documents, company assets, and advance proofs
 INSERT INTO storage.buckets (id, name, public)
 VALUES
   ('attendance-selfies', 'attendance-selfies', true),
   ('employee-documents', 'employee-documents', true),
-  ('company-assets', 'company-assets', true)
+  ('company-assets', 'company-assets', true),
+  ('advance-proofs', 'advance-proofs', true)
 ON CONFLICT (id) DO UPDATE SET public = true;`;
 
 interface SetupGuideModalProps {

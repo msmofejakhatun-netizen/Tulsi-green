@@ -13,6 +13,7 @@ import {
   Building2,
   FileBadge,
   Smartphone,
+  Banknote,
 } from 'lucide-react';
 import AuthGuard from '@/components/AuthGuard';
 import AdminEmailLoginCard from '@/components/AdminEmailLoginCard';
@@ -29,6 +30,7 @@ import AdminLeavesPanel from '@/components/panels/AdminLeavesPanel';
 import CompanyPlanPanel from '@/components/panels/CompanyPlanPanel';
 import HRLettersPanel from '@/components/panels/HRLettersPanel';
 import DeviceRequestsPanel from '@/components/panels/DeviceRequestsPanel';
+import AdvancesPanel from '@/components/panels/AdvancesPanel';
 import { supabase } from '@/lib/supabase';
 import type { UserProfile } from '@/types/database';
 
@@ -42,6 +44,7 @@ function AdminWorkspace({
   const [activeTab, setActiveTab] = useState('overview');
   const [setupOpen, setSetupOpen] = useState(false);
   const [pendingDeviceCount, setPendingDeviceCount] = useState(0);
+  const [pendingAdvancesCount, setPendingAdvancesCount] = useState(0);
 
   const loadPendingDeviceCount = useCallback(async () => {
     try {
@@ -57,19 +60,43 @@ function AdminWorkspace({
     }
   }, []);
 
+  const loadPendingAdvancesCount = useCallback(async () => {
+    try {
+      const { count, error } = await supabase
+        .from('staff_advances')
+        .select('id', { count: 'exact', head: true })
+        .eq('status', 'pending');
+      if (!error && typeof count === 'number') {
+        setPendingAdvancesCount(count);
+      }
+    } catch {
+      // Non-blocking badge fetch
+    }
+  }, []);
+
   useEffect(() => {
     let active = true;
     void Promise.resolve().then(() => {
-      if (active) return loadPendingDeviceCount();
+      if (active) {
+        void loadPendingDeviceCount();
+        void loadPendingAdvancesCount();
+      }
     });
 
     const channel = supabase
-      .channel('admin-device-requests-badge')
+      .channel('admin-badges-sync')
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'device_change_requests' },
         () => {
           if (active) void loadPendingDeviceCount();
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'staff_advances' },
+        () => {
+          if (active) void loadPendingAdvancesCount();
         }
       )
       .subscribe();
@@ -78,7 +105,7 @@ function AdminWorkspace({
       active = false;
       supabase.removeChannel(channel);
     };
-  }, [loadPendingDeviceCount]);
+  }, [loadPendingDeviceCount, loadPendingAdvancesCount]);
 
   const navItems: NavItem[] = useMemo(
     () => [
@@ -87,6 +114,12 @@ function AdminWorkspace({
       { id: 'leaves', label: 'Leaves', icon: CalendarOff },
       { id: 'shifts_leaves', label: 'Shifts & Roster', icon: CalendarClock },
       { id: 'payroll', label: 'Payroll Engine', icon: Wallet },
+      {
+        id: 'advances',
+        label: 'Advances',
+        icon: Banknote,
+        badgeCount: pendingAdvancesCount,
+      },
       { id: 'users', label: 'Staff & Onboarding', icon: Users },
       {
         id: 'device_requests',
@@ -99,7 +132,7 @@ function AdminWorkspace({
       { id: 'permissions', label: 'Manager Permissions', icon: ShieldCheck },
       { id: 'company_plan', label: 'Company & Letterhead', icon: Building2 },
     ],
-    [pendingDeviceCount]
+    [pendingDeviceCount, pendingAdvancesCount]
   );
 
   return (
@@ -131,6 +164,13 @@ function AdminWorkspace({
           <LeavesShiftsPanel canManageShifts canApproveLeaves />
         )}
         {activeTab === 'payroll' && <PayrollPanel canGenerate />}
+        {activeTab === 'advances' && (
+          <AdvancesPanel
+            currentUser={profile}
+            canManageAdvances
+            onAdvancesUpdated={() => void loadPendingAdvancesCount()}
+          />
+        )}
         {activeTab === 'users' && <UsersPanel currentUser={profile} canViewSalary />}
         {activeTab === 'device_requests' && (
           <DeviceRequestsPanel

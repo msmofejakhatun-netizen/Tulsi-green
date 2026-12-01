@@ -12,6 +12,7 @@ import {
   CalendarOff,
   FileBadge,
   Smartphone,
+  Banknote,
 } from 'lucide-react';
 import AuthGuard from '@/components/AuthGuard';
 import DashboardShell, { type NavItem } from '@/components/DashboardShell';
@@ -25,6 +26,7 @@ import LeavesShiftsPanel from '@/components/panels/LeavesShiftsPanel';
 import AdminLeavesPanel from '@/components/panels/AdminLeavesPanel';
 import HRLettersPanel from '@/components/panels/HRLettersPanel';
 import DeviceRequestsPanel from '@/components/panels/DeviceRequestsPanel';
+import AdvancesPanel from '@/components/panels/AdvancesPanel';
 import { supabase } from '@/lib/supabase';
 import type { ManagerPermissions, UserProfile } from '@/types/database';
 
@@ -39,6 +41,7 @@ function ManagerWorkspace({
   const [permissions, setPermissions] = useState<ManagerPermissions | null>(null);
   const [loadingPerms, setLoadingPerms] = useState(true);
   const [pendingDeviceCount, setPendingDeviceCount] = useState(0);
+  const [pendingAdvancesCount, setPendingAdvancesCount] = useState(0);
 
   const loadPendingDeviceCount = useCallback(async () => {
     try {
@@ -48,6 +51,20 @@ function ManagerWorkspace({
         .eq('status', 'pending');
       if (!error && typeof count === 'number') {
         setPendingDeviceCount(count);
+      }
+    } catch {
+      // Non-blocking badge fetch
+    }
+  }, []);
+
+  const loadPendingAdvancesCount = useCallback(async () => {
+    try {
+      const { count, error } = await supabase
+        .from('staff_advances')
+        .select('id', { count: 'exact', head: true })
+        .eq('status', 'pending');
+      if (!error && typeof count === 'number') {
+        setPendingAdvancesCount(count);
       }
     } catch {
       // Non-blocking badge fetch
@@ -92,6 +109,7 @@ function ManagerWorkspace({
   useEffect(() => {
     void Promise.resolve().then(() => fetchPermissions());
     void Promise.resolve().then(() => loadPendingDeviceCount());
+    void Promise.resolve().then(() => loadPendingAdvancesCount());
 
     const channel = supabase
       .channel('manager-permissions-sync')
@@ -109,12 +127,19 @@ function ManagerWorkspace({
           void loadPendingDeviceCount();
         }
       )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'staff_advances' },
+        () => {
+          void loadPendingAdvancesCount();
+        }
+      )
       .subscribe();
 
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [fetchPermissions, loadPendingDeviceCount]);
+  }, [fetchPermissions, loadPendingDeviceCount, loadPendingAdvancesCount]);
 
   const navItems: NavItem[] = useMemo(() => {
     const items: NavItem[] = [
@@ -130,6 +155,19 @@ function ManagerWorkspace({
 
     if (permissions?.can_view_payroll) {
       items.push({ id: 'payroll', label: 'Payroll Engine', icon: Wallet });
+    }
+    if (
+      permissions?.can_view_payroll ||
+      permissions?.can_generate_payroll ||
+      permissions?.can_manage_staff ||
+      permissions?.can_approve_attendance
+    ) {
+      items.push({
+        id: 'advances',
+        label: 'Advances',
+        icon: Banknote,
+        badgeCount: pendingAdvancesCount,
+      });
     }
     if (permissions?.can_manage_staff) {
       items.push({ id: 'users', label: 'Staff & Onboarding', icon: Users });
@@ -150,7 +188,7 @@ function ManagerWorkspace({
     }
 
     return items;
-  }, [permissions, pendingDeviceCount]);
+  }, [permissions, pendingDeviceCount, pendingAdvancesCount]);
 
   const resolvedActiveTab = navItems.some((item) => item.id === activeTab)
     ? activeTab
@@ -227,6 +265,22 @@ function ManagerWorkspace({
       {resolvedActiveTab === 'payroll' && permissions.can_view_payroll && (
         <PayrollPanel canGenerate={permissions.can_generate_payroll} />
       )}
+
+      {resolvedActiveTab === 'advances' &&
+        (permissions.can_view_payroll ||
+          permissions.can_generate_payroll ||
+          permissions.can_manage_staff ||
+          permissions.can_approve_attendance) && (
+          <AdvancesPanel
+            currentUser={profile}
+            canManageAdvances={
+              permissions.can_generate_payroll ||
+              permissions.can_manage_staff ||
+              permissions.can_approve_attendance
+            }
+            onAdvancesUpdated={() => void loadPendingAdvancesCount()}
+          />
+        )}
 
       {resolvedActiveTab === 'users' && permissions.can_manage_staff && (
         <UsersPanel currentUser={profile} canViewSalary={permissions.can_view_payroll} />

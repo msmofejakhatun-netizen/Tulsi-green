@@ -2147,4 +2147,165 @@ BEGIN
 END;
 $$;
 
+-- =============================================================================
+-- 18. STAFF ADVANCE PAYMENTS & PROOF STORAGE
+-- =============================================================================
+CREATE TABLE IF NOT EXISTS public.staff_advances (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  organization_id uuid REFERENCES public.organizations(id) ON DELETE CASCADE,
+  user_id uuid NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+  amount numeric(12, 2) NOT NULL CHECK (amount > 0),
+  advance_date date NOT NULL DEFAULT CURRENT_DATE,
+  deduct_month text NOT NULL CHECK (deduct_month ~ '^\d{4}-\d{2}$'),
+  payment_mode text NOT NULL CHECK (payment_mode IN ('Cash', 'UPI', 'Bank Transfer')),
+  reason text NOT NULL DEFAULT '',
+  photo_url text,
+  status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected', 'deducted')),
+  approved_by uuid REFERENCES public.users(id) ON DELETE SET NULL,
+  created_by uuid REFERENCES public.users(id) ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_staff_advances_user_month
+  ON public.staff_advances (user_id, deduct_month, status);
+
+CREATE INDEX IF NOT EXISTS idx_staff_advances_org_date
+  ON public.staff_advances (organization_id, advance_date DESC, created_at DESC);
+
+DROP TRIGGER IF EXISTS trg_assign_org_staff_advances ON public.staff_advances;
+CREATE TRIGGER trg_assign_org_staff_advances BEFORE INSERT ON public.staff_advances
+  FOR EACH ROW EXECUTE FUNCTION public.assign_caller_organization_id();
+
+CREATE OR REPLACE FUNCTION public.touch_staff_advances_updated_at()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  NEW.updated_at := now();
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_touch_staff_advances ON public.staff_advances;
+CREATE TRIGGER trg_touch_staff_advances BEFORE UPDATE ON public.staff_advances
+  FOR EACH ROW EXECUTE FUNCTION public.touch_staff_advances_updated_at();
+
+ALTER TABLE public.staff_advances ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "staff_advances_select_self_or_leadership" ON public.staff_advances;
+CREATE POLICY "staff_advances_select_self_or_leadership"
+  ON public.staff_advances FOR SELECT
+  TO authenticated
+  USING (
+    user_id = auth.uid()
+    OR (
+      organization_id = public.get_my_org_id()
+      AND (
+        public.get_my_role() = 'admin'
+        OR public.has_manager_permission('can_view_payroll')
+        OR public.has_manager_permission('can_generate_payroll')
+        OR public.has_manager_permission('can_manage_staff')
+        OR public.has_manager_permission('can_approve_attendance')
+      )
+    )
+  );
+
+DROP POLICY IF EXISTS "staff_advances_insert_self_or_leadership" ON public.staff_advances;
+CREATE POLICY "staff_advances_insert_self_or_leadership"
+  ON public.staff_advances FOR INSERT
+  TO authenticated
+  WITH CHECK (
+    (
+      user_id = auth.uid()
+      AND status = 'pending'
+    )
+    OR (
+      organization_id = public.get_my_org_id()
+      AND status IN ('pending', 'approved')
+      AND (
+        public.get_my_role() = 'admin'
+        OR public.has_manager_permission('can_generate_payroll')
+        OR public.has_manager_permission('can_manage_staff')
+        OR public.has_manager_permission('can_approve_attendance')
+      )
+    )
+  );
+
+DROP POLICY IF EXISTS "staff_advances_update_leadership" ON public.staff_advances;
+CREATE POLICY "staff_advances_update_leadership"
+  ON public.staff_advances FOR UPDATE
+  TO authenticated
+  USING (
+    organization_id = public.get_my_org_id()
+    AND (
+      public.get_my_role() = 'admin'
+      OR public.has_manager_permission('can_generate_payroll')
+      OR public.has_manager_permission('can_manage_staff')
+      OR public.has_manager_permission('can_approve_attendance')
+    )
+  )
+  WITH CHECK (
+    organization_id = public.get_my_org_id()
+    AND (
+      public.get_my_role() = 'admin'
+      OR public.has_manager_permission('can_generate_payroll')
+      OR public.has_manager_permission('can_manage_staff')
+      OR public.has_manager_permission('can_approve_attendance')
+    )
+  );
+
+DROP POLICY IF EXISTS "staff_advances_delete_admin" ON public.staff_advances;
+CREATE POLICY "staff_advances_delete_admin"
+  ON public.staff_advances FOR DELETE
+  TO authenticated
+  USING (
+    organization_id = public.get_my_org_id()
+    AND (
+      public.get_my_role() = 'admin'
+      OR public.has_manager_permission('can_generate_payroll')
+    )
+  );
+
+-- Storage bucket for staff advance handover/UPI proof photos
+INSERT INTO storage.buckets (id, name, public)
+VALUES ('advance-proofs', 'advance-proofs', true)
+ON CONFLICT (id) DO UPDATE SET public = true;
+
+DROP POLICY IF EXISTS "advance_proofs_storage_read" ON storage.objects;
+CREATE POLICY "advance_proofs_storage_read"
+  ON storage.objects FOR SELECT
+  TO public
+  USING (bucket_id = 'advance-proofs');
+
+DROP POLICY IF EXISTS "advance_proofs_storage_insert" ON storage.objects;
+CREATE POLICY "advance_proofs_storage_insert"
+  ON storage.objects FOR INSERT
+  TO authenticated
+  WITH CHECK (
+    bucket_id = 'advance-proofs'
+    AND (
+      (storage.foldername(name))[2] = auth.uid()::text
+      OR (storage.foldername(name))[1] = auth.uid()::text
+      OR (
+        (storage.foldername(name))[1] = public.get_my_org_id()::text
+        AND public.get_my_role() IN ('admin', 'manager')
+      )
+    )
+  );
+
+DROP POLICY IF EXISTS "advance_proofs_storage_delete" ON storage.objects;
+CREATE POLICY "advance_proofs_storage_delete"
+  ON storage.objects FOR DELETE
+  TO authenticated
+  USING (
+    bucket_id = 'advance-proofs'
+    AND (
+      (storage.foldername(name))[2] = auth.uid()::text
+      OR (storage.foldername(name))[1] = auth.uid()::text
+      OR public.get_my_role() = 'admin'
+    )
+  );
+
 NOTIFY pgrst, 'reload schema';
+

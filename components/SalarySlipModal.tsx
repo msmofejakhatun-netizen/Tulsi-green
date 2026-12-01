@@ -9,7 +9,13 @@ import {
   getDisplayEmpCode,
   isSafeHttpUrl,
 } from '@/lib/hr-letters';
-import type { CompanySettings, PayrollRecord, UserProfile } from '@/types/database';
+import { formatAdvanceDate } from '@/lib/advances';
+import type {
+  CompanySettings,
+  PayrollRecord,
+  StaffAdvance,
+  UserProfile,
+} from '@/types/database';
 
 export interface SalarySlipData {
   employee: UserProfile;
@@ -25,6 +31,7 @@ export interface SalarySlipData {
   netSalary: number;
   paymentStatus: 'paid' | 'pending';
   payrollRecord?: PayrollRecord | null;
+  advanceItems?: StaffAdvance[];
 }
 
 interface SalarySlipModalProps {
@@ -39,6 +46,10 @@ export default function SalarySlipModal({
   onClose,
 }: SalarySlipModalProps) {
   const [fetchedSettings, setFetchedSettings] = useState<CompanySettings | null>(null);
+  const [fetchedAdvancesState, setFetchedAdvancesState] = useState<{
+    key: string;
+    items: StaffAdvance[];
+  }>({ key: '', items: [] });
 
   useEffect(() => {
     if (!slip || companySettings) return;
@@ -58,7 +69,43 @@ export default function SalarySlipModal({
     };
   }, [slip, companySettings]);
 
+  useEffect(() => {
+    if (!slip || slip.advanceItems !== undefined) return;
+    let active = true;
+    const targetKey = `${slip.employee.id}:${slip.monthYear}`;
+    void supabase
+      .from('staff_advances')
+      .select('*')
+      .eq('user_id', slip.employee.id)
+      .eq('deduct_month', slip.monthYear)
+      .in('status', ['approved', 'deducted'])
+      .order('advance_date', { ascending: true })
+      .then(({ data, error }) => {
+        if (!active) return;
+        setFetchedAdvancesState({
+          key: targetKey,
+          items: !error && data ? (data as StaffAdvance[]) : [],
+        });
+      });
+    return () => {
+      active = false;
+    };
+  }, [slip]);
+
   if (!slip) return null;
+
+  const slipKey = `${slip.employee.id}:${slip.monthYear}`;
+  const resolvedAdvances =
+    slip.advanceItems ??
+    (fetchedAdvancesState.key === slipKey ? fetchedAdvancesState.items : []);
+  const advanceTotal = resolvedAdvances.reduce(
+    (sum, adv) => sum + Number(adv.amount || 0),
+    0
+  );
+  const otherDeductions = Math.max(
+    0,
+    Math.round((slip.deductions - advanceTotal) * 100) / 100
+  );
 
   const company = companySettings || fetchedSettings || DEFAULT_COMPANY_SETTINGS;
   const hasLogo = isSafeHttpUrl(company.logo_url);
@@ -250,12 +297,40 @@ export default function SalarySlipModal({
                     + {formatCurrency(overtimePayDisplay)}
                   </td>
                 </tr>
-                <tr>
-                  <td className="px-4 py-3 text-slate-700">Deductions</td>
-                  <td className="px-4 py-3 text-right font-mono tabular-nums text-red-600">
-                    - {formatCurrency(slip.deductions)}
-                  </td>
-                </tr>
+                {resolvedAdvances.length > 0 ? (
+                  <>
+                    {resolvedAdvances.map((adv) => (
+                      <tr key={adv.id}>
+                        <td className="px-4 py-3 text-slate-700">
+                          <span className="font-medium text-slate-900">Advance Deduction</span>
+                          <span className="text-xs text-slate-500">
+                            {' '}
+                            ({formatAdvanceDate(adv.advance_date)} · {adv.payment_mode}
+                            {adv.reason ? ` — ${adv.reason}` : ''})
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono tabular-nums text-red-600 whitespace-nowrap">
+                          - {formatCurrency(Number(adv.amount || 0))}
+                        </td>
+                      </tr>
+                    ))}
+                    {otherDeductions > 0 && (
+                      <tr>
+                        <td className="px-4 py-3 text-slate-700">Other Deductions</td>
+                        <td className="px-4 py-3 text-right font-mono tabular-nums text-red-600 whitespace-nowrap">
+                          - {formatCurrency(otherDeductions)}
+                        </td>
+                      </tr>
+                    )}
+                  </>
+                ) : (
+                  <tr>
+                    <td className="px-4 py-3 text-slate-700">Deductions</td>
+                    <td className="px-4 py-3 text-right font-mono tabular-nums text-red-600">
+                      - {formatCurrency(slip.deductions)}
+                    </td>
+                  </tr>
+                )}
               </tbody>
               <tfoot>
                 <tr className="bg-slate-50 border-t border-slate-200">

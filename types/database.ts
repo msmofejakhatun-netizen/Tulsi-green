@@ -276,3 +276,31 @@ export interface DeviceChangeRequest {
   reviewer?: Pick<UserProfile, 'id' | 'full_name' | 'role'> | null;
 }
 
+export type AdvancePaymentMode = 'Cash' | 'UPI' | 'Bank Transfer';
+export type AdvanceStatus = 'pending' | 'approved' | 'rejected' | 'deducted';
+
+export interface StaffAdvance {
+  id: string;
+  organization_id?: string | null;
+  user_id: string;
+  amount: number;
+  advance_date: string; // 'YYYY-MM-DD'
+  deduct_month: string; // 'YYYY-MM'
+  payment_mode: AdvancePaymentMode;
+  reason: string;
+  photo_url: string | null;
+  status: AdvanceStatus;
+  approved_by: string | null;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+  users?: (Pick<
+    UserProfile,
+    'id' | 'emp_code' | 'full_name' | 'email' | 'phone' | 'role' | 'designation' | 'branch_id' | 'organization_id'
+  > & {
+    branches?: Pick<Branch, 'id' | 'name'> | null;
+  }) | null;
+  approver?: Pick<UserProfile, 'id' | 'full_name' | 'role'> | null;
+}
+
+

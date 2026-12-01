@@ -17,7 +17,13 @@ import {
   getCurrentMonthYear,
 } from '@/lib/payroll';
 import SalarySlipModal, { type SalarySlipData } from '@/components/SalarySlipModal';
-import type { AttendanceLog, Branch, PayrollRecord, UserProfile } from '@/types/database';
+import type {
+  AttendanceLog,
+  Branch,
+  PayrollRecord,
+  StaffAdvance,
+  UserProfile,
+} from '@/types/database';
 
 interface PayrollPanelProps {
   canGenerate: boolean;
@@ -31,6 +37,7 @@ export default function PayrollPanel({ canGenerate }: PayrollPanelProps) {
   const [branches, setBranches] = useState<Branch[]>([]);
   const [logs, setLogs] = useState<AttendanceLog[]>([]);
   const [savedPayrolls, setSavedPayrolls] = useState<PayrollRecord[]>([]);
+  const [monthAdvances, setMonthAdvances] = useState<StaffAdvance[]>([]);
   const [deductionOverrides, setDeductionOverrides] = useState<Record<string, number>>({});
 
   const [loading, setLoading] = useState(true);
@@ -49,7 +56,7 @@ export default function PayrollPanel({ canGenerate }: PayrollPanelProps) {
       const startDate = `${monthYear}-01`;
       const endDate = `${monthYear}-${String(lastDay).padStart(2, '0')}`;
 
-      const [usersRes, branchesRes, logsRes, payrollsRes] = await Promise.all([
+      const [usersRes, branchesRes, logsRes, payrollsRes, advancesRes] = await Promise.all([
         supabase.from('users').select('*, branches(*)').eq('is_active', true).order('full_name'),
         supabase.from('branches').select('*').order('name'),
         supabase
@@ -58,6 +65,12 @@ export default function PayrollPanel({ canGenerate }: PayrollPanelProps) {
           .gte('date', startDate)
           .lte('date', endDate),
         supabase.from('payrolls').select('*').eq('month_year', monthYear),
+        supabase
+          .from('staff_advances')
+          .select('*')
+          .eq('deduct_month', monthYear)
+          .in('status', ['approved', 'deducted'])
+          .order('advance_date', { ascending: true }),
       ]);
 
       if (usersRes.error) throw usersRes.error;
@@ -65,15 +78,35 @@ export default function PayrollPanel({ canGenerate }: PayrollPanelProps) {
       if (logsRes.error) throw logsRes.error;
       if (payrollsRes.error) throw payrollsRes.error;
 
+      const loadedUsers = (usersRes.data as UserProfile[]) ?? [];
       const loadedPayrolls = (payrollsRes.data as PayrollRecord[]) ?? [];
-      setUsers((usersRes.data as UserProfile[]) ?? []);
+      const loadedAdvances = !advancesRes.error
+        ? ((advancesRes.data as StaffAdvance[]) ?? [])
+        : [];
+
+      setUsers(loadedUsers);
       setBranches((branchesRes.data as Branch[]) ?? []);
       setLogs((logsRes.data as AttendanceLog[]) ?? []);
       setSavedPayrolls(loadedPayrolls);
+      setMonthAdvances(loadedAdvances);
+
+      const approvedByUser: Record<string, number> = {};
+      for (const adv of loadedAdvances) {
+        if (adv.status === 'approved') {
+          approvedByUser[adv.user_id] =
+            (approvedByUser[adv.user_id] || 0) + Number(adv.amount || 0);
+        }
+      }
 
       const initialDeductions: Record<string, number> = {};
-      for (const p of loadedPayrolls) {
-        initialDeductions[p.user_id] = Number(p.deductions || 0);
+      for (const u of loadedUsers) {
+        const saved = loadedPayrolls.find((p) => p.user_id === u.id);
+        const pendingApproved = approvedByUser[u.id] || 0;
+        if (saved) {
+          initialDeductions[u.id] = Number(saved.deductions || 0) + pendingApproved;
+        } else if (pendingApproved > 0) {
+          initialDeductions[u.id] = pendingApproved;
+        }
       }
       setDeductionOverrides(initialDeductions);
     } catch (err) {
@@ -99,9 +132,19 @@ export default function PayrollPanel({ canGenerate }: PayrollPanelProps) {
 
   const computedRows = filteredUsers.map((user) => {
     const existing = savedPayrolls.find((p) => p.user_id === user.id) || null;
-    const deductions = deductionOverrides[user.id] ?? Number(existing?.deductions ?? 0);
+    const userAdvances = monthAdvances.filter((a) => a.user_id === user.id);
+    const pendingAdvanceTotal = userAdvances
+      .filter((a) => a.status === 'approved')
+      .reduce((acc, a) => acc + Number(a.amount || 0), 0);
+    const totalMonthAdvance = userAdvances.reduce(
+      (acc, a) => acc + Number(a.amount || 0),
+      0
+    );
+    const deductions =
+      deductionOverrides[user.id] ??
+      (existing ? Number(existing.deductions || 0) : pendingAdvanceTotal);
     const summary = computeEmployeePayroll(user, logs, monthYear, { deductions });
-    return { user, summary, existing };
+    return { user, summary, existing, userAdvances, totalMonthAdvance };
   });
 
   const totalNetPayroll = computedRows.reduce((acc, r) => acc + r.summary.netSalary, 0);
@@ -129,8 +172,25 @@ export default function PayrollPanel({ canGenerate }: PayrollPanelProps) {
         .upsert(payload, { onConflict: 'user_id,month_year' });
 
       if (upsertErr) throw upsertErr;
+
+      // Mark included approved advances for this month as deducted so they aren't double-deducted
+      const approvedIdsToDeduct = computedRows.flatMap(({ userAdvances }) =>
+        userAdvances.filter((a) => a.status === 'approved').map((a) => a.id)
+      );
+
+      if (approvedIdsToDeduct.length > 0) {
+        await supabase
+          .from('staff_advances')
+          .update({ status: 'deducted', updated_at: new Date().toISOString() })
+          .in('id', approvedIdsToDeduct);
+      }
+
       setFeedback(
-        `Processed payroll for ${payload.length} employees for ${formatMonthLabel(monthYear)}.`
+        `Processed payroll for ${payload.length} employees for ${formatMonthLabel(monthYear)}${
+          approvedIdsToDeduct.length > 0
+            ? ` and deducted ${approvedIdsToDeduct.length} approved advance(s).`
+            : '.'
+        }`
       );
       await loadPayrollData();
     } catch (err) {
@@ -277,7 +337,7 @@ export default function PayrollPanel({ canGenerate }: PayrollPanelProps) {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
-                {computedRows.map(({ user, summary, existing }) => (
+                {computedRows.map(({ user, summary, existing, userAdvances, totalMonthAdvance }) => (
                   <tr key={user.id} className="hover:bg-slate-50/80 transition-colors">
                     <td className="px-4 py-3">
                       <p className="font-semibold text-slate-900">{user.full_name}</p>
@@ -320,6 +380,11 @@ export default function PayrollPanel({ canGenerate }: PayrollPanelProps) {
                         }
                         className="w-24 text-right px-2 py-1 text-xs font-mono tabular-nums border border-slate-200 rounded-md disabled:bg-slate-50"
                       />
+                      {totalMonthAdvance > 0 && (
+                        <div className="text-[11px] font-mono tabular-nums text-[#0F5132] mt-1">
+                          Advance: {formatCurrency(totalMonthAdvance)} ({userAdvances.length})
+                        </div>
+                      )}
                     </td>
                     <td className="px-4 py-3 text-right font-mono tabular-nums text-sm font-bold text-slate-900">
                       {formatCurrency(summary.netSalary)}
@@ -376,6 +441,7 @@ export default function PayrollPanel({ canGenerate }: PayrollPanelProps) {
                             netSalary: summary.netSalary,
                             paymentStatus: existing?.payment_status ?? 'pending',
                             payrollRecord: existing,
+                            advanceItems: userAdvances,
                           })
                         }
                         className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-700 text-xs font-medium transition-colors whitespace-nowrap"
