@@ -71,6 +71,8 @@ export interface UserProfile {
   salary_type: SalaryType;
   attendance_mode: AttendanceMode;
   is_active: boolean;
+  registered_device_id?: string | null;
+  registered_device_label?: string | null;
   created_at: string;
   branches?: Branch | null;
   organizations?: Organization | null;
@@ -253,3 +255,24 @@ export interface AppSettings {
   leaves_enabled: boolean;
   updated_at?: string;
 }
+
+export type DeviceChangeStatus = 'pending' | 'approved' | 'rejected';
+
+export interface DeviceChangeRequest {
+  id: string;
+  user_id: string;
+  requested_device_id: string;
+  requested_device_label: string;
+  status: DeviceChangeStatus;
+  reviewed_by: string | null;
+  created_at: string;
+  reviewed_at: string | null;
+  users?: (Pick<
+    UserProfile,
+    'id' | 'emp_code' | 'full_name' | 'email' | 'phone' | 'role' | 'registered_device_label' | 'registered_device_id'
+  > & {
+    branches?: Pick<Branch, 'id' | 'name'> | null;
+  }) | null;
+  reviewer?: Pick<UserProfile, 'id' | 'full_name' | 'role'> | null;
+}
+

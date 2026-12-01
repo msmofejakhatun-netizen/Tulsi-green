@@ -17,6 +17,7 @@ export interface NavItem {
   id: string;
   label: string;
   icon: React.ComponentType<{ className?: string }>;
+  badgeCount?: number;
 }
 
 interface DashboardShellProps {
@@ -80,20 +81,33 @@ export default function DashboardShell({
           {navItems.map((item) => {
             const Icon = item.icon;
             const isActive = item.id === activeTab;
+            const hasBadge = typeof item.badgeCount === 'number' && item.badgeCount > 0;
             return (
               <button
                 key={item.id}
                 type="button"
                 onClick={() => onTabChange(item.id)}
                 title={collapsed ? item.label : undefined}
-                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
+                className={`relative w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
                   isActive
                     ? 'bg-emerald-50 text-[#0F5132]'
                     : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
                 } ${collapsed ? 'justify-center px-2' : ''}`}
               >
                 <Icon className="w-4 h-4 shrink-0" />
-                {!collapsed && <span className="truncate">{item.label}</span>}
+                {!collapsed && (
+                  <>
+                    <span className="truncate flex-1 text-left">{item.label}</span>
+                    {hasBadge && (
+                      <span className="px-1.5 py-0.5 min-w-[20px] text-center rounded-md bg-amber-100 text-amber-900 font-mono text-[11px] font-bold tabular-nums">
+                        {item.badgeCount}
+                      </span>
+                    )}
+                  </>
+                )}
+                {collapsed && hasBadge && (
+                  <span className="w-2 h-2 rounded-full bg-amber-500 absolute top-2 right-2" />
+                )}
               </button>
             );
           })}
@@ -144,6 +158,7 @@ export default function DashboardShell({
               {navItems.map((item) => {
                 const Icon = item.icon;
                 const isActive = item.id === activeTab;
+                const hasBadge = typeof item.badgeCount === 'number' && item.badgeCount > 0;
                 return (
                   <button
                     key={item.id}
@@ -159,7 +174,12 @@ export default function DashboardShell({
                     }`}
                   >
                     <Icon className="w-4 h-4 shrink-0" />
-                    <span>{item.label}</span>
+                    <span className="flex-1 text-left">{item.label}</span>
+                    {hasBadge && (
+                      <span className="px-1.5 py-0.5 min-w-[20px] text-center rounded-md bg-amber-100 text-amber-900 font-mono text-[11px] font-bold tabular-nums">
+                        {item.badgeCount}
+                      </span>
+                    )}
                   </button>
                 );
               })}

@@ -4,12 +4,8 @@ import React, { useEffect, useState, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
-  Eye,
-  EyeOff,
   Loader2,
   AlertCircle,
-  Lock,
-  Mail,
   Database,
   MessageCircle,
   ArrowLeft,
@@ -17,12 +13,18 @@ import {
   Leaf,
 } from 'lucide-react';
 import { supabase, isSupabaseConfigured } from '@/lib/supabase';
+import {
+  checkUserDeviceAccess,
+  getOrCreateDeviceId,
+  getReadableDeviceLabel,
+  submitDeviceChangeRequest,
+  syncRegisteredDeviceLabel,
+} from '@/lib/device';
 import { getRoleDashboardPath } from '@/components/AuthGuard';
+import DeviceLockCard, { type DeviceLockState } from '@/components/DeviceLockCard';
 import SetupGuideModal from '@/components/SetupGuideModal';
 import TulsiGreenLoader from '@/components/TulsiGreenLoader';
 import type { UserRole } from '@/types/database';
-
-type LoginTab = 'email' | 'whatsapp';
 
 const COUNTRY_CODES = [
   { code: '+91', label: 'IN (+91)' },
@@ -35,14 +37,7 @@ const COUNTRY_CODES = [
 export default function LoginPage() {
   const router = useRouter();
 
-  const [loginTab, setLoginTab] = useState<LoginTab>('email');
-
-  // Email & Password state
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
-
-  // WhatsApp OTP state
+  // WhatsApp OTP state (default login method for all staff/users)
   const [countryCode, setCountryCode] = useState('+91');
   const [phoneInput, setPhoneInput] = useState('');
   const [otpStep, setOtpStep] = useState<'phone' | 'verify'>('phone');
@@ -57,6 +52,8 @@ export default function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [infoMessage, setInfoMessage] = useState<string | null>(null);
   const [setupOpen, setSetupOpen] = useState(false);
+  const [deviceLock, setDeviceLock] = useState<DeviceLockState | null>(null);
+  const [sendingDeviceReq, setSendingDeviceReq] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -73,6 +70,10 @@ export default function LoginPage() {
         setError('Your onboarding application was declined. Please contact HR.');
       } else if (reason === 'inactive') {
         setError('Account Inactive — Contact Admin.');
+      } else if (reason === 'device_mismatch') {
+        setError(
+          'Your account is locked to another device. Enter your phone number below to send a device change request to Admin.'
+        );
       }
 
       // Check whether server has VITE_WHATSAPP_OTP_WEBHOOK_URL configured
@@ -101,7 +102,9 @@ export default function LoginPage() {
         if (session?.user) {
           const { data: userRow } = await supabase
             .from('users')
-            .select('role, is_active, onboarding_status')
+            .select(
+              'id, full_name, email, phone, role, is_active, onboarding_status, registered_device_id, registered_device_label'
+            )
             .eq('id', session.user.id)
             .single();
 
@@ -122,6 +125,25 @@ export default function LoginPage() {
               await supabase.auth.signOut();
               if (active) setError('Account Inactive — Contact Admin.');
             } else {
+              const currentDeviceId = getOrCreateDeviceId();
+              const boundId = (userRow.registered_device_id || '').trim();
+              if (boundId && currentDeviceId && boundId !== currentDeviceId) {
+                await supabase.auth.signOut();
+                if (active) {
+                  setDeviceLock({
+                    userId: userRow.id,
+                    fullName: userRow.full_name || 'Employee',
+                    currentDeviceLabel:
+                      userRow.registered_device_label?.trim() || 'Registered Device',
+                    pendingRequestId: null,
+                    message:
+                      'This account is locked to another device. Send a device change request to Admin.',
+                  });
+                }
+                return;
+              }
+
+              await syncRegisteredDeviceLabel(userRow.id, userRow.registered_device_label);
               router.replace(getRoleDashboardPath(userRow.role as UserRole));
               return;
             }
@@ -150,10 +172,34 @@ export default function LoginPage() {
     return () => clearTimeout(timer);
   }, [resendSeconds]);
 
+  const handleSendDeviceChangeRequest = async () => {
+    if (!deviceLock || deviceLock.pendingRequestId) return;
+    setSendingDeviceReq(true);
+    setError(null);
+    setInfoMessage(null);
+    try {
+      const { id } = await submitDeviceChangeRequest({
+        userId: deviceLock.userId,
+        deviceId: getOrCreateDeviceId(),
+        deviceLabel: getReadableDeviceLabel(),
+      });
+      setDeviceLock((prev) => (prev ? { ...prev, pendingRequestId: id } : prev));
+      setInfoMessage(
+        'Request sent to Admin. Please wait for approval before logging in on this device.'
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'Unable to submit device change request.'
+      );
+    } finally {
+      setSendingDeviceReq(false);
+    }
+  };
+
   const completeRoleRedirect = async (userId: string) => {
     const { data: profileRow, error: profileError } = await supabase
       .from('users')
-      .select('role, is_active, onboarding_status')
+      .select('id, full_name, email, phone, role, is_active, onboarding_status, registered_device_label')
       .eq('id', userId)
       .single();
 
@@ -179,47 +225,38 @@ export default function LoginPage() {
       throw new Error('Account Inactive — Contact Admin.');
     }
 
+    // Enforce single-device lock via server RPC before completing login
+    const deviceId = getOrCreateDeviceId();
+    const access = await checkUserDeviceAccess({
+      email: profileRow.email,
+      phone: profileRow.phone,
+      deviceId,
+    });
+
+    if (!access.ok) {
+      await supabase.auth.signOut();
+      if (access.reason === 'device_mismatch' && access.user_id) {
+        setDeviceLock({
+          userId: access.user_id,
+          fullName: access.full_name || profileRow.full_name || 'Employee',
+          currentDeviceLabel: access.current_device_label || 'Registered Device',
+          pendingRequestId: access.pending_request_id || null,
+          message:
+            access.message ||
+            'This account is locked to another device. Send a device change request to Admin.',
+        });
+        setSubmitting(false);
+        return;
+      }
+      throw new Error(access.message || 'Device verification failed.');
+    }
+
+    await syncRegisteredDeviceLabel(
+      profileRow.id,
+      profileRow.registered_device_label
+    );
+
     router.replace(getRoleDashboardPath(profileRow.role as UserRole));
-  };
-
-  const handleEmailSignIn = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError(null);
-    setInfoMessage(null);
-
-    if (!isSupabaseConfigured) {
-      setError(
-        'Supabase environment variables (VITE_SUPABASE_URL & VITE_SUPABASE_ANON_KEY) are not configured.'
-      );
-      return;
-    }
-
-    if (!email.trim() || !password) {
-      setError('Please enter both your email address and password.');
-      return;
-    }
-
-    setSubmitting(true);
-
-    try {
-      const { data: authData, error: signInError } = await supabase.auth.signInWithPassword({
-        email: email.trim().toLowerCase(),
-        password,
-      });
-
-      if (signInError) {
-        throw new Error(signInError.message);
-      }
-
-      if (!authData.user) {
-        throw new Error('Authentication succeeded, but user details were not returned.');
-      }
-
-      await completeRoleRedirect(authData.user.id);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to sign in. Please try again.');
-      setSubmitting(false);
-    }
   };
 
   const getNormalizedE164Phone = (): string => {
@@ -234,6 +271,7 @@ export default function LoginPage() {
     if (e) e.preventDefault();
     setError(null);
     setInfoMessage(null);
+    setDeviceLock(null);
 
     if (!isSupabaseConfigured) {
       setError(
@@ -269,6 +307,27 @@ export default function LoginPage() {
       }
       if (!status.is_active) {
         throw new Error('Account Inactive — Contact Admin.');
+      }
+
+      // Check single-device lock before sending WhatsApp OTP
+      const deviceAccess = await checkUserDeviceAccess({
+        phone: fullPhone,
+        deviceId: getOrCreateDeviceId(),
+      });
+      if (!deviceAccess.ok) {
+        if (deviceAccess.reason === 'device_mismatch' && deviceAccess.user_id) {
+          setDeviceLock({
+            userId: deviceAccess.user_id,
+            fullName: deviceAccess.full_name || 'Employee',
+            currentDeviceLabel: deviceAccess.current_device_label || 'Registered Device',
+            pendingRequestId: deviceAccess.pending_request_id || null,
+            message:
+              deviceAccess.message ||
+              'This account is locked to another device. Send a device change request to Admin.',
+          });
+          return;
+        }
+        throw new Error(deviceAccess.message || 'Unable to verify device access.');
       }
 
       if (customWhatsappWebhook) {
@@ -353,6 +412,7 @@ export default function LoginPage() {
     e.preventDefault();
     setError(null);
     setInfoMessage(null);
+    setDeviceLock(null);
 
     const token = otpDigits.join('');
     if (!/^\d{6}$/.test(token)) {
@@ -436,7 +496,7 @@ export default function LoginPage() {
             Tulsi Green
           </h1>
           <p className="text-xs text-slate-500">
-            Tulsi Green — Smart Attendance &amp; Payroll
+            Sign in quickly with your registered WhatsApp number
           </p>
         </div>
 
@@ -460,41 +520,7 @@ export default function LoginPage() {
           </div>
         )}
 
-        {/* Method Tab Switcher */}
-        <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100 rounded-xl">
-          <button
-            type="button"
-            onClick={() => {
-              setLoginTab('email');
-              setError(null);
-              setInfoMessage(null);
-            }}
-            className={`py-2 px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
-              loginTab === 'email'
-                ? 'bg-white text-slate-900 shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            Email &amp; Password
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setLoginTab('whatsapp');
-              setError(null);
-              setInfoMessage(null);
-            }}
-            className={`py-2 px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
-              loginTab === 'whatsapp'
-                ? 'bg-white text-slate-900 shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            WhatsApp OTP
-          </button>
-        </div>
-
-        {/* Error & Info Alerts */}
+        {/* Error, Info & Device Lock Alerts */}
         {error && (
           <div
             role="alert"
@@ -512,82 +538,16 @@ export default function LoginPage() {
           </div>
         )}
 
-        {loginTab === 'email' ? (
-          /* TAB 1: EMAIL & PASSWORD */
-          <form onSubmit={handleEmailSignIn} className="space-y-4">
-            <div>
-              <label
-                htmlFor="login-email"
-                className="block text-xs font-semibold text-slate-700 mb-1.5"
-              >
-                Work Email
-              </label>
-              <div className="relative">
-                <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                <input
-                  id="login-email"
-                  type="email"
-                  autoComplete="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="name@company.com"
-                  className="w-full pl-10 pr-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-[#15803D] transition-colors"
-                />
-              </div>
-            </div>
+        {deviceLock && (
+          <DeviceLockCard
+            deviceLock={deviceLock}
+            sending={sendingDeviceReq}
+            onSendRequest={() => void handleSendDeviceChangeRequest()}
+          />
+        )}
 
-            <div>
-              <label
-                htmlFor="login-password"
-                className="block text-xs font-semibold text-slate-700 mb-1.5"
-              >
-                Password
-              </label>
-              <div className="relative">
-                <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                <input
-                  id="login-password"
-                  type={showPassword ? 'text' : 'password'}
-                  autoComplete="current-password"
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Enter your password"
-                  className="w-full pl-10 pr-10 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-[#15803D] transition-colors"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((prev) => !prev)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 p-1"
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
-                >
-                  {showPassword ? (
-                    <EyeOff className="w-4 h-4" />
-                  ) : (
-                    <Eye className="w-4 h-4" />
-                  )}
-                </button>
-              </div>
-            </div>
-
-            <button
-              type="submit"
-              disabled={submitting}
-              className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-[#0F5132] hover:bg-[#15803D] disabled:bg-slate-400 text-white text-sm font-semibold transition-colors shadow-xs"
-            >
-              {submitting ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Signing In...</span>
-                </>
-              ) : (
-                <span>Sign In</span>
-              )}
-            </button>
-          </form>
-        ) : otpStep === 'phone' ? (
-          /* TAB 2 — STEP 1: WHATSAPP OTP PHONE INPUT */
+        {otpStep === 'phone' ? (
+          /* WHATSAPP OTP — STEP 1: PHONE INPUT */
           <form onSubmit={handleSendWhatsAppOtp} className="space-y-4">
             <div>
               <label
@@ -641,7 +601,7 @@ export default function LoginPage() {
             </button>
           </form>
         ) : (
-          /* TAB 2 — STEP 2: ENTER 6-DIGIT WHATSAPP OTP */
+          /* WHATSAPP OTP — STEP 2: ENTER 6-DIGIT CODE */
           <form onSubmit={handleVerifyWhatsAppOtp} className="space-y-5">
             <div className="flex items-center justify-between text-xs">
               <button
@@ -650,6 +610,7 @@ export default function LoginPage() {
                   setOtpStep('phone');
                   setError(null);
                   setInfoMessage(null);
+                  setDeviceLock(null);
                 }}
                 className="inline-flex items-center gap-1 text-slate-600 hover:text-slate-900 font-medium"
               >

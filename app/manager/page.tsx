@@ -11,6 +11,7 @@ import {
   CalendarClock,
   CalendarOff,
   FileBadge,
+  Smartphone,
 } from 'lucide-react';
 import AuthGuard from '@/components/AuthGuard';
 import DashboardShell, { type NavItem } from '@/components/DashboardShell';
@@ -23,6 +24,7 @@ import BranchesPanel from '@/components/panels/BranchesPanel';
 import LeavesShiftsPanel from '@/components/panels/LeavesShiftsPanel';
 import AdminLeavesPanel from '@/components/panels/AdminLeavesPanel';
 import HRLettersPanel from '@/components/panels/HRLettersPanel';
+import DeviceRequestsPanel from '@/components/panels/DeviceRequestsPanel';
 import { supabase } from '@/lib/supabase';
 import type { ManagerPermissions, UserProfile } from '@/types/database';
 
@@ -36,6 +38,21 @@ function ManagerWorkspace({
   const [activeTab, setActiveTab] = useState('overview');
   const [permissions, setPermissions] = useState<ManagerPermissions | null>(null);
   const [loadingPerms, setLoadingPerms] = useState(true);
+  const [pendingDeviceCount, setPendingDeviceCount] = useState(0);
+
+  const loadPendingDeviceCount = useCallback(async () => {
+    try {
+      const { count, error } = await supabase
+        .from('device_change_requests')
+        .select('id', { count: 'exact', head: true })
+        .eq('status', 'pending');
+      if (!error && typeof count === 'number') {
+        setPendingDeviceCount(count);
+      }
+    } catch {
+      // Non-blocking badge fetch
+    }
+  }, []);
 
   const fetchPermissions = useCallback(async () => {
     try {
@@ -74,6 +91,7 @@ function ManagerWorkspace({
 
   useEffect(() => {
     void Promise.resolve().then(() => fetchPermissions());
+    void Promise.resolve().then(() => loadPendingDeviceCount());
 
     const channel = supabase
       .channel('manager-permissions-sync')
@@ -84,12 +102,19 @@ function ManagerWorkspace({
           void fetchPermissions();
         }
       )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'device_change_requests' },
+        () => {
+          void loadPendingDeviceCount();
+        }
+      )
       .subscribe();
 
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [fetchPermissions]);
+  }, [fetchPermissions, loadPendingDeviceCount]);
 
   const navItems: NavItem[] = useMemo(() => {
     const items: NavItem[] = [
@@ -109,6 +134,14 @@ function ManagerWorkspace({
     if (permissions?.can_manage_staff) {
       items.push({ id: 'users', label: 'Staff & Onboarding', icon: Users });
     }
+    if (permissions?.can_manage_staff || permissions?.can_approve_attendance) {
+      items.push({
+        id: 'device_requests',
+        label: 'Device Requests',
+        icon: Smartphone,
+        badgeCount: pendingDeviceCount,
+      });
+    }
     if (permissions?.can_manage_letters) {
       items.push({ id: 'hr_letters', label: 'HR Letters', icon: FileBadge });
     }
@@ -117,7 +150,7 @@ function ManagerWorkspace({
     }
 
     return items;
-  }, [permissions]);
+  }, [permissions, pendingDeviceCount]);
 
   const resolvedActiveTab = navItems.some((item) => item.id === activeTab)
     ? activeTab
@@ -143,6 +176,10 @@ function ManagerWorkspace({
             canAccessUsers={permissions.can_manage_staff}
             canAccessAttendance
             canAccessBranches={permissions.can_edit_locations}
+            canAccessDeviceRequests={
+              permissions.can_manage_staff || permissions.can_approve_attendance
+            }
+            pendingDeviceRequests={pendingDeviceCount}
           />
           <div className="bg-white border border-slate-200 rounded-xl p-4 flex items-center justify-between gap-4 text-xs text-slate-600">
             <div className="flex items-center gap-2.5">
@@ -194,6 +231,14 @@ function ManagerWorkspace({
       {resolvedActiveTab === 'users' && permissions.can_manage_staff && (
         <UsersPanel currentUser={profile} canViewSalary={permissions.can_view_payroll} />
       )}
+
+      {resolvedActiveTab === 'device_requests' &&
+        (permissions.can_manage_staff || permissions.can_approve_attendance) && (
+          <DeviceRequestsPanel
+            canResetDevices={permissions.can_manage_staff}
+            onRequestsUpdated={() => void loadPendingDeviceCount()}
+          />
+        )}
 
       {resolvedActiveTab === 'hr_letters' && permissions.can_manage_letters && (
         <HRLettersPanel currentUser={profile} canManageLetters={permissions.can_manage_letters} />

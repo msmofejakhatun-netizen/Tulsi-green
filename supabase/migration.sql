@@ -1977,7 +1977,174 @@ CREATE POLICY "company_assets_storage_admin_delete"
     AND public.get_my_role() = 'admin'
   );
 
+-- =============================================================================
+-- 17. DEVICE LOCK & DEVICE CHANGE REQUESTS
+-- =============================================================================
+ALTER TABLE public.users
+  ADD COLUMN IF NOT EXISTS registered_device_id text,
+  ADD COLUMN IF NOT EXISTS registered_device_label text DEFAULT '';
 
+CREATE TABLE IF NOT EXISTS public.device_change_requests (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+  requested_device_id text NOT NULL,
+  requested_device_label text NOT NULL DEFAULT '',
+  status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
+  reviewed_by uuid REFERENCES public.users(id) ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  reviewed_at timestamptz
+);
 
+CREATE INDEX IF NOT EXISTS idx_device_change_requests_user_status
+  ON public.device_change_requests (user_id, status, created_at DESC);
 
+ALTER TABLE public.device_change_requests ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS "device_change_select_self_or_leadership" ON public.device_change_requests;
+CREATE POLICY "device_change_select_self_or_leadership"
+  ON public.device_change_requests FOR SELECT
+  TO anon, authenticated
+  USING (
+    auth.uid() = user_id
+    OR public.get_my_role() IN ('admin', 'manager')
+  );
+
+DROP POLICY IF EXISTS "device_change_insert_public_or_auth" ON public.device_change_requests;
+CREATE POLICY "device_change_insert_public_or_auth"
+  ON public.device_change_requests FOR INSERT
+  TO anon, authenticated
+  WITH CHECK (status = 'pending');
+
+DROP POLICY IF EXISTS "device_change_update_leadership" ON public.device_change_requests;
+CREATE POLICY "device_change_update_leadership"
+  ON public.device_change_requests FOR UPDATE
+  TO authenticated
+  USING (public.get_my_role() IN ('admin', 'manager'))
+  WITH CHECK (public.get_my_role() IN ('admin', 'manager'));
+
+-- Helper RPC: checks device binding before/during login without exposing PII
+CREATE OR REPLACE FUNCTION public.check_user_device_access(
+  p_phone text DEFAULT NULL,
+  p_email text DEFAULT NULL,
+  p_device_id text DEFAULT ''
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  u_row record;
+  clean_phone text := regexp_replace(COALESCE(p_phone, ''), '[\s\-()]', '', 'g');
+  clean_email text := lower(trim(COALESCE(p_email, '')));
+  pending_req uuid;
+BEGIN
+  SELECT id, full_name, role, is_active, registered_device_id, registered_device_label
+  INTO u_row
+  FROM public.users
+  WHERE (clean_email <> '' AND lower(email) = clean_email)
+     OR (clean_phone <> '' AND regexp_replace(COALESCE(phone, ''), '[\s\-()]', '', 'g') = clean_phone)
+  LIMIT 1;
+
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('ok', false, 'reason', 'not_found', 'message', 'Account not found.');
+  END IF;
+
+  IF NOT u_row.is_active THEN
+    RETURN jsonb_build_object('ok', false, 'reason', 'inactive', 'message', 'Account Inactive — Contact Admin.');
+  END IF;
+
+  -- First login binds the device automatically
+  IF u_row.registered_device_id IS NULL OR btrim(u_row.registered_device_id) = '' THEN
+    UPDATE public.users
+    SET registered_device_id = p_device_id
+    WHERE id = u_row.id;
+
+    RETURN jsonb_build_object(
+      'ok', true,
+      'user_id', u_row.id,
+      'role', u_row.role,
+      'device_bound', true
+    );
+  END IF;
+
+  -- Same device allowed
+  IF u_row.registered_device_id = p_device_id THEN
+    RETURN jsonb_build_object(
+      'ok', true,
+      'user_id', u_row.id,
+      'role', u_row.role,
+      'device_bound', true
+    );
+  END IF;
+
+  -- Different device: check if a request is already pending
+  SELECT id INTO pending_req
+  FROM public.device_change_requests
+  WHERE user_id = u_row.id
+    AND requested_device_id = p_device_id
+    AND status = 'pending'
+  ORDER BY created_at DESC
+  LIMIT 1;
+
+  RETURN jsonb_build_object(
+    'ok', false,
+    'reason', 'device_mismatch',
+    'user_id', u_row.id,
+    'full_name', u_row.full_name,
+    'current_device_label', COALESCE(NULLIF(u_row.registered_device_label, ''), 'Registered Device'),
+    'pending_request_id', pending_req,
+    'message', 'This account is locked to another device. Send a device change request to Admin.'
+  );
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.check_user_device_access(text, text, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.check_user_device_access(text, text, text) TO anon, authenticated;
+
+-- Admin RPC: approve or reject a device change request
+CREATE OR REPLACE FUNCTION public.resolve_device_change_request(
+  p_request_id uuid,
+  p_approve boolean
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  req_row record;
+BEGIN
+  IF public.get_my_role() NOT IN ('admin', 'manager') THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'Unauthorized');
+  END IF;
+
+  SELECT * INTO req_row
+  FROM public.device_change_requests
+  WHERE id = p_request_id;
+
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'Request not found');
+  END IF;
+
+  IF p_approve THEN
+    UPDATE public.users
+    SET
+      registered_device_id = req_row.requested_device_id,
+      registered_device_label = COALESCE(NULLIF(req_row.requested_device_label, ''), 'Approved Device')
+    WHERE id = req_row.user_id;
+
+    UPDATE public.device_change_requests
+    SET status = 'approved', reviewed_by = auth.uid(), reviewed_at = now()
+    WHERE id = p_request_id;
+  ELSE
+    UPDATE public.device_change_requests
+    SET status = 'rejected', reviewed_by = auth.uid(), reviewed_at = now()
+    WHERE id = p_request_id;
+  END IF;
+
+  RETURN jsonb_build_object('ok', true, 'approved', p_approve);
+END;
+$$;
+
+NOTIFY pgrst, 'reload schema';

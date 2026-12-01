@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   LayoutDashboard,
   ClipboardCheck,
@@ -12,8 +12,10 @@ import {
   CalendarOff,
   Building2,
   FileBadge,
+  Smartphone,
 } from 'lucide-react';
 import AuthGuard from '@/components/AuthGuard';
+import AdminEmailLoginCard from '@/components/AdminEmailLoginCard';
 import DashboardShell, { type NavItem } from '@/components/DashboardShell';
 import SetupGuideModal from '@/components/SetupGuideModal';
 import OverviewPanel from '@/components/panels/OverviewPanel';
@@ -26,64 +28,139 @@ import LeavesShiftsPanel from '@/components/panels/LeavesShiftsPanel';
 import AdminLeavesPanel from '@/components/panels/AdminLeavesPanel';
 import CompanyPlanPanel from '@/components/panels/CompanyPlanPanel';
 import HRLettersPanel from '@/components/panels/HRLettersPanel';
+import DeviceRequestsPanel from '@/components/panels/DeviceRequestsPanel';
+import { supabase } from '@/lib/supabase';
+import type { UserProfile } from '@/types/database';
 
-const ADMIN_NAV_ITEMS: NavItem[] = [
-  { id: 'overview', label: 'Overview', icon: LayoutDashboard },
-  { id: 'attendance', label: 'Attendance Logs', icon: ClipboardCheck },
-  { id: 'leaves', label: 'Leaves', icon: CalendarOff },
-  { id: 'shifts_leaves', label: 'Shifts & Roster', icon: CalendarClock },
-  { id: 'payroll', label: 'Payroll Engine', icon: Wallet },
-  { id: 'users', label: 'Staff & Onboarding', icon: Users },
-  { id: 'hr_letters', label: 'HR Letters', icon: FileBadge },
-  { id: 'branches', label: 'Branches & Geofencing', icon: MapPin },
-  { id: 'permissions', label: 'Manager Permissions', icon: ShieldCheck },
-  { id: 'company_plan', label: 'Company & Letterhead', icon: Building2 },
-];
-
-export default function AdminDashboardPage() {
+function AdminWorkspace({
+  profile,
+  signOut,
+}: {
+  profile: UserProfile;
+  signOut: () => Promise<void>;
+}) {
   const [activeTab, setActiveTab] = useState('overview');
   const [setupOpen, setSetupOpen] = useState(false);
+  const [pendingDeviceCount, setPendingDeviceCount] = useState(0);
+
+  const loadPendingDeviceCount = useCallback(async () => {
+    try {
+      const { count, error } = await supabase
+        .from('device_change_requests')
+        .select('id', { count: 'exact', head: true })
+        .eq('status', 'pending');
+      if (!error && typeof count === 'number') {
+        setPendingDeviceCount(count);
+      }
+    } catch {
+      // Non-blocking badge fetch
+    }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active) return loadPendingDeviceCount();
+    });
+
+    const channel = supabase
+      .channel('admin-device-requests-badge')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'device_change_requests' },
+        () => {
+          if (active) void loadPendingDeviceCount();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      active = false;
+      supabase.removeChannel(channel);
+    };
+  }, [loadPendingDeviceCount]);
+
+  const navItems: NavItem[] = useMemo(
+    () => [
+      { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+      { id: 'attendance', label: 'Attendance Logs', icon: ClipboardCheck },
+      { id: 'leaves', label: 'Leaves', icon: CalendarOff },
+      { id: 'shifts_leaves', label: 'Shifts & Roster', icon: CalendarClock },
+      { id: 'payroll', label: 'Payroll Engine', icon: Wallet },
+      { id: 'users', label: 'Staff & Onboarding', icon: Users },
+      {
+        id: 'device_requests',
+        label: 'Device Requests',
+        icon: Smartphone,
+        badgeCount: pendingDeviceCount,
+      },
+      { id: 'hr_letters', label: 'HR Letters', icon: FileBadge },
+      { id: 'branches', label: 'Branches & Geofencing', icon: MapPin },
+      { id: 'permissions', label: 'Manager Permissions', icon: ShieldCheck },
+      { id: 'company_plan', label: 'Company & Letterhead', icon: Building2 },
+    ],
+    [pendingDeviceCount]
+  );
 
   return (
-    <AuthGuard allowedRoles={['admin']}>
-      {({ profile, signOut }) => (
-        <>
-          <DashboardShell
+    <>
+      <DashboardShell
+        profile={profile}
+        navItems={navItems}
+        activeTab={activeTab}
+        onTabChange={setActiveTab}
+        onSignOut={signOut}
+        onOpenSetupGuide={() => setSetupOpen(true)}
+      >
+        {activeTab === 'overview' && (
+          <OverviewPanel
             profile={profile}
-            navItems={ADMIN_NAV_ITEMS}
-            activeTab={activeTab}
-            onTabChange={setActiveTab}
-            onSignOut={signOut}
-            onOpenSetupGuide={() => setSetupOpen(true)}
-          >
-            {activeTab === 'overview' && (
-              <OverviewPanel
-                profile={profile}
-                onNavigate={setActiveTab}
-                canAccessUsers
-                canAccessAttendance
-                canAccessBranches
-              />
-            )}
-            {activeTab === 'attendance' && <AttendancePanel canApprove />}
-            {activeTab === 'leaves' && (
-              <AdminLeavesPanel isAdmin canManageQuotas canApproveLeaves />
-            )}
-            {activeTab === 'shifts_leaves' && (
-              <LeavesShiftsPanel canManageShifts canApproveLeaves />
-            )}
-            {activeTab === 'payroll' && <PayrollPanel canGenerate />}
-            {activeTab === 'users' && <UsersPanel currentUser={profile} canViewSalary />}
-            {activeTab === 'hr_letters' && (
-              <HRLettersPanel currentUser={profile} canManageLetters />
-            )}
-            {activeTab === 'branches' && <BranchesPanel isAdmin />}
-            {activeTab === 'permissions' && <ManagerPermissionsPanel />}
-            {activeTab === 'company_plan' && <CompanyPlanPanel profile={profile} />}
-          </DashboardShell>
+            onNavigate={setActiveTab}
+            canAccessUsers
+            canAccessAttendance
+            canAccessBranches
+            canAccessDeviceRequests
+            pendingDeviceRequests={pendingDeviceCount}
+          />
+        )}
+        {activeTab === 'attendance' && <AttendancePanel canApprove />}
+        {activeTab === 'leaves' && (
+          <AdminLeavesPanel isAdmin canManageQuotas canApproveLeaves />
+        )}
+        {activeTab === 'shifts_leaves' && (
+          <LeavesShiftsPanel canManageShifts canApproveLeaves />
+        )}
+        {activeTab === 'payroll' && <PayrollPanel canGenerate />}
+        {activeTab === 'users' && <UsersPanel currentUser={profile} canViewSalary />}
+        {activeTab === 'device_requests' && (
+          <DeviceRequestsPanel
+            canResetDevices
+            onRequestsUpdated={() => void loadPendingDeviceCount()}
+          />
+        )}
+        {activeTab === 'hr_letters' && (
+          <HRLettersPanel currentUser={profile} canManageLetters />
+        )}
+        {activeTab === 'branches' && <BranchesPanel isAdmin />}
+        {activeTab === 'permissions' && <ManagerPermissionsPanel />}
+        {activeTab === 'company_plan' && <CompanyPlanPanel profile={profile} />}
+      </DashboardShell>
 
-          <SetupGuideModal open={setupOpen} onClose={() => setSetupOpen(false)} />
-        </>
+      <SetupGuideModal open={setupOpen} onClose={() => setSetupOpen(false)} />
+    </>
+  );
+}
+
+export default function AdminDashboardPage() {
+  return (
+    <AuthGuard
+      allowedRoles={['admin']}
+      unauthenticatedFallback={({ reason, onAuthenticated }) => (
+        <AdminEmailLoginCard initialReason={reason} onSuccess={onAuthenticated} />
+      )}
+    >
+      {({ profile, signOut }) => (
+        <AdminWorkspace profile={profile} signOut={signOut} />
       )}
     </AuthGuard>
   );

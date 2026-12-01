@@ -31,13 +31,21 @@ export default function RootEntryPage() {
           if (session?.user) {
             const { data: userRow, error } = await supabase
               .from('users')
-              .select('role, is_active')
+              .select('role, is_active, registered_device_id')
               .eq('id', session.user.id)
               .single();
 
             if (!active) return;
 
             if (!error && userRow && userRow.is_active) {
+              const { getOrCreateDeviceId } = await import('@/lib/device');
+              const currentDeviceId = getOrCreateDeviceId();
+              const boundId = (userRow.registered_device_id || '').trim();
+              if (boundId && currentDeviceId && boundId !== currentDeviceId) {
+                await supabase.auth.signOut();
+                router.replace('/login?reason=device_mismatch');
+                return;
+              }
               router.replace(getRoleDashboardPath(userRow.role as UserRole));
               return;
             }

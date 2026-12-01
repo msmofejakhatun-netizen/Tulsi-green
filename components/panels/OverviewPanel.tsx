@@ -9,6 +9,7 @@ import {
   RefreshCw,
   ArrowRight,
   AlertCircle,
+  Smartphone,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { getTodayLocalDate, calculateWorkedHours } from '@/lib/payroll';
@@ -20,6 +21,8 @@ interface OverviewPanelProps {
   canAccessUsers: boolean;
   canAccessAttendance: boolean;
   canAccessBranches: boolean;
+  canAccessDeviceRequests?: boolean;
+  pendingDeviceRequests?: number;
 }
 
 export default function OverviewPanel({
@@ -28,6 +31,8 @@ export default function OverviewPanel({
   canAccessUsers,
   canAccessAttendance,
   canAccessBranches,
+  canAccessDeviceRequests = false,
+  pendingDeviceRequests = 0,
 }: OverviewPanelProps) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -200,6 +205,34 @@ export default function OverviewPanel({
           </div>
         </div>
       </div>
+
+      {canAccessDeviceRequests && pendingDeviceRequests > 0 && (
+        <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start sm:items-center gap-3">
+            <div className="w-9 h-9 rounded-lg bg-amber-100 text-amber-800 flex items-center justify-center shrink-0">
+              <Smartphone className="w-4 h-4" />
+            </div>
+            <div>
+              <p className="text-sm font-bold text-amber-950">
+                {pendingDeviceRequests} Pending Device Change{' '}
+                {pendingDeviceRequests === 1 ? 'Request' : 'Requests'}
+              </p>
+              <p className="text-xs text-amber-900">
+                Employees waiting for device switch approval before signing in on their new
+                phone or browser.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigate('device_requests')}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0F5132] hover:bg-[#15803D] text-white text-xs font-semibold transition-colors whitespace-nowrap self-start sm:self-auto"
+          >
+            <span>Review Requests</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
 
       {/* Today's Activity Table */}
       <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">

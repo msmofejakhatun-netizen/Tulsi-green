@@ -4,11 +4,16 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { AlertCircle } from 'lucide-react';
 import { supabase, isSupabaseConfigured } from '@/lib/supabase';
+import { checkUserDeviceAccess, getOrCreateDeviceId } from '@/lib/device';
 import TulsiGreenLoader from '@/components/TulsiGreenLoader';
 import type { UserProfile, UserRole } from '@/types/database';
 
 interface AuthGuardProps {
   allowedRoles: UserRole[];
+  unauthenticatedFallback?: (opts: {
+    reason: string | null;
+    onAuthenticated: () => void;
+  }) => React.ReactNode;
   children: (ctx: {
     profile: UserProfile;
     refreshProfile: () => Promise<void>;
@@ -28,17 +33,30 @@ export function getRoleDashboardPath(role: UserRole): string {
   }
 }
 
-export default function AuthGuard({ allowedRoles, children }: AuthGuardProps) {
+export default function AuthGuard({
+  allowedRoles,
+  unauthenticatedFallback,
+  children,
+}: AuthGuardProps) {
   const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [unauthenticatedReason, setUnauthenticatedReason] = useState<string | null>(null);
+  const [isUnauthenticated, setIsUnauthenticated] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
 
   const allowedRolesKey = allowedRoles.join(',');
+  const hasInlineLogin = Boolean(unauthenticatedFallback);
 
   const loadAuthenticatedProfile = useCallback(async () => {
     if (!isSupabaseConfigured) {
-      router.replace('/login');
+      if (hasInlineLogin) {
+        setProfile(null);
+        setIsUnauthenticated(true);
+        setLoading(false);
+      } else {
+        router.replace('/login');
+      }
       return;
     }
 
@@ -49,7 +67,13 @@ export default function AuthGuard({ allowedRoles, children }: AuthGuardProps) {
       } = await supabase.auth.getSession();
 
       if (sessionError || !session?.user) {
-        router.replace('/login');
+        if (hasInlineLogin) {
+          setProfile(null);
+          setIsUnauthenticated(true);
+          setLoading(false);
+        } else {
+          router.replace('/login');
+        }
         return;
       }
 
@@ -63,6 +87,7 @@ export default function AuthGuard({ allowedRoles, children }: AuthGuardProps) {
         setAuthError(
           'Your user profile could not be found in public.users. Contact your administrator.'
         );
+        setIsUnauthenticated(false);
         setLoading(false);
         return;
       }
@@ -71,20 +96,82 @@ export default function AuthGuard({ allowedRoles, children }: AuthGuardProps) {
 
       if (typedProfile.onboarding_status === 'pending') {
         await supabase.auth.signOut();
-        router.replace('/login?reason=pending');
+        if (hasInlineLogin) {
+          setProfile(null);
+          setUnauthenticatedReason('pending');
+          setIsUnauthenticated(true);
+          setLoading(false);
+        } else {
+          router.replace('/login?reason=pending');
+        }
         return;
       }
 
       if (typedProfile.onboarding_status === 'rejected') {
         await supabase.auth.signOut();
-        router.replace('/login?reason=rejected');
+        if (hasInlineLogin) {
+          setProfile(null);
+          setUnauthenticatedReason('rejected');
+          setIsUnauthenticated(true);
+          setLoading(false);
+        } else {
+          router.replace('/login?reason=rejected');
+        }
         return;
       }
 
       if (!typedProfile.is_active) {
         await supabase.auth.signOut();
-        router.replace('/login?reason=inactive');
+        if (hasInlineLogin) {
+          setProfile(null);
+          setUnauthenticatedReason('inactive');
+          setIsUnauthenticated(true);
+          setLoading(false);
+        } else {
+          router.replace('/login?reason=inactive');
+        }
         return;
+      }
+
+      // Enforce single-device binding on active sessions across accounts
+      const currentDeviceId = getOrCreateDeviceId();
+      const boundDeviceId = typedProfile.registered_device_id?.trim() || '';
+
+      if (boundDeviceId && currentDeviceId && boundDeviceId !== currentDeviceId) {
+        await supabase.auth.signOut();
+        if (hasInlineLogin) {
+          setProfile(null);
+          setUnauthenticatedReason('device_mismatch');
+          setIsUnauthenticated(true);
+          setLoading(false);
+        } else {
+          router.replace('/login?reason=device_mismatch');
+        }
+        return;
+      }
+
+      if (!boundDeviceId && currentDeviceId) {
+        try {
+          const access = await checkUserDeviceAccess({
+            email: typedProfile.email,
+            phone: typedProfile.phone,
+            deviceId: currentDeviceId,
+          });
+          if (!access.ok && access.reason === 'device_mismatch') {
+            await supabase.auth.signOut();
+            if (hasInlineLogin) {
+              setProfile(null);
+              setUnauthenticatedReason('device_mismatch');
+              setIsUnauthenticated(true);
+              setLoading(false);
+            } else {
+              router.replace('/login?reason=device_mismatch');
+            }
+            return;
+          }
+        } catch {
+          // Proceed if device RPC is not yet available
+        }
       }
 
       const allowed = allowedRolesKey.split(',') as UserRole[];
@@ -94,12 +181,20 @@ export default function AuthGuard({ allowedRoles, children }: AuthGuardProps) {
       }
 
       setProfile(typedProfile);
+      setIsUnauthenticated(false);
+      setUnauthenticatedReason(null);
       setAuthError(null);
       setLoading(false);
     } catch {
-      router.replace('/login');
+      if (hasInlineLogin) {
+        setProfile(null);
+        setIsUnauthenticated(true);
+        setLoading(false);
+      } else {
+        router.replace('/login');
+      }
     }
-  }, [allowedRolesKey, router]);
+  }, [allowedRolesKey, hasInlineLogin, router]);
 
   useEffect(() => {
     let active = true;
@@ -116,7 +211,12 @@ export default function AuthGuard({ allowedRoles, children }: AuthGuardProps) {
       if (!active) return;
       if (event === 'SIGNED_OUT' || !session) {
         setProfile(null);
-        router.replace('/login');
+        if (hasInlineLogin) {
+          setIsUnauthenticated(true);
+          setLoading(false);
+        } else {
+          router.replace('/login');
+        }
       } else if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') {
         void loadAuthenticatedProfile();
       }
@@ -126,15 +226,36 @@ export default function AuthGuard({ allowedRoles, children }: AuthGuardProps) {
       active = false;
       subscription.unsubscribe();
     };
-  }, [loadAuthenticatedProfile, router]);
+  }, [hasInlineLogin, loadAuthenticatedProfile, router]);
 
   const handleSignOut = useCallback(async () => {
     await supabase.auth.signOut();
-    router.replace('/login');
-  }, [router]);
+    if (hasInlineLogin) {
+      setProfile(null);
+      setUnauthenticatedReason(null);
+      setIsUnauthenticated(true);
+    } else {
+      router.replace('/login');
+    }
+  }, [hasInlineLogin, router]);
 
   if (loading) {
     return <TulsiGreenLoader message="Verifying Tulsi Green session..." />;
+  }
+
+  if (isUnauthenticated && unauthenticatedFallback) {
+    return (
+      <>
+        {unauthenticatedFallback({
+          reason: unauthenticatedReason,
+          onAuthenticated: () => {
+            setLoading(true);
+            setIsUnauthenticated(false);
+            void loadAuthenticatedProfile();
+          },
+        })}
+      </>
+    );
   }
 
   if (authError || !profile) {
