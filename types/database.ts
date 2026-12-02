@@ -283,6 +283,7 @@ export interface StaffAdvance {
   id: string;
   organization_id?: string | null;
   user_id: string;
+  branch_id?: string | null;
   amount: number;
   advance_date: string; // 'YYYY-MM-DD'
   deduct_month: string; // 'YYYY-MM'
@@ -294,6 +295,7 @@ export interface StaffAdvance {
   created_by: string | null;
   created_at: string;
   updated_at: string;
+  branches?: Pick<Branch, 'id' | 'name'> | null;
   users?: (Pick<
     UserProfile,
     'id' | 'emp_code' | 'full_name' | 'email' | 'phone' | 'role' | 'designation' | 'branch_id' | 'organization_id'

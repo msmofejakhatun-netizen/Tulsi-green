@@ -22,6 +22,7 @@ import { isSafeHttpUrl } from '@/lib/hr-letters';
 import {
   ADVANCE_PAYMENT_MODES,
   formatAdvanceDate,
+  formatSupabaseError,
   getAdvanceStatusStyle,
   getPaymentModeStyle,
   summarizeAdvances,
@@ -110,9 +111,9 @@ export default function StaffAdvancesModal({
         });
       }
 
-      const { error: insertErr } = await supabase.from('staff_advances').insert({
-        organization_id: profile.organization_id ?? null,
+      const insertPayload: Record<string, unknown> = {
         user_id: profile.id,
+        branch_id: profile.branch_id ?? null,
         amount: Math.round(numericAmount * 100) / 100,
         advance_date: getTodayLocalDate(),
         deduct_month: deductMonth,
@@ -121,7 +122,29 @@ export default function StaffAdvancesModal({
         photo_url: uploadedPhotoUrl,
         status: 'pending',
         created_by: profile.id,
-      });
+        ...(profile.organization_id ? { organization_id: profile.organization_id } : {}),
+      };
+
+      let { error: insertErr } = await supabase
+        .from('staff_advances')
+        .insert(insertPayload);
+
+      if (insertErr && insertErr.code === 'PGRST204') {
+        const cleanedPayload = { ...insertPayload };
+        let retried = false;
+        for (const optionalCol of ['organization_id', 'branch_id']) {
+          if (insertErr.message?.includes(`'${optionalCol}'`)) {
+            delete cleanedPayload[optionalCol];
+            retried = true;
+          }
+        }
+        if (retried) {
+          const retryRes = await supabase
+            .from('staff_advances')
+            .insert(cleanedPayload);
+          insertErr = retryRes.error;
+        }
+      }
 
       if (insertErr) throw insertErr;
 
@@ -130,9 +153,7 @@ export default function StaffAdvancesModal({
       setSuccessMessage('Advance request submitted to Admin/Manager for approval.');
       await onRefresh();
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : 'Unable to submit advance request.'
-      );
+      setError(formatSupabaseError(err, 'Unable to submit advance request.'));
     } finally {
       setSubmitting(false);
     }

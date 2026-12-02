@@ -1,12 +1,14 @@
 'use client';
 
 import React from 'react';
-import { ShieldAlert, Smartphone, Clock, Send, Loader2 } from 'lucide-react';
+import { ShieldAlert, Smartphone, CheckCircle2, Send, Loader2 } from 'lucide-react';
 import { getReadableDeviceLabel } from '@/lib/device';
 
 export interface DeviceLockState {
   userId: string;
   fullName: string;
+  phone?: string | null;
+  email?: string | null;
   currentDeviceLabel: string;
   pendingRequestId: string | null;
   message: string;
@@ -24,6 +26,7 @@ export default function DeviceLockCard({
   onSendRequest,
 }: DeviceLockCardProps) {
   const newDeviceLabel = getReadableDeviceLabel();
+  const requestSubmitted = Boolean(deviceLock.pendingRequestId);
 
   return (
     <div
@@ -62,17 +65,18 @@ export default function DeviceLockCard({
         </p>
       </div>
 
-      {deviceLock.pendingRequestId ? (
-        <div className="flex items-start gap-2 px-3 py-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 font-medium leading-relaxed">
-          <Clock className="w-4 h-4 shrink-0 text-emerald-600 mt-0.5" />
-          <span>
-            Request sent to Admin. Please wait for approval before logging in on this device.
-          </span>
+      {requestSubmitted ? (
+        <div
+          role="status"
+          className="flex items-start gap-2 px-3 py-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 font-medium leading-relaxed"
+        >
+          <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600 mt-0.5" />
+          <span>Device change request sent to Admin. Please wait for approval.</span>
         </div>
       ) : (
         <button
           type="button"
-          disabled={sending}
+          disabled={sending || requestSubmitted}
           onClick={onSendRequest}
           className="w-full min-h-[42px] inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg bg-[#0F5132] hover:bg-[#15803D] disabled:bg-slate-400 text-white text-xs font-semibold transition-colors"
         >

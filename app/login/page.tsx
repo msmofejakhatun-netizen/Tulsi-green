@@ -133,6 +133,8 @@ export default function LoginPage() {
                   setDeviceLock({
                     userId: userRow.id,
                     fullName: userRow.full_name || 'Employee',
+                    phone: userRow.phone || null,
+                    email: userRow.email || null,
                     currentDeviceLabel:
                       userRow.registered_device_label?.trim() || 'Registered Device',
                     pendingRequestId: null,
@@ -173,19 +175,22 @@ export default function LoginPage() {
   }, [resendSeconds]);
 
   const handleSendDeviceChangeRequest = async () => {
-    if (!deviceLock || deviceLock.pendingRequestId) return;
+    if (!deviceLock || deviceLock.pendingRequestId || sendingDeviceReq) return;
     setSendingDeviceReq(true);
     setError(null);
     setInfoMessage(null);
     try {
-      const { id } = await submitDeviceChangeRequest({
-        userId: deviceLock.userId,
+      const res = await submitDeviceChangeRequest({
+        phone: deviceLock.phone || getNormalizedE164Phone() || null,
+        email: deviceLock.email || null,
         deviceId: getOrCreateDeviceId(),
         deviceLabel: getReadableDeviceLabel(),
       });
-      setDeviceLock((prev) => (prev ? { ...prev, pendingRequestId: id } : prev));
-      setInfoMessage(
-        'Request sent to Admin. Please wait for approval before logging in on this device.'
+      if (!res.ok) {
+        throw new Error(res.message || 'Unable to submit device change request.');
+      }
+      setDeviceLock((prev) =>
+        prev ? { ...prev, pendingRequestId: res.requestId || 'submitted' } : prev
       );
     } catch (err) {
       setError(
@@ -239,6 +244,8 @@ export default function LoginPage() {
         setDeviceLock({
           userId: access.user_id,
           fullName: access.full_name || profileRow.full_name || 'Employee',
+          phone: profileRow.phone || getNormalizedE164Phone() || null,
+          email: profileRow.email || null,
           currentDeviceLabel: access.current_device_label || 'Registered Device',
           pendingRequestId: access.pending_request_id || null,
           message:
@@ -319,6 +326,8 @@ export default function LoginPage() {
           setDeviceLock({
             userId: deviceAccess.user_id,
             fullName: deviceAccess.full_name || 'Employee',
+            phone: fullPhone,
+            email: null,
             currentDeviceLabel: deviceAccess.current_device_label || 'Registered Device',
             pendingRequestId: deviceAccess.pending_request_id || null,
             message:

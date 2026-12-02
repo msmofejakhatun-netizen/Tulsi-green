@@ -91,7 +91,7 @@ export async function uploadAdvanceProof(
     .from('advance-proofs')
     .upload(objectPath, fileOrBlob, {
       contentType: check.mimeType,
-      upsert: false,
+      upsert: true,
     });
 
   if (uploadError) {
@@ -104,6 +104,37 @@ export async function uploadAdvanceProof(
   }
 
   return data.publicUrl;
+}
+
+/**
+ * Formats Error instances and Supabase/PostgREST error objects cleanly
+ * so UI banners display exact error.message and error.details.
+ */
+export function formatSupabaseError(err: unknown, fallback: string): string {
+  if (err instanceof Error && err.message) {
+    return err.message;
+  }
+  if (err && typeof err === 'object') {
+    const rec = err as {
+      message?: unknown;
+      details?: unknown;
+      hint?: unknown;
+      code?: unknown;
+    };
+    const parts: string[] = [];
+    if (typeof rec.message === 'string' && rec.message.trim()) {
+      parts.push(rec.message.trim());
+    }
+    if (typeof rec.details === 'string' && rec.details.trim()) {
+      parts.push(rec.details.trim());
+    } else if (typeof rec.hint === 'string' && rec.hint.trim()) {
+      parts.push(rec.hint.trim());
+    }
+    if (parts.length > 0) {
+      return parts.join(' — ');
+    }
+  }
+  return fallback;
 }
 
 export function formatAdvanceDate(dateStr: string): string {

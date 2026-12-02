@@ -2102,6 +2102,88 @@ $$;
 REVOKE ALL ON FUNCTION public.check_user_device_access(text, text, text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.check_user_device_access(text, text, text) TO anon, authenticated;
 
+-- Public/Unauthenticated RPC: safely submit a pending device change request by phone/email
+CREATE OR REPLACE FUNCTION public.submit_device_change_request(
+  p_phone text DEFAULT NULL,
+  p_email text DEFAULT NULL,
+  p_device_id text DEFAULT '',
+  p_device_label text DEFAULT ''
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  u_row record;
+  clean_phone text := regexp_replace(COALESCE(p_phone, ''), '[\s\-()]', '', 'g');
+  clean_email text := lower(trim(COALESCE(p_email, '')));
+  clean_device_id text := trim(COALESCE(p_device_id, ''));
+  clean_device_label text := COALESCE(NULLIF(trim(COALESCE(p_device_label, '')), ''), 'New Device');
+  existing_req_id uuid;
+  inserted_req_id uuid;
+BEGIN
+  IF clean_device_id = '' THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'Missing device identifier.');
+  END IF;
+
+  SELECT id, is_active
+  INTO u_row
+  FROM public.users
+  WHERE (clean_email <> '' AND lower(email) = clean_email)
+     OR (clean_phone <> '' AND regexp_replace(COALESCE(phone, ''), '[\s\-()]', '', 'g') = clean_phone)
+  LIMIT 1;
+
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'Account not found.');
+  END IF;
+
+  IF NOT u_row.is_active THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'Account Inactive — Contact Admin.');
+  END IF;
+
+  SELECT id INTO existing_req_id
+  FROM public.device_change_requests
+  WHERE user_id = u_row.id
+    AND requested_device_id = clean_device_id
+    AND status = 'pending'
+  ORDER BY created_at DESC
+  LIMIT 1;
+
+  IF existing_req_id IS NOT NULL THEN
+    RETURN jsonb_build_object(
+      'ok', true,
+      'request_id', existing_req_id,
+      'already_pending', true,
+      'message', 'Device change request sent to Admin. Please wait for approval.'
+    );
+  END IF;
+
+  INSERT INTO public.device_change_requests (
+    user_id,
+    requested_device_id,
+    requested_device_label,
+    status
+  )
+  VALUES (
+    u_row.id,
+    clean_device_id,
+    left(clean_device_label, 80),
+    'pending'
+  )
+  RETURNING id INTO inserted_req_id;
+
+  RETURN jsonb_build_object(
+    'ok', true,
+    'request_id', inserted_req_id,
+    'message', 'Device change request sent to Admin. Please wait for approval.'
+  );
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.submit_device_change_request(text, text, text, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.submit_device_change_request(text, text, text, text) TO anon, authenticated;
+
 -- Admin RPC: approve or reject a device change request
 CREATE OR REPLACE FUNCTION public.resolve_device_change_request(
   p_request_id uuid,
@@ -2154,6 +2236,7 @@ CREATE TABLE IF NOT EXISTS public.staff_advances (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   organization_id uuid REFERENCES public.organizations(id) ON DELETE CASCADE,
   user_id uuid NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+  branch_id uuid REFERENCES public.branches(id) ON DELETE SET NULL,
   amount numeric(12, 2) NOT NULL CHECK (amount > 0),
   advance_date date NOT NULL DEFAULT CURRENT_DATE,
   deduct_month text NOT NULL CHECK (deduct_month ~ '^\d{4}-\d{2}$'),

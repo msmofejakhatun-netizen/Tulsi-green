@@ -196,6 +196,7 @@ CREATE TABLE IF NOT EXISTS public.staff_advances (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   organization_id uuid REFERENCES public.organizations(id) ON DELETE CASCADE,
   user_id uuid NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+  branch_id uuid REFERENCES public.branches(id) ON DELETE SET NULL,
   amount numeric(12, 2) NOT NULL CHECK (amount > 0),
   advance_date date NOT NULL DEFAULT CURRENT_DATE,
   deduct_month text NOT NULL CHECK (deduct_month ~ '^\d{4}-\d{2}$'),

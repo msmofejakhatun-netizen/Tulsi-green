@@ -27,6 +27,7 @@ import { getDisplayEmpCode, isSafeHttpUrl } from '@/lib/hr-letters';
 import {
   ADVANCE_PAYMENT_MODES,
   formatAdvanceDate,
+  formatSupabaseError,
   getAdvanceStatusStyle,
   getPaymentModeStyle,
   summarizeAdvances,
@@ -39,6 +40,7 @@ import {
 import type {
   AdvancePaymentMode,
   AdvanceStatus,
+  Branch,
   StaffAdvance,
   UserProfile,
 } from '@/types/database';
@@ -56,6 +58,7 @@ export default function AdvancesPanel({
 }: AdvancesPanelProps) {
   const [advances, setAdvances] = useState<StaffAdvance[]>([]);
   const [staffList, setStaffList] = useState<UserProfile[]>([]);
+  const [branches, setBranches] = useState<Branch[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -86,36 +89,99 @@ export default function AdvancesPanel({
     setLoading(true);
     setError(null);
     try {
-      const [advRes, usersRes] = await Promise.all([
+      const [usersRes, branchesRes, joinedAdvRes] = await Promise.all([
+        supabase
+          .from('users')
+          .select('*, branches(id, name)')
+          .order('full_name'),
+        supabase.from('branches').select('*').order('name'),
         supabase
           .from('staff_advances')
           .select(
             '*, users:user_id(id, emp_code, full_name, email, phone, role, designation, branch_id, organization_id, branches(id, name)), approver:approved_by(id, full_name, role)'
           )
-          .order('advance_date', { ascending: false })
           .order('created_at', { ascending: false }),
-        supabase
-          .from('users')
-          .select('*, branches(id, name)')
-          .eq('is_active', true)
-          .order('full_name'),
       ]);
 
-      if (advRes.error) throw advRes.error;
       if (usersRes.error) throw usersRes.error;
+      if (branchesRes.error) throw branchesRes.error;
 
-      setAdvances((advRes.data as StaffAdvance[]) ?? []);
-      const loadedStaff = ((usersRes.data as UserProfile[]) ?? []).filter(
-        (u) => u.role === 'staff' || u.role === 'manager'
+      const allUsers = (usersRes.data as UserProfile[]) ?? [];
+      const loadedBranches = (branchesRes.data as Branch[]) ?? [];
+
+      const userById = new Map<string, UserProfile>(
+        allUsers.map((u) => [u.id, u])
       );
-      setStaffList(loadedStaff);
-      setSelectedUserId((prev) => prev || loadedStaff[0]?.id || '');
+      const branchById = new Map<string, Branch>(
+        loadedBranches.map((b) => [b.id, b])
+      );
+
+      let rawAdvances: StaffAdvance[];
+      if (joinedAdvRes.error) {
+        // Fallback to plain staff_advances query when relational joins fail
+        const plainRes = await supabase
+          .from('staff_advances')
+          .select('*')
+          .order('created_at', { ascending: false });
+
+        if (plainRes.error) throw plainRes.error;
+        rawAdvances = (plainRes.data as StaffAdvance[]) ?? [];
+      } else {
+        rawAdvances = (joinedAdvRes.data as StaffAdvance[]) ?? [];
+      }
+
+      // Enrich every advance with local employee names, codes, and branch names
+      const enrichedAdvances: StaffAdvance[] = rawAdvances.map((adv) => {
+        const localUser = userById.get(adv.user_id) || null;
+        const resolvedBranchId = adv.branch_id || localUser?.branch_id || null;
+        const resolvedBranch =
+          adv.users?.branches ||
+          adv.branches ||
+          localUser?.branches ||
+          (resolvedBranchId ? branchById.get(resolvedBranchId) || null : null);
+
+        const mappedUser = adv.users
+          ? {
+              ...adv.users,
+              branches: resolvedBranch
+                ? { id: resolvedBranch.id, name: resolvedBranch.name }
+                : null,
+            }
+          : localUser
+            ? {
+                id: localUser.id,
+                emp_code: localUser.emp_code,
+                full_name: localUser.full_name,
+                email: localUser.email,
+                phone: localUser.phone,
+                role: localUser.role,
+                designation: localUser.designation,
+                branch_id: localUser.branch_id,
+                organization_id: localUser.organization_id,
+                branches: resolvedBranch
+                  ? { id: resolvedBranch.id, name: resolvedBranch.name }
+                  : null,
+              }
+            : null;
+
+        return {
+          ...adv,
+          branches: resolvedBranch
+            ? { id: resolvedBranch.id, name: resolvedBranch.name }
+            : null,
+          users: mappedUser,
+        };
+      });
+
+      setBranches(loadedBranches);
+      setAdvances(enrichedAdvances);
+      const activeStaff = allUsers.filter(
+        (u) => u.is_active && (u.role === 'staff' || u.role === 'manager')
+      );
+      setStaffList(activeStaff);
+      setSelectedUserId((prev) => prev || activeStaff[0]?.id || '');
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : 'Failed to load staff advances. Run the updated supabase/migration.sql.'
-      );
+      setError(formatSupabaseError(err, 'Unable to load staff advances.'));
     } finally {
       setLoading(false);
     }
@@ -195,6 +261,8 @@ export default function AdvancesPanel({
     try {
       const targetUser = staffList.find((u) => u.id === selectedUserId);
       const orgId = targetUser?.organization_id || currentUser.organization_id || null;
+      const targetBranchId =
+        targetUser?.branch_id || branches[0]?.id || null;
 
       let uploadedPhotoUrl: string | null = null;
       if (proofFile) {
@@ -204,9 +272,9 @@ export default function AdvancesPanel({
         });
       }
 
-      const { error: insertErr } = await supabase.from('staff_advances').insert({
-        organization_id: orgId,
+      const insertPayload: Record<string, unknown> = {
         user_id: selectedUserId,
+        branch_id: targetBranchId,
         amount: Math.round(numericAmount * 100) / 100,
         advance_date: advanceDate || getTodayLocalDate(),
         deduct_month: deductMonth,
@@ -214,9 +282,32 @@ export default function AdvancesPanel({
         reason: reason.trim(),
         photo_url: uploadedPhotoUrl,
         status: 'approved',
-        approved_by: currentUser.id,
         created_by: currentUser.id,
-      });
+        ...(orgId ? { organization_id: orgId } : {}),
+        approved_by: currentUser.id,
+      };
+
+      let { error: insertErr } = await supabase
+        .from('staff_advances')
+        .insert(insertPayload);
+
+      // Retry gracefully if optional columns are absent in live schema cache
+      if (insertErr && insertErr.code === 'PGRST204') {
+        const cleanedPayload = { ...insertPayload };
+        let retried = false;
+        for (const optionalCol of ['approved_by', 'organization_id', 'branch_id']) {
+          if (insertErr.message?.includes(`'${optionalCol}'`)) {
+            delete cleanedPayload[optionalCol];
+            retried = true;
+          }
+        }
+        if (retried) {
+          const retryRes = await supabase
+            .from('staff_advances')
+            .insert(cleanedPayload);
+          insertErr = retryRes.error;
+        }
+      }
 
       if (insertErr) throw insertErr;
 
@@ -230,7 +321,7 @@ export default function AdvancesPanel({
       await loadData();
       onAdvancesUpdated?.();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to save advance entry.');
+      setError(formatSupabaseError(err, 'Unable to save advance entry.'));
     } finally {
       setSubmitting(false);
     }
@@ -253,10 +344,28 @@ export default function AdvancesPanel({
         updatePayload.approved_by = currentUser.id;
       }
 
-      const { error: updateErr } = await supabase
+      let { error: updateErr } = await supabase
         .from('staff_advances')
         .update(updatePayload)
         .eq('id', adv.id);
+
+      if (updateErr && updateErr.code === 'PGRST204') {
+        const cleanedUpdate = { ...updatePayload };
+        let retried = false;
+        for (const optionalCol of ['approved_by', 'updated_at']) {
+          if (updateErr.message?.includes(`'${optionalCol}'`)) {
+            delete cleanedUpdate[optionalCol];
+            retried = true;
+          }
+        }
+        if (retried) {
+          const retryRes = await supabase
+            .from('staff_advances')
+            .update(cleanedUpdate)
+            .eq('id', adv.id);
+          updateErr = retryRes.error;
+        }
+      }
 
       if (updateErr) throw updateErr;
 
@@ -273,7 +382,7 @@ export default function AdvancesPanel({
       await loadData();
       onAdvancesUpdated?.();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to update advance status.');
+      setError(formatSupabaseError(err, 'Unable to update advance status.'));
     } finally {
       setBusyId(null);
     }
@@ -294,7 +403,7 @@ export default function AdvancesPanel({
       await loadData();
       onAdvancesUpdated?.();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to delete advance entry.');
+      setError(formatSupabaseError(err, 'Unable to delete advance entry.'));
     } finally {
       setBusyId(null);
     }

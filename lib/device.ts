@@ -161,33 +161,50 @@ export async function syncRegisteredDeviceLabel(
   }
 }
 
+export interface SubmitDeviceRequestResult {
+  ok: boolean;
+  request_id?: string | null;
+  id?: string | null;
+  message?: string;
+  error?: string;
+}
+
 /**
- * Submits a pending device change request (`status = 'pending'`) for Admin/Manager review.
+ * Submits a pending device change request (`status = 'pending'`) via server-side RPC
+ * so unauthenticated users blocked at login can safely request device approval.
  */
 export async function submitDeviceChangeRequest(params: {
-  userId: string;
+  phone?: string | null;
+  email?: string | null;
   deviceId?: string;
   deviceLabel?: string;
-}): Promise<{ id: string }> {
+}): Promise<{ ok: boolean; requestId: string; message?: string }> {
   const deviceId = (params.deviceId || getOrCreateDeviceId()).trim();
   const deviceLabel = (params.deviceLabel || getReadableDeviceLabel()).trim().slice(0, 80);
 
-  const { data, error } = await supabase
-    .from('device_change_requests')
-    .insert({
-      user_id: params.userId,
-      requested_device_id: deviceId,
-      requested_device_label: deviceLabel || 'New Device',
-      status: 'pending',
-    })
-    .select('id')
-    .single();
+  const { data, error } = await supabase.rpc('submit_device_change_request', {
+    p_phone: params.phone?.trim() || null,
+    p_email: params.email?.trim().toLowerCase() || null,
+    p_device_id: deviceId,
+    p_device_label: deviceLabel || 'New Device',
+  });
 
-  if (error || !data) {
-    throw new Error(error?.message || 'Unable to submit device change request.');
+  if (error) {
+    throw new Error(error.message || 'Unable to submit device change request.');
   }
 
-  return { id: (data as { id: string }).id };
+  const parsed = (data as SubmitDeviceRequestResult | null) ?? null;
+  if (!parsed || parsed.ok !== true) {
+    throw new Error(
+      parsed?.error || parsed?.message || 'Unable to submit device change request.'
+    );
+  }
+
+  return {
+    ok: true,
+    requestId: parsed.request_id || parsed.id || 'submitted',
+    message: parsed.message,
+  };
 }
 
 /**

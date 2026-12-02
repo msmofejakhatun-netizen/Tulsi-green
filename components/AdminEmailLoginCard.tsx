@@ -55,19 +55,22 @@ export default function AdminEmailLoginCard({
   const [deviceLock, setDeviceLock] = useState<DeviceLockState | null>(null);
 
   const handleSendDeviceChangeRequest = async () => {
-    if (!deviceLock || deviceLock.pendingRequestId) return;
+    if (!deviceLock || deviceLock.pendingRequestId || sendingDeviceReq) return;
     setSendingDeviceReq(true);
     setError(null);
     setInfoMessage(null);
     try {
-      const { id } = await submitDeviceChangeRequest({
-        userId: deviceLock.userId,
+      const res = await submitDeviceChangeRequest({
+        email: deviceLock.email || email.trim().toLowerCase() || null,
+        phone: deviceLock.phone || null,
         deviceId: getOrCreateDeviceId(),
         deviceLabel: getReadableDeviceLabel(),
       });
-      setDeviceLock((prev) => (prev ? { ...prev, pendingRequestId: id } : prev));
-      setInfoMessage(
-        'Request sent to Admin. Please wait for approval before logging in on this device.'
+      if (!res.ok) {
+        throw new Error(res.message || 'Unable to submit device change request.');
+      }
+      setDeviceLock((prev) =>
+        prev ? { ...prev, pendingRequestId: res.requestId || 'submitted' } : prev
       );
     } catch (err) {
       setError(
@@ -157,6 +160,8 @@ export default function AdminEmailLoginCard({
           setDeviceLock({
             userId: access.user_id,
             fullName: access.full_name || profileRow.full_name || 'Administrator',
+            email: profileRow.email || cleanEmail,
+            phone: profileRow.phone || null,
             currentDeviceLabel: access.current_device_label || 'Registered Device',
             pendingRequestId: access.pending_request_id || null,
             message:
