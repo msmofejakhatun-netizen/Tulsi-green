@@ -146,32 +146,35 @@ export default function AdminEmailLoginCard({
         throw new Error('Account Inactive — Contact Admin.');
       }
 
-      // Enforce device binding before completing Admin/Manager email login
-      const deviceId = getOrCreateDeviceId();
-      const access = await checkUserDeviceAccess({
-        email: profileRow.email,
-        phone: profileRow.phone,
-        deviceId,
-      });
+      // Enforce device binding before completing Admin/Manager email login (skip for admin)
+      const userRole = profileRow.role as UserRole;
+      if (userRole !== 'admin') {
+        const deviceId = getOrCreateDeviceId();
+        const access = await checkUserDeviceAccess({
+          email: profileRow.email,
+          phone: profileRow.phone,
+          deviceId,
+        });
 
-      if (!access.ok) {
-        await supabase.auth.signOut();
-        if (access.reason === 'device_mismatch' && access.user_id) {
-          setDeviceLock({
-            userId: access.user_id,
-            fullName: access.full_name || profileRow.full_name || 'Administrator',
-            email: profileRow.email || cleanEmail,
-            phone: profileRow.phone || null,
-            currentDeviceLabel: access.current_device_label || 'Registered Device',
-            pendingRequestId: access.pending_request_id || null,
-            message:
-              access.message ||
-              'This account is locked to another device. Send a device change request to Admin.',
-          });
-          setSubmitting(false);
-          return;
+        if (!access.ok) {
+          await supabase.auth.signOut();
+          if (access.reason === 'device_mismatch' && access.user_id) {
+            setDeviceLock({
+              userId: access.user_id,
+              fullName: access.full_name || profileRow.full_name || 'Administrator',
+              email: profileRow.email || cleanEmail,
+              phone: profileRow.phone || null,
+              currentDeviceLabel: access.current_device_label || 'Registered Device',
+              pendingRequestId: access.pending_request_id || null,
+              message:
+                access.message ||
+                'This account is locked to another device. Send a device change request to Admin.',
+            });
+            setSubmitting(false);
+            return;
+          }
+          throw new Error(access.message || 'Device verification failed.');
         }
-        throw new Error(access.message || 'Device verification failed.');
       }
 
       await syncRegisteredDeviceLabel(
@@ -179,7 +182,6 @@ export default function AdminEmailLoginCard({
         profileRow.registered_device_label
       );
 
-      const userRole = profileRow.role as UserRole;
       if (userRole === 'admin') {
         if (onSuccess) {
           onSuccess();

@@ -69,17 +69,8 @@ export async function POST(req: NextRequest) {
   }
 
   const webhookUrl = webhookRaw ? validateWebhookUrl(webhookRaw) : null;
-  if (!webhookUrl) {
-    return NextResponse.json(
-      {
-        error:
-          'Custom WhatsApp OTP webhook URL is missing or invalid. Configure VITE_WHATSAPP_OTP_WEBHOOK_URL with a valid public HTTPS endpoint.',
-      },
-      { status: 400 }
-    );
-  }
 
-  let body: { action?: string; phone?: string; otp?: string };
+  let body: { action?: string; phone?: string; otp?: string; device_id?: string };
   try {
     body = await req.json();
   } catch {
@@ -101,6 +92,16 @@ export async function POST(req: NextRequest) {
   });
 
   if (action === 'send') {
+    if (!webhookUrl) {
+      return NextResponse.json(
+        {
+          error:
+            'Custom WhatsApp OTP webhook URL is missing or invalid. Configure VITE_WHATSAPP_OTP_WEBHOOK_URL with a valid public HTTPS endpoint.',
+        },
+        { status: 400 }
+      );
+    }
+
     const { data, error } = await supabase.rpc('create_custom_otp', {
       p_phone: cleanedPhone,
       p_channel: 'whatsapp',
@@ -159,6 +160,99 @@ export async function POST(req: NextRequest) {
       ok: true,
       message: 'WhatsApp OTP sent.',
       expires_at: result.expires_at,
+    });
+  }
+
+  if (action === 'mint_verified_session') {
+    const otp = String(body.otp || '').trim();
+    const deviceId = String(body.device_id || '').trim();
+    if (!OTP_REGEX.test(otp)) {
+      return NextResponse.json(
+        { error: 'Enter the 6-digit OTP code.' },
+        { status: 400 }
+      );
+    }
+
+    if (!serviceRoleKey) {
+      return NextResponse.json(
+        {
+          error:
+            'OTP verified, but Supabase session minting requires SUPABASE_SERVICE_ROLE_KEY on the server or token_hash returned by verify_whatsapp_otp.',
+        },
+        { status: 422 }
+      );
+    }
+
+    const adminClient = createClient(supabaseUrl, serviceRoleKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+
+    const tenMinutesAgo = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+    const { data: otpRows } = await adminClient
+      .from('otp_verifications')
+      .select('id, phone, otp_code, verified, attempts, created_at')
+      .eq('phone', cleanedPhone)
+      .eq('otp_code', otp)
+      .eq('verified', true)
+      .lt('attempts', 99)
+      .gte('created_at', tenMinutesAgo)
+      .order('created_at', { ascending: false })
+      .limit(1);
+
+    if (!otpRows || otpRows.length === 0) {
+      return NextResponse.json(
+        { error: 'Verified OTP record not found or expired. Please request a new OTP.' },
+        { status: 401 }
+      );
+    }
+
+    const { data: userRows } = await adminClient
+      .from('users')
+      .select('id, email, is_active, phone, registered_device_id')
+      .eq('is_active', true);
+
+    const matchedUser = (userRows || []).find(
+      (u) => String(u.phone || '').replace(/[\s\-()]/g, '') === cleanedPhone
+    );
+
+    if (!matchedUser?.email) {
+      return NextResponse.json(
+        { error: 'Active employee profile not found for this phone number.' },
+        { status: 404 }
+      );
+    }
+
+    const boundDeviceId = String(matchedUser.registered_device_id || '').trim();
+    if (boundDeviceId && deviceId && boundDeviceId !== deviceId) {
+      return NextResponse.json(
+        { error: 'This account is locked to another device.' },
+        { status: 403 }
+      );
+    }
+
+    const { data: linkData, error: linkErr } = await adminClient.auth.admin.generateLink({
+      type: 'magiclink',
+      email: matchedUser.email,
+    });
+
+    const tokenHash = linkData?.properties?.hashed_token;
+    if (linkErr || !tokenHash) {
+      return NextResponse.json(
+        { error: linkErr?.message || 'Unable to generate session link.' },
+        { status: 500 }
+      );
+    }
+
+    // Mark verified OTP record as consumed to prevent session-mint replay
+    await adminClient
+      .from('otp_verifications')
+      .update({ attempts: 99 })
+      .eq('id', otpRows[0].id);
+
+    return NextResponse.json({
+      ok: true,
+      token_hash: tokenHash,
+      email: matchedUser.email,
     });
   }
 
@@ -222,7 +316,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       {
         error:
-          'OTP verified in otp_verifications, but Supabase session minting requires SUPABASE_SERVICE_ROLE_KEY on the server or native Supabase Twilio WhatsApp Auth (leave VITE_WHATSAPP_OTP_WEBHOOK_URL blank).',
+          'OTP verified in otp_verifications, but Supabase session minting requires SUPABASE_SERVICE_ROLE_KEY on the server or native Supabase Twilio WhatsApp Auth.',
       },
       { status: 422 }
     );

@@ -133,11 +133,11 @@ export default function AuthGuard({
         return;
       }
 
-      // Enforce single-device binding on active sessions across accounts
+      // Enforce single-device binding on active sessions (skip for admin)
       const currentDeviceId = getOrCreateDeviceId();
       const boundDeviceId = typedProfile.registered_device_id?.trim() || '';
 
-      if (boundDeviceId && currentDeviceId && boundDeviceId !== currentDeviceId) {
+      if (typedProfile.role !== 'admin' && boundDeviceId && currentDeviceId && boundDeviceId !== currentDeviceId) {
         await supabase.auth.signOut();
         if (hasInlineLogin) {
           setProfile(null);
@@ -150,7 +150,7 @@ export default function AuthGuard({
         return;
       }
 
-      if (!boundDeviceId && currentDeviceId) {
+      if (typedProfile.role !== 'admin' && !boundDeviceId && currentDeviceId) {
         try {
           const access = await checkUserDeviceAccess({
             email: typedProfile.email,

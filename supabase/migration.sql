@@ -331,6 +331,115 @@ BEGIN
 END;
 $$;
 
+-- Device-aware WhatsApp OTP verification RPC (called directly from login screen)
+CREATE OR REPLACE FUNCTION public.verify_whatsapp_otp(
+  p_phone text,
+  p_otp_code text,
+  p_device_id text DEFAULT '',
+  p_device_label text DEFAULT ''
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  cleaned text := regexp_replace(COALESCE(p_phone, ''), '[\s\-()]', '', 'g');
+  clean_device_id text := trim(COALESCE(p_device_id, ''));
+  clean_device_label text := COALESCE(NULLIF(trim(COALESCE(p_device_label, '')), ''), 'Registered Device');
+  otp_row record;
+  target_user record;
+  pending_req uuid;
+BEGIN
+  SELECT * INTO otp_row
+  FROM public.otp_verifications
+  WHERE phone = cleaned AND channel = 'whatsapp' AND verified = false
+  ORDER BY created_at DESC
+  LIMIT 1;
+
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'No active OTP found. Please request a new code.');
+  END IF;
+
+  IF otp_row.attempts >= 5 THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'Too many failed OTP attempts. Please request a new code.');
+  END IF;
+
+  IF otp_row.expires_at < now() THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'OTP has expired. Please request a new code.');
+  END IF;
+
+  IF otp_row.otp_code <> trim(COALESCE(p_otp_code, '')) THEN
+    UPDATE public.otp_verifications SET attempts = attempts + 1 WHERE id = otp_row.id;
+    RETURN jsonb_build_object('ok', false, 'error', 'Invalid 6-digit OTP code.');
+  END IF;
+
+  SELECT id, full_name, email, role, is_active, onboarding_status, registered_device_id, registered_device_label
+  INTO target_user
+  FROM public.users
+  WHERE regexp_replace(COALESCE(phone, ''), '[\s\-()]', '', 'g') = cleaned
+  LIMIT 1;
+
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'Account not found.');
+  END IF;
+
+  IF target_user.onboarding_status = 'pending' THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'Your onboarding application is pending Admin verification & approval.');
+  END IF;
+
+  IF target_user.onboarding_status = 'rejected' THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'Your onboarding application was declined. Please contact HR.');
+  END IF;
+
+  IF NOT target_user.is_active THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'Account Inactive — Contact Admin.');
+  END IF;
+
+  UPDATE public.otp_verifications SET verified = true WHERE id = otp_row.id;
+
+  IF lower(COALESCE(target_user.role, '')) <> 'admin' AND clean_device_id <> '' THEN
+    IF target_user.registered_device_id IS NULL OR btrim(target_user.registered_device_id) = '' THEN
+      UPDATE public.users
+      SET
+        registered_device_id = clean_device_id,
+        registered_device_label = left(clean_device_label, 80)
+      WHERE id = target_user.id;
+    ELSIF target_user.registered_device_id <> clean_device_id THEN
+      SELECT id INTO pending_req
+      FROM public.device_change_requests
+      WHERE user_id = target_user.id
+        AND requested_device_id = clean_device_id
+        AND status = 'pending'
+      ORDER BY created_at DESC
+      LIMIT 1;
+
+      RETURN jsonb_build_object(
+        'ok', false,
+        'reason', 'device_mismatch',
+        'user_id', target_user.id,
+        'full_name', target_user.full_name,
+        'email', target_user.email,
+        'current_device_label', COALESCE(NULLIF(target_user.registered_device_label, ''), 'Registered Device'),
+        'pending_request_id', pending_req,
+        'message', 'This account is locked to another device. Send a device change request to Admin.'
+      );
+    END IF;
+  END IF;
+
+  RETURN jsonb_build_object(
+    'ok', true,
+    'user_id', target_user.id,
+    'email', target_user.email,
+    'role', target_user.role,
+    'full_name', target_user.full_name
+  );
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.verify_whatsapp_otp(text, text, text, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.verify_whatsapp_otp(text, text, text, text) TO anon, authenticated;
+
 -- ============================================================================
 -- 8. ROW LEVEL SECURITY (RLS) POLICIES
 -- ============================================================================
@@ -2054,7 +2163,16 @@ BEGIN
     RETURN jsonb_build_object('ok', false, 'reason', 'inactive', 'message', 'Account Inactive — Contact Admin.');
   END IF;
 
-  -- First login binds the device automatically
+  -- First login binds the device automatically or if not admin
+  IF lower(COALESCE(u_row.role, '')) = 'admin' THEN
+    RETURN jsonb_build_object(
+      'ok', true,
+      'user_id', u_row.id,
+      'role', u_row.role,
+      'device_bound', true
+    );
+  END IF;
+
   IF u_row.registered_device_id IS NULL OR btrim(u_row.registered_device_id) = '' THEN
     UPDATE public.users
     SET registered_device_id = p_device_id

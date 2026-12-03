@@ -41,7 +41,7 @@ export default function RootEntryPage() {
               const { getOrCreateDeviceId } = await import('@/lib/device');
               const currentDeviceId = getOrCreateDeviceId();
               const boundId = (userRow.registered_device_id || '').trim();
-              if (boundId && currentDeviceId && boundId !== currentDeviceId) {
+              if (userRow.role !== 'admin' && boundId && currentDeviceId && boundId !== currentDeviceId) {
                 await supabase.auth.signOut();
                 router.replace('/login?reason=device_mismatch');
                 return;

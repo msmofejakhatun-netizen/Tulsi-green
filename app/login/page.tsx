@@ -296,77 +296,108 @@ export default function LoginPage() {
     setSubmitting(true);
 
     try {
-      // Verify phone is registered & active in public.users before dispatching WhatsApp OTP
+      // Optional pre-check: block unregistered or inactive accounts before dispatching OTP
       const { data: eligibility, error: rpcError } = await supabase.rpc(
         'check_phone_login_eligible',
         { p_phone: fullPhone }
       );
 
-      if (rpcError) {
-        throw new Error(
-          `Phone eligibility check failed: ${rpcError.message}. Ensure supabase/migration.sql has been executed.`
-        );
+      if (!rpcError && eligibility) {
+        const status = eligibility as { registered?: boolean; is_active?: boolean };
+        if (!status.registered) {
+          throw new Error('This phone number is not registered. Contact your administrator.');
+        }
+        if (!status.is_active) {
+          throw new Error('Account Inactive — Contact Admin.');
+        }
       }
 
-      const status = eligibility as { registered?: boolean; is_active?: boolean } | null;
-      if (!status?.registered) {
-        throw new Error('This phone number is not registered. Contact your administrator.');
-      }
-      if (!status.is_active) {
-        throw new Error('Account Inactive — Contact Admin.');
-      }
+      // Primary flow: invoke Supabase Edge Function `send-whatsapp-otp`
+      const { data: fnData, error: fnError } = await supabase.functions.invoke(
+        'send-whatsapp-otp',
+        {
+          body: { phone: fullPhone },
+        }
+      );
 
-      // Check single-device lock before sending WhatsApp OTP
-      const deviceAccess = await checkUserDeviceAccess({
-        phone: fullPhone,
-        deviceId: getOrCreateDeviceId(),
-      });
-      if (!deviceAccess.ok) {
-        if (deviceAccess.reason === 'device_mismatch' && deviceAccess.user_id) {
+      let sentMessage = `6-digit WhatsApp OTP sent to ${fullPhone}.`;
+
+      if (fnError) {
+        let edgeErrorMsg = fnError.message || 'Unable to send WhatsApp OTP.';
+        const ctx = (fnError as { context?: unknown }).context;
+        if (ctx && typeof (ctx as Response).json === 'function') {
+          try {
+            const errBody = (await (ctx as Response).clone().json()) as {
+              error?: string;
+              message?: string;
+            };
+            if (errBody?.error || errBody?.message) {
+              edgeErrorMsg = errBody.error || errBody.message || edgeErrorMsg;
+            }
+          } catch {
+            // Non-JSON error response from Edge Function
+          }
+        }
+
+        if (customWhatsappWebhook) {
+          const res = await fetch('/api/auth/whatsapp-otp', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'send', phone: fullPhone, channel: 'whatsapp' }),
+          });
+          const payload = (await res.json()) as {
+            ok?: boolean;
+            error?: string;
+            message?: string;
+          };
+          if (!res.ok || !payload.ok) {
+            throw new Error(payload.error || edgeErrorMsg);
+          }
+          if (payload.message) sentMessage = payload.message;
+        } else {
+          throw new Error(edgeErrorMsg);
+        }
+      } else if (fnData && typeof fnData === 'object') {
+        const parsed = fnData as {
+          ok?: boolean;
+          reason?: string;
+          error?: string;
+          message?: string;
+          user_id?: string;
+          full_name?: string;
+          current_device_label?: string;
+          pending_request_id?: string | null;
+        };
+
+        if (parsed.reason === 'device_mismatch') {
           setDeviceLock({
-            userId: deviceAccess.user_id,
-            fullName: deviceAccess.full_name || 'Employee',
+            userId: parsed.user_id || '',
+            fullName: parsed.full_name || 'Employee',
             phone: fullPhone,
             email: null,
-            currentDeviceLabel: deviceAccess.current_device_label || 'Registered Device',
-            pendingRequestId: deviceAccess.pending_request_id || null,
+            currentDeviceLabel: parsed.current_device_label || 'Registered Device',
+            pendingRequestId: parsed.pending_request_id || null,
             message:
-              deviceAccess.message ||
+              parsed.message ||
+              parsed.error ||
               'This account is locked to another device. Send a device change request to Admin.',
           });
           return;
         }
-        throw new Error(deviceAccess.message || 'Unable to verify device access.');
-      }
 
-      if (customWhatsappWebhook) {
-        const res = await fetch('/api/auth/whatsapp-otp', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'send', phone: fullPhone, channel: 'whatsapp' }),
-        });
-        const payload = (await res.json()) as { ok?: boolean; error?: string };
-        if (!res.ok || !payload.ok) {
-          throw new Error(payload.error || 'Failed to send WhatsApp OTP.');
+        if (parsed.ok === false || (parsed.error && parsed.ok !== true)) {
+          throw new Error(parsed.error || parsed.message || 'Unable to send WhatsApp OTP.');
         }
-      } else {
-        const { error: otpError } = await supabase.auth.signInWithOtp({
-          phone: fullPhone,
-          options: {
-            shouldCreateUser: false,
-            channel: 'whatsapp',
-          },
-        });
 
-        if (otpError) {
-          throw new Error(otpError.message);
+        if (parsed.message) {
+          sentMessage = parsed.message;
         }
       }
 
       setOtpStep('verify');
       setOtpDigits(['', '', '', '', '', '']);
       setResendSeconds(30);
-      setInfoMessage(`6-digit WhatsApp OTP sent to ${fullPhone}.`);
+      setInfoMessage(sentMessage);
       setTimeout(() => otpInputRefs.current[0]?.focus(), 50);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to send WhatsApp OTP.');
@@ -430,56 +461,194 @@ export default function LoginPage() {
     }
 
     const fullPhone = getNormalizedE164Phone();
+    const deviceId = getOrCreateDeviceId();
+    const deviceLabel = getReadableDeviceLabel();
     setSubmitting(true);
 
     try {
+      const { data: rpcData, error: rpcError } = await supabase.rpc(
+        'verify_whatsapp_otp',
+        {
+          p_phone: fullPhone,
+          p_otp_code: token,
+          p_device_id: deviceId,
+          p_device_label: deviceLabel,
+        }
+      );
+
+      // Optional fallback to server webhook verification route if verify_whatsapp_otp RPC is not deployed
+      if (rpcError) {
+        const isMissingRpc =
+          rpcError.code === 'PGRST202' ||
+          rpcError.code === '42883' ||
+          rpcError.message?.toLowerCase().includes('could not find the function');
+
+        if (isMissingRpc && customWhatsappWebhook) {
+          const res = await fetch('/api/auth/whatsapp-otp', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              action: 'verify',
+              phone: fullPhone,
+              otp: token,
+              channel: 'whatsapp',
+            }),
+          });
+          const payload = (await res.json()) as {
+            ok?: boolean;
+            token_hash?: string;
+            error?: string;
+          };
+          if (!res.ok || !payload.ok || !payload.token_hash) {
+            throw new Error(payload.error || 'Invalid or expired WhatsApp OTP.');
+          }
+          const { data: sessionData, error: verifyLinkErr } = await supabase.auth.verifyOtp({
+            token_hash: payload.token_hash,
+            type: 'magiclink',
+          });
+          if (verifyLinkErr || !sessionData.user) {
+            throw new Error(verifyLinkErr?.message || 'Unable to establish Supabase session.');
+          }
+          await completeRoleRedirect(sessionData.user.id);
+          return;
+        }
+
+        throw new Error(rpcError.message || 'WhatsApp OTP verification failed.');
+      }
+
+      const verifyResult = (rpcData as {
+        ok?: boolean;
+        reason?: string;
+        error?: string;
+        message?: string;
+        user_id?: string;
+        role?: UserRole;
+        email?: string | null;
+        full_name?: string | null;
+        current_device_label?: string | null;
+        pending_request_id?: string | null;
+        token_hash?: string | null;
+        hashed_token?: string | null;
+        access_token?: string | null;
+        refresh_token?: string | null;
+      } | null) ?? null;
+
+      if (!verifyResult || verifyResult.ok !== true) {
+        if (
+          verifyResult?.reason === 'device_mismatch' ||
+          Boolean(verifyResult?.pending_request_id)
+        ) {
+          setDeviceLock({
+            userId: verifyResult?.user_id || '',
+            fullName: verifyResult?.full_name || 'Employee',
+            phone: fullPhone,
+            email: verifyResult?.email || null,
+            currentDeviceLabel:
+              verifyResult?.current_device_label || 'Registered Device',
+            pendingRequestId: verifyResult?.pending_request_id || null,
+            message:
+              verifyResult?.message ||
+              verifyResult?.error ||
+              'This account is locked to another device. Send a device change request to Admin.',
+          });
+          setSubmitting(false);
+          return;
+        }
+
+        throw new Error(
+          verifyResult?.error ||
+            verifyResult?.message ||
+            'Invalid or expired 6-digit WhatsApp OTP.'
+        );
+      }
+
+      // Establish Supabase Auth session cleanly from RPC response tokens or server minting
       let verifiedUserId: string | undefined;
 
-      if (customWhatsappWebhook) {
-        const res = await fetch('/api/auth/whatsapp-otp', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            action: 'verify',
-            phone: fullPhone,
-            otp: token,
-            channel: 'whatsapp',
-          }),
-        });
-
-        const payload = (await res.json()) as {
-          ok?: boolean;
-          token_hash?: string;
-          error?: string;
-        };
-
-        if (!res.ok || !payload.ok || !payload.token_hash) {
-          throw new Error(payload.error || 'Invalid or expired WhatsApp OTP.');
-        }
-
-        const { data: sessionData, error: verifyLinkErr } = await supabase.auth.verifyOtp({
-          token_hash: payload.token_hash,
-          type: 'magiclink',
-        });
-
+      const tokenHash = verifyResult.token_hash || verifyResult.hashed_token;
+      if (tokenHash) {
+        const { data: sessionData, error: verifyLinkErr } =
+          await supabase.auth.verifyOtp({
+            token_hash: tokenHash,
+            type: 'magiclink',
+          });
         if (verifyLinkErr || !sessionData.user) {
-          throw new Error(verifyLinkErr?.message || 'Unable to establish Supabase session.');
+          throw new Error(
+            verifyLinkErr?.message || 'Unable to establish Supabase session.'
+          );
         }
-
+        verifiedUserId = sessionData.user.id;
+      } else if (verifyResult.access_token && verifyResult.refresh_token) {
+        const { data: sessionData, error: setSessionErr } =
+          await supabase.auth.setSession({
+            access_token: verifyResult.access_token,
+            refresh_token: verifyResult.refresh_token,
+          });
+        if (setSessionErr || !sessionData.user) {
+          throw new Error(
+            setSessionErr?.message || 'Unable to establish Supabase session.'
+          );
+        }
         verifiedUserId = sessionData.user.id;
       } else {
-        // Supabase GoTrue /verify endpoint uses mobile verification type 'sms' for WhatsApp channel OTPs
-        const { data: verifyData, error: verifyError } = await supabase.auth.verifyOtp({
-          phone: fullPhone,
-          token,
-          type: 'sms',
-        });
+        const {
+          data: { session: existingSession },
+        } = await supabase.auth.getSession();
 
-        if (verifyError || !verifyData.user) {
-          throw new Error(verifyError?.message || 'Invalid or expired 6-digit WhatsApp OTP.');
+        if (existingSession?.user) {
+          verifiedUserId = existingSession.user.id;
+        } else {
+          // Request magiclink session minting from server when SUPABASE_SERVICE_ROLE_KEY is configured
+          const mintRes = await fetch('/api/auth/whatsapp-otp', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              action: 'mint_verified_session',
+              phone: fullPhone,
+              otp: token,
+              device_id: deviceId,
+            }),
+          });
+          const mintPayload = (await mintRes.json()) as {
+            ok?: boolean;
+            token_hash?: string;
+            error?: string;
+          };
+
+          if (mintRes.ok && mintPayload.ok && mintPayload.token_hash) {
+            const { data: sessionData, error: verifyLinkErr } =
+              await supabase.auth.verifyOtp({
+                token_hash: mintPayload.token_hash,
+                type: 'magiclink',
+              });
+            if (verifyLinkErr || !sessionData.user) {
+              throw new Error(
+                verifyLinkErr?.message || 'Unable to establish Supabase session.'
+              );
+            }
+            verifiedUserId = sessionData.user.id;
+          } else {
+            // Fallback check for native Supabase Twilio WhatsApp OTP session
+            const { data: smsVerifyData, error: smsVerifyError } =
+              await supabase.auth.verifyOtp({
+                phone: fullPhone,
+                token,
+                type: 'sms',
+              });
+            if (smsVerifyError || !smsVerifyData.user) {
+              throw new Error(
+                mintPayload?.error ||
+                  smsVerifyError?.message ||
+                  'OTP verified, but unable to start Supabase Auth session.'
+              );
+            }
+            verifiedUserId = smsVerifyData.user.id;
+          }
         }
+      }
 
-        verifiedUserId = verifyData.user.id;
+      if (!verifiedUserId) {
+        throw new Error('Unable to identify verified user session.');
       }
 
       await completeRoleRedirect(verifiedUserId);
