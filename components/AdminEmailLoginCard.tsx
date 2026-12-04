@@ -146,9 +146,9 @@ export default function AdminEmailLoginCard({
         throw new Error('Account Inactive — Contact Admin.');
       }
 
-      // Enforce device binding before completing Admin/Manager email login (skip for admin)
-      const userRole = profileRow.role as UserRole;
-      if (userRole !== 'admin') {
+      // Enforce device binding ONLY for staff accounts (never for admin)
+      const normalizedRole = String(profileRow.role || '').trim().toLowerCase() as UserRole;
+      if (normalizedRole === 'staff') {
         const deviceId = getOrCreateDeviceId();
         const access = await checkUserDeviceAccess({
           email: profileRow.email,
@@ -161,7 +161,7 @@ export default function AdminEmailLoginCard({
           if (access.reason === 'device_mismatch' && access.user_id) {
             setDeviceLock({
               userId: access.user_id,
-              fullName: access.full_name || profileRow.full_name || 'Administrator',
+              fullName: access.full_name || profileRow.full_name || 'Employee',
               email: profileRow.email || cleanEmail,
               phone: profileRow.phone || null,
               currentDeviceLabel: access.current_device_label || 'Registered Device',
@@ -175,14 +175,14 @@ export default function AdminEmailLoginCard({
           }
           throw new Error(access.message || 'Device verification failed.');
         }
+
+        await syncRegisteredDeviceLabel(
+          profileRow.id,
+          profileRow.registered_device_label
+        );
       }
 
-      await syncRegisteredDeviceLabel(
-        profileRow.id,
-        profileRow.registered_device_label
-      );
-
-      if (userRole === 'admin') {
+      if (normalizedRole === 'admin') {
         if (onSuccess) {
           onSuccess();
         } else {
@@ -191,7 +191,7 @@ export default function AdminEmailLoginCard({
         return;
       }
 
-      if (userRole === 'manager') {
+      if (normalizedRole === 'manager') {
         router.replace('/manager');
         return;
       }

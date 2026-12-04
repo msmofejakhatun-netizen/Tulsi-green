@@ -398,7 +398,7 @@ BEGIN
 
   UPDATE public.otp_verifications SET verified = true WHERE id = otp_row.id;
 
-  IF lower(COALESCE(target_user.role, '')) <> 'admin' AND clean_device_id <> '' THEN
+  IF lower(COALESCE(target_user.role, '')) = 'staff' AND clean_device_id <> '' THEN
     IF target_user.registered_device_id IS NULL OR btrim(target_user.registered_device_id) = '' THEN
       UPDATE public.users
       SET
@@ -2163,8 +2163,8 @@ BEGIN
     RETURN jsonb_build_object('ok', false, 'reason', 'inactive', 'message', 'Account Inactive — Contact Admin.');
   END IF;
 
-  -- First login binds the device automatically or if not admin
-  IF lower(COALESCE(u_row.role, '')) = 'admin' THEN
+  -- Device lock applies ONLY to staff accounts (never locks admin or non-staff accounts)
+  IF lower(COALESCE(u_row.role, '')) <> 'staff' THEN
     RETURN jsonb_build_object(
       'ok', true,
       'user_id', u_row.id,

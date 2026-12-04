@@ -125,28 +125,34 @@ export default function LoginPage() {
               await supabase.auth.signOut();
               if (active) setError('Account Inactive — Contact Admin.');
             } else {
-              const currentDeviceId = getOrCreateDeviceId();
-              const boundId = (userRow.registered_device_id || '').trim();
-              if (boundId && currentDeviceId && boundId !== currentDeviceId) {
-                await supabase.auth.signOut();
-                if (active) {
-                  setDeviceLock({
-                    userId: userRow.id,
-                    fullName: userRow.full_name || 'Employee',
-                    phone: userRow.phone || null,
-                    email: userRow.email || null,
-                    currentDeviceLabel:
-                      userRow.registered_device_label?.trim() || 'Registered Device',
-                    pendingRequestId: null,
-                    message:
-                      'This account is locked to another device. Send a device change request to Admin.',
-                  });
+              const normalizedRole = String(userRow.role || '').trim().toLowerCase();
+              const isStaff = normalizedRole === 'staff';
+
+              if (isStaff) {
+                const currentDeviceId = getOrCreateDeviceId();
+                const boundId = (userRow.registered_device_id || '').trim();
+                if (boundId && currentDeviceId && boundId !== currentDeviceId) {
+                  await supabase.auth.signOut();
+                  if (active) {
+                    setDeviceLock({
+                      userId: userRow.id,
+                      fullName: userRow.full_name || 'Employee',
+                      phone: userRow.phone || null,
+                      email: userRow.email || null,
+                      currentDeviceLabel:
+                        userRow.registered_device_label?.trim() || 'Registered Device',
+                      pendingRequestId: null,
+                      message:
+                        'This account is locked to another device. Send a device change request to Admin.',
+                    });
+                  }
+                  return;
                 }
-                return;
+
+                await syncRegisteredDeviceLabel(userRow.id, userRow.registered_device_label);
               }
 
-              await syncRegisteredDeviceLabel(userRow.id, userRow.registered_device_label);
-              router.replace(getRoleDashboardPath(userRow.role as UserRole));
+              router.replace(getRoleDashboardPath(normalizedRole as UserRole));
               return;
             }
           }
@@ -230,40 +236,45 @@ export default function LoginPage() {
       throw new Error('Account Inactive — Contact Admin.');
     }
 
-    // Enforce single-device lock via server RPC before completing login
-    const deviceId = getOrCreateDeviceId();
-    const access = await checkUserDeviceAccess({
-      email: profileRow.email,
-      phone: profileRow.phone,
-      deviceId,
-    });
+    const normalizedRole = String(profileRow.role || '').trim().toLowerCase();
+    const isStaff = normalizedRole === 'staff';
 
-    if (!access.ok) {
-      await supabase.auth.signOut();
-      if (access.reason === 'device_mismatch' && access.user_id) {
-        setDeviceLock({
-          userId: access.user_id,
-          fullName: access.full_name || profileRow.full_name || 'Employee',
-          phone: profileRow.phone || getNormalizedE164Phone() || null,
-          email: profileRow.email || null,
-          currentDeviceLabel: access.current_device_label || 'Registered Device',
-          pendingRequestId: access.pending_request_id || null,
-          message:
-            access.message ||
-            'This account is locked to another device. Send a device change request to Admin.',
-        });
-        setSubmitting(false);
-        return;
+    // Enforce single-device lock ONLY for staff accounts (never for admin)
+    if (isStaff) {
+      const deviceId = getOrCreateDeviceId();
+      const access = await checkUserDeviceAccess({
+        email: profileRow.email,
+        phone: profileRow.phone,
+        deviceId,
+      });
+
+      if (!access.ok) {
+        await supabase.auth.signOut();
+        if (access.reason === 'device_mismatch' && access.user_id) {
+          setDeviceLock({
+            userId: access.user_id,
+            fullName: access.full_name || profileRow.full_name || 'Employee',
+            phone: profileRow.phone || getNormalizedE164Phone() || null,
+            email: profileRow.email || null,
+            currentDeviceLabel: access.current_device_label || 'Registered Device',
+            pendingRequestId: access.pending_request_id || null,
+            message:
+              access.message ||
+              'This account is locked to another device. Send a device change request to Admin.',
+          });
+          setSubmitting(false);
+          return;
+        }
+        throw new Error(access.message || 'Device verification failed.');
       }
-      throw new Error(access.message || 'Device verification failed.');
+
+      await syncRegisteredDeviceLabel(
+        profileRow.id,
+        profileRow.registered_device_label
+      );
     }
 
-    await syncRegisteredDeviceLabel(
-      profileRow.id,
-      profileRow.registered_device_label
-    );
-
-    router.replace(getRoleDashboardPath(profileRow.role as UserRole));
+    router.replace(getRoleDashboardPath(normalizedRole as UserRole));
   };
 
   const getNormalizedE164Phone = (): string => {
@@ -466,63 +477,13 @@ export default function LoginPage() {
     setSubmitting(true);
 
     try {
-      const { data: rpcData, error: rpcError } = await supabase.rpc(
-        'verify_whatsapp_otp',
-        {
-          p_phone: fullPhone,
-          p_otp_code: token,
-          p_device_id: deviceId,
-          p_device_label: deviceLabel,
-        }
-      );
-
-      // Optional fallback to server webhook verification route if verify_whatsapp_otp RPC is not deployed
-      if (rpcError) {
-        const isMissingRpc =
-          rpcError.code === 'PGRST202' ||
-          rpcError.code === '42883' ||
-          rpcError.message?.toLowerCase().includes('could not find the function');
-
-        if (isMissingRpc && customWhatsappWebhook) {
-          const res = await fetch('/api/auth/whatsapp-otp', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              action: 'verify',
-              phone: fullPhone,
-              otp: token,
-              channel: 'whatsapp',
-            }),
-          });
-          const payload = (await res.json()) as {
-            ok?: boolean;
-            token_hash?: string;
-            error?: string;
-          };
-          if (!res.ok || !payload.ok || !payload.token_hash) {
-            throw new Error(payload.error || 'Invalid or expired WhatsApp OTP.');
-          }
-          const { data: sessionData, error: verifyLinkErr } = await supabase.auth.verifyOtp({
-            token_hash: payload.token_hash,
-            type: 'magiclink',
-          });
-          if (verifyLinkErr || !sessionData.user) {
-            throw new Error(verifyLinkErr?.message || 'Unable to establish Supabase session.');
-          }
-          await completeRoleRedirect(sessionData.user.id);
-          return;
-        }
-
-        throw new Error(rpcError.message || 'WhatsApp OTP verification failed.');
-      }
-
-      const verifyResult = (rpcData as {
+      type VerifyResponse = {
         ok?: boolean;
         reason?: string;
         error?: string;
         message?: string;
         user_id?: string;
-        role?: UserRole;
+        role?: string;
         email?: string | null;
         full_name?: string | null;
         current_device_label?: string | null;
@@ -531,12 +492,117 @@ export default function LoginPage() {
         hashed_token?: string | null;
         access_token?: string | null;
         refresh_token?: string | null;
-      } | null) ?? null;
+      };
+
+      let verifyResult: VerifyResponse | null = null;
+      let shouldFallbackToRpc = false;
+
+      // Primary flow: invoke Supabase Edge Function `verify_whatsapp_otp` (returns `token_hash` & `email`)
+      const { data: fnData, error: fnError } = await supabase.functions.invoke(
+        'verify_whatsapp_otp',
+        {
+          body: {
+            phone: fullPhone,
+            otp_code: token,
+            p_phone: fullPhone,
+            p_otp_code: token,
+            device_id: deviceId,
+            device_label: deviceLabel,
+            p_device_id: deviceId,
+            p_device_label: deviceLabel,
+          },
+        }
+      );
+
+      if (fnError) {
+        let edgeBody: VerifyResponse | null = null;
+        let statusCode: number | undefined;
+        const ctx = (fnError as { context?: unknown }).context;
+        if (ctx && typeof (ctx as Response).json === 'function') {
+          statusCode = (ctx as Response).status;
+          try {
+            edgeBody = (await (ctx as Response).clone().json()) as VerifyResponse;
+          } catch {
+            // Non-JSON error response
+          }
+        }
+
+        if (edgeBody && (edgeBody.reason === 'device_mismatch' || edgeBody.error || edgeBody.message)) {
+          verifyResult = edgeBody;
+        } else if (
+          statusCode === 404 ||
+          !statusCode ||
+          fnError.name === 'FunctionsFetchError' ||
+          fnError.name === 'FunctionsRelayError'
+        ) {
+          // Edge Function not deployed/reachable -> fall back to Postgres RPC `verify_whatsapp_otp`
+          shouldFallbackToRpc = true;
+        } else {
+          throw new Error(fnError.message || 'WhatsApp OTP verification failed.');
+        }
+      } else if (fnData && typeof fnData === 'object') {
+        verifyResult = fnData as VerifyResponse;
+      }
+
+      if (shouldFallbackToRpc) {
+        const { data: rpcData, error: rpcError } = await supabase.rpc(
+          'verify_whatsapp_otp',
+          {
+            p_phone: fullPhone,
+            p_otp_code: token,
+            p_device_id: deviceId,
+            p_device_label: deviceLabel,
+          }
+        );
+
+        if (rpcError) {
+          const isMissingRpc =
+            rpcError.code === 'PGRST202' ||
+            rpcError.code === '42883' ||
+            rpcError.message?.toLowerCase().includes('could not find the function');
+
+          if (isMissingRpc && customWhatsappWebhook) {
+            const res = await fetch('/api/auth/whatsapp-otp', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                action: 'verify',
+                phone: fullPhone,
+                otp: token,
+                channel: 'whatsapp',
+              }),
+            });
+            const payload = (await res.json()) as {
+              ok?: boolean;
+              token_hash?: string;
+              error?: string;
+            };
+            if (!res.ok || !payload.ok || !payload.token_hash) {
+              throw new Error(payload.error || 'Invalid or expired WhatsApp OTP.');
+            }
+            const { data: sessionData, error: verifyLinkErr } = await supabase.auth.verifyOtp({
+              token_hash: payload.token_hash,
+              type: 'magiclink',
+            });
+            if (verifyLinkErr || !sessionData.user) {
+              throw new Error(verifyLinkErr?.message || 'Unable to establish Supabase session.');
+            }
+            await completeRoleRedirect(sessionData.user.id);
+            return;
+          }
+
+          throw new Error(rpcError.message || 'WhatsApp OTP verification failed.');
+        }
+
+        verifyResult = (rpcData as VerifyResponse | null) ?? null;
+      }
 
       if (!verifyResult || verifyResult.ok !== true) {
+        const resultRole = String(verifyResult?.role || '').trim().toLowerCase();
         if (
-          verifyResult?.reason === 'device_mismatch' ||
-          Boolean(verifyResult?.pending_request_id)
+          resultRole !== 'admin' &&
+          (verifyResult?.reason === 'device_mismatch' ||
+            Boolean(verifyResult?.pending_request_id))
         ) {
           setDeviceLock({
             userId: verifyResult?.user_id || '',
@@ -562,7 +628,7 @@ export default function LoginPage() {
         );
       }
 
-      // Establish Supabase Auth session cleanly from RPC response tokens or server minting
+      // Establish Supabase Auth session immediately when verify_whatsapp_otp returns token_hash
       let verifiedUserId: string | undefined;
 
       const tokenHash = verifyResult.token_hash || verifyResult.hashed_token;
@@ -598,7 +664,7 @@ export default function LoginPage() {
         if (existingSession?.user) {
           verifiedUserId = existingSession.user.id;
         } else {
-          // Request magiclink session minting from server when SUPABASE_SERVICE_ROLE_KEY is configured
+          // Server fallback only if Edge Function wasn't deployed and SQL RPC returned no token_hash
           const mintRes = await fetch('/api/auth/whatsapp-otp', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -628,21 +694,10 @@ export default function LoginPage() {
             }
             verifiedUserId = sessionData.user.id;
           } else {
-            // Fallback check for native Supabase Twilio WhatsApp OTP session
-            const { data: smsVerifyData, error: smsVerifyError } =
-              await supabase.auth.verifyOtp({
-                phone: fullPhone,
-                token,
-                type: 'sms',
-              });
-            if (smsVerifyError || !smsVerifyData.user) {
-              throw new Error(
-                mintPayload?.error ||
-                  smsVerifyError?.message ||
-                  'OTP verified, but unable to start Supabase Auth session.'
-              );
-            }
-            verifiedUserId = smsVerifyData.user.id;
+            throw new Error(
+              mintPayload?.error ||
+                'OTP verified, but verify_whatsapp_otp did not return a session token_hash.'
+            );
           }
         }
       }

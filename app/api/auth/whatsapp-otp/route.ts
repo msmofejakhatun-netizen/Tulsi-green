@@ -208,7 +208,7 @@ export async function POST(req: NextRequest) {
 
     const { data: userRows } = await adminClient
       .from('users')
-      .select('id, email, is_active, phone, registered_device_id')
+      .select('id, email, role, is_active, phone, registered_device_id')
       .eq('is_active', true);
 
     const matchedUser = (userRows || []).find(
@@ -222,8 +222,9 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const isStaff = String(matchedUser.role || '').trim().toLowerCase() === 'staff';
     const boundDeviceId = String(matchedUser.registered_device_id || '').trim();
-    if (boundDeviceId && deviceId && boundDeviceId !== deviceId) {
+    if (isStaff && boundDeviceId && deviceId && boundDeviceId !== deviceId) {
       return NextResponse.json(
         { error: 'This account is locked to another device.' },
         { status: 403 }

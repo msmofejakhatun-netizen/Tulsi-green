@@ -38,15 +38,18 @@ export default function RootEntryPage() {
             if (!active) return;
 
             if (!error && userRow && userRow.is_active) {
-              const { getOrCreateDeviceId } = await import('@/lib/device');
-              const currentDeviceId = getOrCreateDeviceId();
-              const boundId = (userRow.registered_device_id || '').trim();
-              if (userRow.role !== 'admin' && boundId && currentDeviceId && boundId !== currentDeviceId) {
-                await supabase.auth.signOut();
-                router.replace('/login?reason=device_mismatch');
-                return;
+              const normalizedRole = String(userRow.role || '').trim().toLowerCase();
+              if (normalizedRole === 'staff') {
+                const { getOrCreateDeviceId } = await import('@/lib/device');
+                const currentDeviceId = getOrCreateDeviceId();
+                const boundId = (userRow.registered_device_id || '').trim();
+                if (boundId && currentDeviceId && boundId !== currentDeviceId) {
+                  await supabase.auth.signOut();
+                  router.replace('/login?reason=device_mismatch');
+                  return;
+                }
               }
-              router.replace(getRoleDashboardPath(userRow.role as UserRole));
+              router.replace(getRoleDashboardPath(normalizedRole as UserRole));
               return;
             }
 

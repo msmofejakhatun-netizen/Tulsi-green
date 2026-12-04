@@ -133,11 +133,13 @@ export default function AuthGuard({
         return;
       }
 
-      // Enforce single-device binding on active sessions (skip for admin)
+      // Enforce single-device binding ONLY for staff accounts (never for admin)
+      const normalizedRole = String(typedProfile.role || '').trim().toLowerCase();
+      const isStaff = normalizedRole === 'staff';
       const currentDeviceId = getOrCreateDeviceId();
       const boundDeviceId = typedProfile.registered_device_id?.trim() || '';
 
-      if (typedProfile.role !== 'admin' && boundDeviceId && currentDeviceId && boundDeviceId !== currentDeviceId) {
+      if (isStaff && boundDeviceId && currentDeviceId && boundDeviceId !== currentDeviceId) {
         await supabase.auth.signOut();
         if (hasInlineLogin) {
           setProfile(null);
@@ -150,7 +152,7 @@ export default function AuthGuard({
         return;
       }
 
-      if (typedProfile.role !== 'admin' && !boundDeviceId && currentDeviceId) {
+      if (isStaff && !boundDeviceId && currentDeviceId) {
         try {
           const access = await checkUserDeviceAccess({
             email: typedProfile.email,
@@ -174,9 +176,9 @@ export default function AuthGuard({
         }
       }
 
-      const allowed = allowedRolesKey.split(',') as UserRole[];
-      if (!allowed.includes(typedProfile.role)) {
-        router.replace(getRoleDashboardPath(typedProfile.role));
+      const allowed = allowedRolesKey.split(',').map((r) => r.trim().toLowerCase());
+      if (!allowed.includes(normalizedRole)) {
+        router.replace(getRoleDashboardPath(normalizedRole as UserRole));
         return;
       }
 
