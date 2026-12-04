@@ -495,9 +495,9 @@ export default function LoginPage() {
       };
 
       let verifyResult: VerifyResponse | null = null;
-      let shouldFallbackToRpc = false;
+      let shouldFallbackToServerRoute = false;
 
-      // Primary flow: invoke Supabase Edge Function `verify_whatsapp_otp` (returns `token_hash` & `email`)
+      // Single atomic call: invoke Supabase Edge Function `verify_whatsapp_otp`
       const { data: fnData, error: fnError } = await supabase.functions.invoke(
         'verify_whatsapp_otp',
         {
@@ -527,7 +527,10 @@ export default function LoginPage() {
           }
         }
 
-        if (edgeBody && (edgeBody.reason === 'device_mismatch' || edgeBody.error || edgeBody.message)) {
+        if (
+          edgeBody &&
+          (edgeBody.reason === 'device_mismatch' || edgeBody.error || edgeBody.message)
+        ) {
           verifyResult = edgeBody;
         } else if (
           statusCode === 404 ||
@@ -535,8 +538,8 @@ export default function LoginPage() {
           fnError.name === 'FunctionsFetchError' ||
           fnError.name === 'FunctionsRelayError'
         ) {
-          // Edge Function not deployed/reachable -> fall back to Postgres RPC `verify_whatsapp_otp`
-          shouldFallbackToRpc = true;
+          // Edge Function not yet deployed -> use single atomic server-side verification & minting route
+          shouldFallbackToServerRoute = true;
         } else {
           throw new Error(fnError.message || 'WhatsApp OTP verification failed.');
         }
@@ -544,57 +547,19 @@ export default function LoginPage() {
         verifyResult = fnData as VerifyResponse;
       }
 
-      if (shouldFallbackToRpc) {
-        const { data: rpcData, error: rpcError } = await supabase.rpc(
-          'verify_whatsapp_otp',
-          {
-            p_phone: fullPhone,
-            p_otp_code: token,
-            p_device_id: deviceId,
-            p_device_label: deviceLabel,
-          }
-        );
-
-        if (rpcError) {
-          const isMissingRpc =
-            rpcError.code === 'PGRST202' ||
-            rpcError.code === '42883' ||
-            rpcError.message?.toLowerCase().includes('could not find the function');
-
-          if (isMissingRpc && customWhatsappWebhook) {
-            const res = await fetch('/api/auth/whatsapp-otp', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                action: 'verify',
-                phone: fullPhone,
-                otp: token,
-                channel: 'whatsapp',
-              }),
-            });
-            const payload = (await res.json()) as {
-              ok?: boolean;
-              token_hash?: string;
-              error?: string;
-            };
-            if (!res.ok || !payload.ok || !payload.token_hash) {
-              throw new Error(payload.error || 'Invalid or expired WhatsApp OTP.');
-            }
-            const { data: sessionData, error: verifyLinkErr } = await supabase.auth.verifyOtp({
-              token_hash: payload.token_hash,
-              type: 'magiclink',
-            });
-            if (verifyLinkErr || !sessionData.user) {
-              throw new Error(verifyLinkErr?.message || 'Unable to establish Supabase session.');
-            }
-            await completeRoleRedirect(sessionData.user.id);
-            return;
-          }
-
-          throw new Error(rpcError.message || 'WhatsApp OTP verification failed.');
-        }
-
-        verifyResult = (rpcData as VerifyResponse | null) ?? null;
+      if (shouldFallbackToServerRoute) {
+        const res = await fetch('/api/auth/whatsapp-otp', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'verify_whatsapp_otp',
+            phone: fullPhone,
+            otp_code: token,
+            device_id: deviceId,
+            device_label: deviceLabel,
+          }),
+        });
+        verifyResult = (await res.json()) as VerifyResponse;
       }
 
       if (!verifyResult || verifyResult.ok !== true) {
@@ -628,7 +593,7 @@ export default function LoginPage() {
         );
       }
 
-      // Establish Supabase Auth session immediately when verify_whatsapp_otp returns token_hash
+      // Exchange the returned token_hash immediately — never perform a second OTP lookup
       let verifiedUserId: string | undefined;
 
       const tokenHash = verifyResult.token_hash || verifyResult.hashed_token;
@@ -657,53 +622,9 @@ export default function LoginPage() {
         }
         verifiedUserId = sessionData.user.id;
       } else {
-        const {
-          data: { session: existingSession },
-        } = await supabase.auth.getSession();
-
-        if (existingSession?.user) {
-          verifiedUserId = existingSession.user.id;
-        } else {
-          // Server fallback only if Edge Function wasn't deployed and SQL RPC returned no token_hash
-          const mintRes = await fetch('/api/auth/whatsapp-otp', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              action: 'mint_verified_session',
-              phone: fullPhone,
-              otp: token,
-              device_id: deviceId,
-            }),
-          });
-          const mintPayload = (await mintRes.json()) as {
-            ok?: boolean;
-            token_hash?: string;
-            error?: string;
-          };
-
-          if (mintRes.ok && mintPayload.ok && mintPayload.token_hash) {
-            const { data: sessionData, error: verifyLinkErr } =
-              await supabase.auth.verifyOtp({
-                token_hash: mintPayload.token_hash,
-                type: 'magiclink',
-              });
-            if (verifyLinkErr || !sessionData.user) {
-              throw new Error(
-                verifyLinkErr?.message || 'Unable to establish Supabase session.'
-              );
-            }
-            verifiedUserId = sessionData.user.id;
-          } else {
-            throw new Error(
-              mintPayload?.error ||
-                'OTP verified, but verify_whatsapp_otp did not return a session token_hash.'
-            );
-          }
-        }
-      }
-
-      if (!verifiedUserId) {
-        throw new Error('Unable to identify verified user session.');
+        throw new Error(
+          'OTP verified, but verify_whatsapp_otp did not return a session token_hash.'
+        );
       }
 
       await completeRoleRedirect(verifiedUserId);

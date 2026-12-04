@@ -62,7 +62,7 @@ function timingSafeEqual(a: string, b: string): boolean {
   return diff === 0;
 }
 
-function buildPhoneCandidates(rawPhone: string): {
+function normalizePhone(rawPhone: string): {
   e164: string;
   digits: string;
   candidates: string[];
@@ -84,11 +84,14 @@ function buildPhoneCandidates(rawPhone: string): {
     set.add(`+${digits}`);
   }
 
-  const e164 = cleaned.startsWith('+')
-    ? `+${digits}`
-    : digits.length === 10
+  const e164 =
+    digits.length === 10
       ? `+91${digits}`
-      : `+${digits}`;
+      : digits.length === 12 && digits.startsWith('91')
+        ? `+${digits}`
+        : cleaned.startsWith('+')
+          ? `+${digits}`
+          : `+${digits}`;
 
   return {
     e164,
@@ -101,10 +104,18 @@ function matchesPhoneDigits(storedPhone: string | null | undefined, targetDigits
   const storedDigits = String(storedPhone || '').replace(/\D/g, '');
   if (!storedDigits || !targetDigits) return false;
   if (storedDigits === targetDigits) return true;
-  if (targetDigits.length === 12 && targetDigits.startsWith('91') && storedDigits === targetDigits.slice(2)) {
+  if (
+    targetDigits.length === 12 &&
+    targetDigits.startsWith('91') &&
+    storedDigits === targetDigits.slice(2)
+  ) {
     return true;
   }
-  if (storedDigits.length === 12 && storedDigits.startsWith('91') && targetDigits === storedDigits.slice(2)) {
+  if (
+    storedDigits.length === 12 &&
+    storedDigits.startsWith('91') &&
+    targetDigits === storedDigits.slice(2)
+  ) {
     return true;
   }
   return false;
@@ -145,7 +156,7 @@ Deno.serve(async (req: Request) => {
   const cleanDeviceLabel =
     String(body.device_label ?? body.p_device_label ?? '').trim() || 'Registered Device';
 
-  const { e164, digits, candidates } = buildPhoneCandidates(rawPhone);
+  const { e164, digits, candidates } = normalizePhone(rawPhone);
 
   if (digits.length < 8 || digits.length > 15) {
     return jsonResponse(
@@ -170,83 +181,7 @@ Deno.serve(async (req: Request) => {
     },
   });
 
-  // 1. Find the latest active unverified OTP for this phone
-  let otpRow: {
-    id: string;
-    phone: string;
-    otp_code: string;
-    expires_at: string;
-    verified: boolean;
-    attempts: number;
-  } | null = null;
-
-  const { data: exactOtpRows, error: otpQueryErr } = await adminClient
-    .from('otp_verifications')
-    .select('id, phone, otp_code, expires_at, verified, attempts')
-    .in('phone', candidates)
-    .eq('verified', false)
-    .order('created_at', { ascending: false })
-    .limit(1);
-
-  if (otpQueryErr) {
-    return jsonResponse(
-      { ok: false, error: 'Unable to verify OTP at this time.' },
-      500,
-      corsHeaders
-    );
-  }
-
-  if (exactOtpRows && exactOtpRows.length > 0) {
-    otpRow = exactOtpRows[0];
-  } else {
-    // Fallback match for formatted phone strings in otp_verifications within last 15 min
-    const fifteenMinAgo = new Date(Date.now() - 15 * 60 * 1000).toISOString();
-    const { data: recentOtpRows } = await adminClient
-      .from('otp_verifications')
-      .select('id, phone, otp_code, expires_at, verified, attempts')
-      .eq('verified', false)
-      .gte('created_at', fifteenMinAgo)
-      .order('created_at', { ascending: false })
-      .limit(50);
-
-    otpRow =
-      (recentOtpRows || []).find((row) => matchesPhoneDigits(row.phone, digits)) || null;
-  }
-
-  if (!otpRow) {
-    return jsonResponse(
-      { ok: false, error: 'No active OTP found. Please request a new code.' },
-      400,
-      corsHeaders
-    );
-  }
-
-  if ((otpRow.attempts || 0) >= 5) {
-    return jsonResponse(
-      { ok: false, error: 'Too many failed OTP attempts. Please request a new code.' },
-      400,
-      corsHeaders
-    );
-  }
-
-  if (new Date(otpRow.expires_at).getTime() < Date.now()) {
-    return jsonResponse(
-      { ok: false, error: 'OTP has expired. Please request a new code.' },
-      400,
-      corsHeaders
-    );
-  }
-
-  if (!timingSafeEqual(String(otpRow.otp_code).trim(), rawOtp)) {
-    await adminClient
-      .from('otp_verifications')
-      .update({ attempts: (otpRow.attempts || 0) + 1 })
-      .eq('id', otpRow.id);
-
-    return jsonResponse({ ok: false, error: 'Invalid 6-digit OTP code.' }, 400, corsHeaders);
-  }
-
-  // 2. Locate matching user profile in public.users
+  // 1. Locate matching user profile in public.users across normalized phone formats (+91..., 91..., 10-digit)
   let userRow: {
     id: string;
     full_name: string | null;
@@ -312,24 +247,170 @@ Deno.serve(async (req: Request) => {
     );
   }
 
-  // 3. Atomically mark OTP as verified (prevents concurrent replay)
-  const { data: consumedRows, error: consumeErr } = await adminClient
-    .from('otp_verifications')
-    .update({ verified: true })
-    .eq('id', otpRow.id)
-    .eq('verified', false)
-    .select('id');
+  const normalizedRole = String(userRow.role || '').trim().toLowerCase();
 
-  if (consumeErr || !consumedRows || consumedRows.length === 0) {
+  // 2. Single atomic OTP verification against otp_verifications (matching +91..., 91..., 10-digit)
+  let otpVerified = false;
+  const nowIso = new Date().toISOString();
+
+  let unconsumedRows: Array<{
+    id: string;
+    phone: string;
+    otp_code: string;
+    expires_at: string;
+    verified: boolean;
+    attempts: number;
+  }> = [];
+
+  const { data: exactOtpRows, error: otpQueryErr } = await adminClient
+    .from('otp_verifications')
+    .select('id, phone, otp_code, expires_at, verified, attempts')
+    .in('phone', candidates)
+    .eq('verified', false)
+    .order('created_at', { ascending: false })
+    .limit(5);
+
+  if (!otpQueryErr && exactOtpRows && exactOtpRows.length > 0) {
+    unconsumedRows = exactOtpRows;
+  } else if (!otpQueryErr) {
+    // Fallback for formatted phone numbers stored in otp_verifications within last 15 min
+    const fifteenMinAgo = new Date(Date.now() - 15 * 60 * 1000).toISOString();
+    const { data: recentOtpRows } = await adminClient
+      .from('otp_verifications')
+      .select('id, phone, otp_code, expires_at, verified, attempts')
+      .eq('verified', false)
+      .gte('created_at', fifteenMinAgo)
+      .order('created_at', { ascending: false })
+      .limit(50);
+
+    unconsumedRows = (recentOtpRows || []).filter((row) => matchesPhoneDigits(row.phone, digits));
+  }
+
+  if (unconsumedRows.length > 0) {
+    const activeRows = unconsumedRows.filter(
+      (row) => new Date(row.expires_at).getTime() >= Date.now()
+    );
+
+    if (activeRows.length === 0) {
+      return jsonResponse(
+        { ok: false, error: 'OTP has expired. Please request a new code.' },
+        400,
+        corsHeaders
+      );
+    }
+
+    const latestActive = activeRows[0];
+    if ((latestActive.attempts || 0) >= 5) {
+      return jsonResponse(
+        { ok: false, error: 'Too many failed OTP attempts. Please request a new code.' },
+        400,
+        corsHeaders
+      );
+    }
+
+    const matchedRow = activeRows.find(
+      (row) => (row.attempts || 0) < 5 && timingSafeEqual(String(row.otp_code).trim(), rawOtp)
+    );
+
+    if (!matchedRow) {
+      await adminClient
+        .from('otp_verifications')
+        .update({ attempts: (latestActive.attempts || 0) + 1 })
+        .eq('id', latestActive.id);
+
+      return jsonResponse({ ok: false, error: 'Invalid 6-digit OTP code.' }, 400, corsHeaders);
+    }
+
+    // Atomically mark this OTP row as verified/used so it cannot be replayed
+    const { data: consumedRows, error: consumeErr } = await adminClient
+      .from('otp_verifications')
+      .update({ verified: true })
+      .eq('id', matchedRow.id)
+      .eq('verified', false)
+      .gte('expires_at', nowIso)
+      .select('id');
+
+    if (consumeErr || !consumedRows || consumedRows.length === 0) {
+      return jsonResponse(
+        { ok: false, error: 'OTP has already been used or expired. Please request a new code.' },
+        400,
+        corsHeaders
+      );
+    }
+
+    otpVerified = true;
+  } else {
+    // Fallback for custom DB schemas where send-whatsapp-otp stores OTPs in a separate table verified by SQL RPC
+    const { data: rpcData, error: rpcErr } = await adminClient.rpc('verify_whatsapp_otp', {
+      p_phone: e164,
+      p_otp_code: rawOtp,
+      p_device_id: normalizedRole === 'staff' ? cleanDeviceId : '',
+      p_device_label: cleanDeviceLabel,
+    });
+
+    if (rpcErr) {
+      return jsonResponse(
+        { ok: false, error: 'No active OTP found. Please request a new code.' },
+        400,
+        corsHeaders
+      );
+    }
+
+    const rpcRes = rpcData as {
+      ok?: boolean;
+      reason?: string;
+      error?: string;
+      message?: string;
+      user_id?: string;
+      full_name?: string;
+      email?: string;
+      current_device_label?: string;
+      pending_request_id?: string | null;
+    } | null;
+
+    if (!rpcRes || rpcRes.ok !== true) {
+      if (normalizedRole === 'staff' && rpcRes?.reason === 'device_mismatch') {
+        return jsonResponse(
+          {
+            ok: false,
+            reason: 'device_mismatch',
+            user_id: rpcRes.user_id || userRow.id,
+            role: userRow.role,
+            full_name: rpcRes.full_name || userRow.full_name || 'Employee',
+            email: rpcRes.email || userRow.email || null,
+            current_device_label:
+              rpcRes.current_device_label ||
+              String(userRow.registered_device_label || '').trim() ||
+              'Registered Device',
+            pending_request_id: rpcRes.pending_request_id || null,
+            message:
+              rpcRes.message ||
+              'This account is locked to another device. Send a device change request to Admin.',
+          },
+          200,
+          corsHeaders
+        );
+      }
+
+      return jsonResponse(
+        { ok: false, error: rpcRes?.error || rpcRes?.message || 'Invalid or expired OTP code.' },
+        400,
+        corsHeaders
+      );
+    }
+
+    otpVerified = true;
+  }
+
+  if (!otpVerified) {
     return jsonResponse(
-      { ok: false, error: 'OTP has already been used. Please request a new code.' },
+      { ok: false, error: 'Invalid or expired 6-digit OTP code.' },
       400,
       corsHeaders
     );
   }
 
-  // 4. Enforce single-device binding ONLY for staff accounts (never for admin)
-  const normalizedRole = String(userRow.role || '').trim().toLowerCase();
+  // 3. Enforce single-device binding ONLY for staff accounts (NEVER for admin)
   if (normalizedRole === 'staff' && cleanDeviceId) {
     const boundDeviceId = String(userRow.registered_device_id || '').trim();
 
@@ -371,7 +452,7 @@ Deno.serve(async (req: Request) => {
     }
   }
 
-  // 5. Resolve or provision the matching Supabase Auth user and mint a magiclink token_hash
+  // 4. Immediately mint magiclink token_hash in the SAME atomic response
   let targetEmail = String(userRow.email || '').trim().toLowerCase();
   if (!targetEmail) {
     targetEmail = `staff.${digits}@tulsigreen.local`;
@@ -390,7 +471,6 @@ Deno.serve(async (req: Request) => {
       });
     }
   } else {
-    // Ensure an auth.users record exists for this email before generating magiclink
     await adminClient.auth.admin.createUser({
       email: targetEmail,
       phone: e164,
@@ -428,6 +508,13 @@ Deno.serve(async (req: Request) => {
       user_id: userRow.id,
       role: userRow.role,
       full_name: userRow.full_name,
+      user: {
+        id: userRow.id,
+        email: targetEmail,
+        phone: userRow.phone || e164,
+        full_name: userRow.full_name,
+        role: userRow.role,
+      },
     },
     200,
     corsHeaders

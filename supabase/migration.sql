@@ -197,6 +197,28 @@ BEGIN
 END;
 $$;
 
+-- Canonical phone normalizer: matches 9730629979, 919730629979, and +919730629979 identically
+CREATE OR REPLACE FUNCTION public.normalize_phone_e164(raw_phone text)
+RETURNS text
+LANGUAGE plpgsql
+IMMUTABLE
+AS $$
+DECLARE
+  digits text := regexp_replace(COALESCE(raw_phone, ''), '[^0-9]', '', 'g');
+BEGIN
+  IF digits = '' THEN
+    RETURN '';
+  END IF;
+  IF length(digits) = 10 THEN
+    RETURN '+91' || digits;
+  END IF;
+  IF length(digits) = 12 AND left(digits, 2) = '91' THEN
+    RETURN '+' || digits;
+  END IF;
+  RETURN '+' || digits;
+END;
+$$;
+
 -- Safe pre-login check: verifies phone exists & is active WITHOUT exposing user PII to anon callers
 CREATE OR REPLACE FUNCTION public.check_phone_login_eligible(p_phone text)
 RETURNS jsonb
@@ -206,13 +228,12 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
 DECLARE
-  cleaned text;
+  cleaned text := public.normalize_phone_e164(p_phone);
   found_active boolean;
 BEGIN
-  cleaned := regexp_replace(COALESCE(p_phone, ''), '[\s\-()]', '', 'g');
   SELECT is_active INTO found_active
   FROM public.users
-  WHERE regexp_replace(COALESCE(phone, ''), '[\s\-()]', '', 'g') = cleaned
+  WHERE public.normalize_phone_e164(phone) = cleaned
   LIMIT 1;
 
   IF NOT FOUND THEN
@@ -234,16 +255,15 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
 DECLARE
-  cleaned text;
+  cleaned text := public.normalize_phone_e164(p_phone);
   target_user record;
   generated_otp text;
   expires_ts timestamptz := now() + interval '5 minutes';
 BEGIN
-  cleaned := regexp_replace(COALESCE(p_phone, ''), '[\s\-()]', '', 'g');
   SELECT id, full_name, email, role, is_active
   INTO target_user
   FROM public.users
-  WHERE regexp_replace(COALESCE(phone, ''), '[\s\-()]', '', 'g') = cleaned
+  WHERE public.normalize_phone_e164(phone) = cleaned
   LIMIT 1;
 
   IF NOT FOUND THEN
@@ -254,10 +274,10 @@ BEGIN
     RETURN jsonb_build_object('ok', false, 'error', 'Account Inactive — Contact Admin.');
   END IF;
 
-  -- Invalidate prior unverified OTPs for this phone
+  -- Invalidate prior unverified OTPs for this phone across formats
   UPDATE public.otp_verifications
   SET expires_at = now() - interval '1 second'
-  WHERE phone = cleaned AND verified = false;
+  WHERE public.normalize_phone_e164(phone) = cleaned AND verified = false;
 
   generated_otp := lpad(((abs(('x' || encode(gen_random_bytes(4), 'hex'))::bit(32)::int) % 900000) + 100000)::text, 6, '0');
 
@@ -282,15 +302,13 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
 DECLARE
-  cleaned text;
+  cleaned text := public.normalize_phone_e164(p_phone);
   otp_row record;
   target_user record;
 BEGIN
-  cleaned := regexp_replace(COALESCE(p_phone, ''), '[\s\-()]', '', 'g');
-
   SELECT * INTO otp_row
   FROM public.otp_verifications
-  WHERE phone = cleaned AND channel = p_channel AND verified = false
+  WHERE public.normalize_phone_e164(phone) = cleaned AND channel = p_channel AND verified = false
   ORDER BY created_at DESC
   LIMIT 1;
 
@@ -315,7 +333,7 @@ BEGIN
 
   SELECT id, email, role, is_active INTO target_user
   FROM public.users
-  WHERE regexp_replace(COALESCE(phone, ''), '[\s\-()]', '', 'g') = cleaned
+  WHERE public.normalize_phone_e164(phone) = cleaned
   LIMIT 1;
 
   IF NOT FOUND OR NOT target_user.is_active THEN
@@ -331,7 +349,7 @@ BEGIN
 END;
 $$;
 
--- Device-aware WhatsApp OTP verification RPC (called directly from login screen)
+-- Device-aware WhatsApp OTP verification RPC (consistent phone normalization + staff-only device lock)
 CREATE OR REPLACE FUNCTION public.verify_whatsapp_otp(
   p_phone text,
   p_otp_code text,
@@ -344,7 +362,7 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
 DECLARE
-  cleaned text := regexp_replace(COALESCE(p_phone, ''), '[\s\-()]', '', 'g');
+  cleaned text := public.normalize_phone_e164(p_phone);
   clean_device_id text := trim(COALESCE(p_device_id, ''));
   clean_device_label text := COALESCE(NULLIF(trim(COALESCE(p_device_label, '')), ''), 'Registered Device');
   otp_row record;
@@ -353,7 +371,7 @@ DECLARE
 BEGIN
   SELECT * INTO otp_row
   FROM public.otp_verifications
-  WHERE phone = cleaned AND channel = 'whatsapp' AND verified = false
+  WHERE public.normalize_phone_e164(phone) = cleaned AND verified = false
   ORDER BY created_at DESC
   LIMIT 1;
 
@@ -377,7 +395,7 @@ BEGIN
   SELECT id, full_name, email, role, is_active, onboarding_status, registered_device_id, registered_device_label
   INTO target_user
   FROM public.users
-  WHERE regexp_replace(COALESCE(phone, ''), '[\s\-()]', '', 'g') = cleaned
+  WHERE public.normalize_phone_e164(phone) = cleaned
   LIMIT 1;
 
   IF NOT FOUND THEN
@@ -2144,7 +2162,7 @@ SET search_path = public
 AS $$
 DECLARE
   u_row record;
-  clean_phone text := regexp_replace(COALESCE(p_phone, ''), '[\s\-()]', '', 'g');
+  clean_phone text := public.normalize_phone_e164(p_phone);
   clean_email text := lower(trim(COALESCE(p_email, '')));
   pending_req uuid;
 BEGIN
@@ -2152,7 +2170,7 @@ BEGIN
   INTO u_row
   FROM public.users
   WHERE (clean_email <> '' AND lower(email) = clean_email)
-     OR (clean_phone <> '' AND regexp_replace(COALESCE(phone, ''), '[\s\-()]', '', 'g') = clean_phone)
+     OR (clean_phone <> '' AND public.normalize_phone_e164(phone) = clean_phone)
   LIMIT 1;
 
   IF NOT FOUND THEN
@@ -2234,7 +2252,7 @@ SET search_path = public
 AS $$
 DECLARE
   u_row record;
-  clean_phone text := regexp_replace(COALESCE(p_phone, ''), '[\s\-()]', '', 'g');
+  clean_phone text := public.normalize_phone_e164(p_phone);
   clean_email text := lower(trim(COALESCE(p_email, '')));
   clean_device_id text := trim(COALESCE(p_device_id, ''));
   clean_device_label text := COALESCE(NULLIF(trim(COALESCE(p_device_label, '')), ''), 'New Device');
@@ -2249,7 +2267,7 @@ BEGIN
   INTO u_row
   FROM public.users
   WHERE (clean_email <> '' AND lower(email) = clean_email)
-     OR (clean_phone <> '' AND regexp_replace(COALESCE(phone, ''), '[\s\-()]', '', 'g') = clean_phone)
+     OR (clean_phone <> '' AND public.normalize_phone_e164(phone) = clean_phone)
   LIMIT 1;
 
   IF NOT FOUND THEN
