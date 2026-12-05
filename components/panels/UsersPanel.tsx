@@ -20,6 +20,7 @@ import {
   FileText,
 } from 'lucide-react';
 import { supabase, createNonPersistingSupabaseClient } from '@/lib/supabase';
+import { formatSupabaseError } from '@/lib/advances';
 import { formatCurrency, getTodayLocalDate } from '@/lib/payroll';
 import {
   DOC_TYPE_LABELS,
@@ -187,11 +188,16 @@ export default function UsersPanel({ currentUser, canViewSalary }: UsersPanelPro
       email: user.email,
       password: '',
       phone: user.phone || '',
-      designation: user.designation || '',
+      designation:
+        user.designation && user.designation !== 'Not Provided' ? user.designation : '',
       department: user.department || 'Operations',
       joining_date: user.joining_date || getTodayLocalDate(),
-      blood_group: user.blood_group || '',
-      emergency_contact: user.emergency_contact || '',
+      blood_group:
+        user.blood_group && user.blood_group !== 'Not Provided' ? user.blood_group : '',
+      emergency_contact:
+        user.emergency_contact && user.emergency_contact !== 'Not Provided'
+          ? user.emergency_contact
+          : '',
       role: user.role,
       branch_id: user.branch_id || '',
       base_salary: String(user.base_salary ?? 0),
@@ -436,7 +442,13 @@ export default function UsersPanel({ currentUser, canViewSalary }: UsersPanelPro
       return;
     }
 
-    const cleanedPhone = form.phone.trim().replace(/[\s\-()]/g, '');
+    const rawCleanedPhone = form.phone.trim().replace(/[\s\-()]/g, '');
+    const cleanedPhone = /^\d{10}$/.test(rawCleanedPhone)
+      ? `+91${rawCleanedPhone}`
+      : /^91\d{10}$/.test(rawCleanedPhone)
+        ? `+${rawCleanedPhone}`
+        : rawCleanedPhone;
+
     if (cleanedPhone && !/^\+[1-9]\d{7,14}$/.test(cleanedPhone)) {
       setFormError('Phone number must include country code (e.g., +919876543210).');
       return;
@@ -449,11 +461,11 @@ export default function UsersPanel({ currentUser, canViewSalary }: UsersPanelPro
         const updatePayload: Record<string, unknown> = {
           full_name: form.full_name.trim(),
           phone: cleanedPhone || null,
-          designation: form.designation.trim() || null,
-          department: form.department.trim() || null,
+          designation: form.designation.trim() || 'Not Provided',
+          department: form.department.trim() || 'Operations',
           joining_date: form.joining_date || null,
-          blood_group: form.blood_group.trim() || null,
-          emergency_contact: form.emergency_contact.trim() || null,
+          blood_group: form.blood_group.trim() || 'Not Provided',
+          emergency_contact: form.emergency_contact.trim() || 'Not Provided',
           role: isAdmin ? form.role : editingUser.role,
           branch_id: form.branch_id || null,
           salary_type: form.salary_type,
@@ -465,12 +477,18 @@ export default function UsersPanel({ currentUser, canViewSalary }: UsersPanelPro
           updatePayload.base_salary = numericSalary;
         }
 
-        const { error: updateErr } = await supabase
+        const { data: updatedRows, error: updateErr } = await supabase
           .from('users')
           .update(updatePayload)
-          .eq('id', editingUser.id);
+          .eq('id', editingUser.id)
+          .select('id');
 
         if (updateErr) throw updateErr;
+        if (!updatedRows || updatedRows.length === 0) {
+          throw new Error(
+            'No matching user record was updated. Check your role permissions or organization scope.'
+          );
+        }
 
         setFeedback(`Updated profile for ${form.full_name.trim()}.`);
         setModalOpen(false);
@@ -520,11 +538,11 @@ export default function UsersPanel({ currentUser, canViewSalary }: UsersPanelPro
           full_name: form.full_name.trim(),
           email: form.email.trim().toLowerCase(),
           phone: cleanedPhone || null,
-          designation: form.designation.trim() || null,
+          designation: form.designation.trim() || 'Not Provided',
           department: form.department.trim() || 'Operations',
           joining_date: form.joining_date || getTodayLocalDate(),
-          blood_group: form.blood_group.trim() || null,
-          emergency_contact: form.emergency_contact.trim() || null,
+          blood_group: form.blood_group.trim() || 'Not Provided',
+          emergency_contact: form.emergency_contact.trim() || 'Not Provided',
           role: assignedRole,
           branch_id: form.branch_id || null,
           base_salary: numericSalary,
@@ -536,7 +554,10 @@ export default function UsersPanel({ currentUser, canViewSalary }: UsersPanelPro
 
         if (insertError) {
           throw new Error(
-            `Auth account created, but profile insert failed: ${insertError.message}`
+            `Auth account created, but profile insert failed: ${formatSupabaseError(
+              insertError,
+              'Unknown database error'
+            )}`
           );
         }
 
@@ -547,7 +568,8 @@ export default function UsersPanel({ currentUser, canViewSalary }: UsersPanelPro
         await loadData();
       }
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : 'Unable to save user.');
+      console.error('[UsersPanel] Save user failed:', err);
+      setFormError(formatSupabaseError(err, 'Unable to save user.'));
     } finally {
       setSaving(false);
     }
@@ -1238,25 +1260,25 @@ export default function UsersPanel({ currentUser, canViewSalary }: UsersPanelPro
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Designation
+                    Designation <span className="font-normal text-slate-400">(Optional)</span>
                   </label>
                   <input
                     type="text"
                     value={form.designation}
                     onChange={(e) => setForm((f) => ({ ...f, designation: e.target.value }))}
-                    placeholder="e.g. Store Supervisor"
+                    placeholder="Optional (e.g. Store Supervisor)"
                     className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-[#15803D]"
                   />
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Department
+                    Department <span className="font-normal text-slate-400">(Optional)</span>
                   </label>
                   <input
                     type="text"
                     value={form.department}
                     onChange={(e) => setForm((f) => ({ ...f, department: e.target.value }))}
-                    placeholder="e.g. Operations"
+                    placeholder="Optional (e.g. Operations)"
                     className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-[#15803D]"
                   />
                 </div>
@@ -1276,19 +1298,19 @@ export default function UsersPanel({ currentUser, canViewSalary }: UsersPanelPro
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Blood Group
+                    Blood Group <span className="font-normal text-slate-400">(Optional)</span>
                   </label>
                   <input
                     type="text"
                     value={form.blood_group}
                     onChange={(e) => setForm((f) => ({ ...f, blood_group: e.target.value }))}
-                    placeholder="e.g. O+"
+                    placeholder="Optional (e.g. O+)"
                     className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-[#15803D]"
                   />
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Emergency Contact
+                    Emergency Contact <span className="font-normal text-slate-400">(Optional)</span>
                   </label>
                   <input
                     type="tel"
@@ -1296,7 +1318,7 @@ export default function UsersPanel({ currentUser, canViewSalary }: UsersPanelPro
                     onChange={(e) =>
                       setForm((f) => ({ ...f, emergency_contact: e.target.value }))
                     }
-                    placeholder="Phone"
+                    placeholder="Optional phone"
                     className="w-full px-3 py-2 text-sm font-mono border border-slate-200 rounded-lg focus:outline-none focus:border-[#15803D]"
                   />
                 </div>

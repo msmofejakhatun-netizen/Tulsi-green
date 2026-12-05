@@ -38,7 +38,17 @@ export default function RootEntryPage() {
             if (!active) return;
 
             if (!error && userRow && userRow.is_active) {
-              const normalizedRole = String(userRow.role || '').trim().toLowerCase();
+              const metaRole = String(session.user.user_metadata?.role || '')
+                .trim()
+                .toLowerCase();
+              const dbRole = String(userRow.role || '').trim().toLowerCase();
+              const normalizedRole: UserRole =
+                metaRole === 'admin' || dbRole === 'admin'
+                  ? 'admin'
+                  : metaRole === 'manager' || dbRole === 'manager'
+                    ? 'manager'
+                    : 'staff';
+
               if (normalizedRole === 'staff') {
                 const { getOrCreateDeviceId } = await import('@/lib/device');
                 const currentDeviceId = getOrCreateDeviceId();
@@ -49,7 +59,7 @@ export default function RootEntryPage() {
                   return;
                 }
               }
-              router.replace(getRoleDashboardPath(normalizedRole as UserRole));
+              router.replace(getRoleDashboardPath(normalizedRole));
               return;
             }
 

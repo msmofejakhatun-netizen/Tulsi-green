@@ -1,18 +1,25 @@
 'use client';
 
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useEffect, useState, useRef, useCallback } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import {
+  RecaptchaVerifier,
+  signInWithPhoneNumber,
+  signOut as firebaseSignOut,
+  type ConfirmationResult,
+} from 'firebase/auth';
 import {
   Loader2,
   AlertCircle,
   Database,
-  MessageCircle,
+  Smartphone,
   ArrowLeft,
   CheckCircle2,
   Leaf,
 } from 'lucide-react';
 import { supabase, isSupabaseConfigured } from '@/lib/supabase';
+import { getFirebaseAuth, isFirebaseConfigured } from '@/lib/firebase';
 import {
   checkUserDeviceAccess,
   getOrCreateDeviceId,
@@ -34,17 +41,59 @@ const COUNTRY_CODES = [
   { code: '+65', label: 'SG (+65)' },
 ];
 
+function formatFirebaseAuthError(err: unknown, fallback: string): string {
+  const code =
+    err && typeof err === 'object' && 'code' in err
+      ? String((err as { code?: unknown }).code || '')
+      : '';
+
+  switch (code) {
+    case 'auth/invalid-phone-number':
+      return 'Enter a valid mobile number with country code (e.g., +919876543210).';
+    case 'auth/too-many-requests':
+      return 'Too many OTP requests from this device. Please wait a few minutes and try again.';
+    case 'auth/invalid-verification-code':
+      return 'Invalid 6-digit SMS OTP code. Please check the code and try again.';
+    case 'auth/code-expired':
+      return 'SMS OTP has expired. Please request a new code.';
+    case 'auth/captcha-check-failed':
+      return 'reCAPTCHA verification failed. Please refresh and try again.';
+    case 'auth/unauthorized-domain':
+      return 'This domain is not authorized in Firebase Authentication settings. Add it under Firebase Console → Authorized domains.';
+    case 'auth/quota-exceeded':
+      return 'SMS OTP quota exceeded. Please try again later or contact your administrator.';
+    case 'auth/billing-not-enabled':
+      return 'Firebase Phone Auth billing is not enabled for this project.';
+    default:
+      return err instanceof Error && err.message ? err.message : fallback;
+  }
+}
+
+function resolveEffectiveRole(
+  metadataRole: unknown,
+  profileRole?: string | null
+): UserRole {
+  const meta = String(metadataRole || '').trim().toLowerCase();
+  const profile = String(profileRole || '').trim().toLowerCase();
+
+  if (meta === 'admin' || profile === 'admin') return 'admin';
+  if (meta === 'manager' || profile === 'manager') return 'manager';
+  return 'staff';
+}
+
 export default function LoginPage() {
   const router = useRouter();
 
-  // WhatsApp OTP state (default login method for all staff/users)
+  // Firebase Phone Auth (SMS OTP) state
   const [countryCode, setCountryCode] = useState('+91');
   const [phoneInput, setPhoneInput] = useState('');
   const [otpStep, setOtpStep] = useState<'phone' | 'verify'>('phone');
   const [otpDigits, setOtpDigits] = useState<string[]>(['', '', '', '', '', '']);
   const [resendSeconds, setResendSeconds] = useState(0);
-  const [customWhatsappWebhook, setCustomWhatsappWebhook] = useState(false);
   const otpInputRefs = useRef<Array<HTMLInputElement | null>>([]);
+  const recaptchaContainerRef = useRef<HTMLDivElement | null>(null);
+  const recaptchaVerifierRef = useRef<RecaptchaVerifier | null>(null);
+  const confirmationResultRef = useRef<ConfirmationResult | null>(null);
 
   // Shared UI state
   const [submitting, setSubmitting] = useState(false);
@@ -54,6 +103,26 @@ export default function LoginPage() {
   const [setupOpen, setSetupOpen] = useState(false);
   const [deviceLock, setDeviceLock] = useState<DeviceLockState | null>(null);
   const [sendingDeviceReq, setSendingDeviceReq] = useState(false);
+
+  const resetRecaptcha = useCallback(() => {
+    if (recaptchaVerifierRef.current) {
+      try {
+        recaptchaVerifierRef.current.clear();
+      } catch {
+        // Ignore clear errors if widget was already torn down
+      }
+      recaptchaVerifierRef.current = null;
+    }
+    if (recaptchaContainerRef.current) {
+      recaptchaContainerRef.current.replaceChildren();
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      resetRecaptcha();
+    };
+  }, [resetRecaptcha]);
 
   useEffect(() => {
     let active = true;
@@ -76,17 +145,6 @@ export default function LoginPage() {
         );
       }
 
-      // Check whether server has VITE_WHATSAPP_OTP_WEBHOOK_URL configured
-      try {
-        const res = await fetch('/api/auth/whatsapp-otp');
-        if (res.ok && active) {
-          const data = (await res.json()) as { webhookConfigured?: boolean };
-          setCustomWhatsappWebhook(Boolean(data.webhookConfigured));
-        }
-      } catch {
-        // Fallback to native Supabase WhatsApp auth
-      }
-
       if (!isSupabaseConfigured) {
         if (active) setCheckingSession(false);
         return;
@@ -100,6 +158,10 @@ export default function LoginPage() {
         if (!active) return;
 
         if (session?.user) {
+          const metadataRole = String(session.user.user_metadata?.role || '')
+            .trim()
+            .toLowerCase();
+
           const { data: userRow } = await supabase
             .from('users')
             .select(
@@ -125,9 +187,10 @@ export default function LoginPage() {
               await supabase.auth.signOut();
               if (active) setError('Account Inactive — Contact Admin.');
             } else {
-              const normalizedRole = String(userRow.role || '').trim().toLowerCase();
-              const isStaff = normalizedRole === 'staff';
+              const effectiveRole = resolveEffectiveRole(metadataRole, userRow.role);
+              const isStaff = effectiveRole === 'staff';
 
+              // Admin bypasses single-device locking completely; staff enforces it
               if (isStaff) {
                 const currentDeviceId = getOrCreateDeviceId();
                 const boundId = (userRow.registered_device_id || '').trim();
@@ -152,9 +215,12 @@ export default function LoginPage() {
                 await syncRegisteredDeviceLabel(userRow.id, userRow.registered_device_label);
               }
 
-              router.replace(getRoleDashboardPath(normalizedRole as UserRole));
+              router.replace(getRoleDashboardPath(effectiveRole));
               return;
             }
+          } else if (metadataRole === 'admin') {
+            router.replace('/admin');
+            return;
           }
         }
       } catch {
@@ -164,7 +230,7 @@ export default function LoginPage() {
       }
     }
 
-    initializeLogin();
+    void initializeLogin();
 
     return () => {
       active = false;
@@ -179,6 +245,14 @@ export default function LoginPage() {
     }, 1000);
     return () => clearTimeout(timer);
   }, [resendSeconds]);
+
+  const getNormalizedE164Phone = (): string => {
+    const digitsOnly = phoneInput.replace(/\D/g, '');
+    if (phoneInput.trim().startsWith('+')) {
+      return `+${digitsOnly}`;
+    }
+    return `${countryCode}${digitsOnly}`;
+  };
 
   const handleSendDeviceChangeRequest = async () => {
     if (!deviceLock || deviceLock.pendingRequestId || sendingDeviceReq) return;
@@ -207,10 +281,15 @@ export default function LoginPage() {
     }
   };
 
-  const completeRoleRedirect = async (userId: string) => {
+  const completeRoleRedirect = async (
+    userId: string,
+    metadataRole?: string | null
+  ) => {
     const { data: profileRow, error: profileError } = await supabase
       .from('users')
-      .select('id, full_name, email, phone, role, is_active, onboarding_status, registered_device_label')
+      .select(
+        'id, full_name, email, phone, role, is_active, onboarding_status, registered_device_label'
+      )
       .eq('id', userId)
       .single();
 
@@ -236,10 +315,10 @@ export default function LoginPage() {
       throw new Error('Account Inactive — Contact Admin.');
     }
 
-    const normalizedRole = String(profileRow.role || '').trim().toLowerCase();
-    const isStaff = normalizedRole === 'staff';
+    const effectiveRole = resolveEffectiveRole(metadataRole, profileRow.role);
+    const isStaff = effectiveRole === 'staff';
 
-    // Enforce single-device lock ONLY for staff accounts (never for admin)
+    // Enforce single-device lock ONLY for staff accounts (admin always bypasses)
     if (isStaff) {
       const deviceId = getOrCreateDeviceId();
       const access = await checkUserDeviceAccess({
@@ -274,18 +353,10 @@ export default function LoginPage() {
       );
     }
 
-    router.replace(getRoleDashboardPath(normalizedRole as UserRole));
+    router.replace(getRoleDashboardPath(effectiveRole));
   };
 
-  const getNormalizedE164Phone = (): string => {
-    const digitsOnly = phoneInput.replace(/\D/g, '');
-    if (phoneInput.trim().startsWith('+')) {
-      return `+${digitsOnly}`;
-    }
-    return `${countryCode}${digitsOnly}`;
-  };
-
-  const handleSendWhatsAppOtp = async (e?: React.FormEvent) => {
+  const handleSendSmsOtp = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     setError(null);
     setInfoMessage(null);
@@ -294,6 +365,13 @@ export default function LoginPage() {
     if (!isSupabaseConfigured) {
       setError(
         'Supabase environment variables (VITE_SUPABASE_URL & VITE_SUPABASE_ANON_KEY) are not configured.'
+      );
+      return;
+    }
+
+    if (!isFirebaseConfigured) {
+      setError(
+        'Firebase Phone Auth configuration is missing. Set NEXT_PUBLIC_FIREBASE_API_KEY, AUTH_DOMAIN, PROJECT_ID, and APP_ID.'
       );
       return;
     }
@@ -307,7 +385,7 @@ export default function LoginPage() {
     setSubmitting(true);
 
     try {
-      // Optional pre-check: block unregistered or inactive accounts before dispatching OTP
+      // Pre-check: ensure mobile number belongs to a registered, active employee before sending SMS
       const { data: eligibility, error: rpcError } = await supabase.rpc(
         'check_phone_login_eligible',
         { p_phone: fullPhone }
@@ -323,95 +401,32 @@ export default function LoginPage() {
         }
       }
 
-      // Primary flow: invoke Supabase Edge Function `send-whatsapp-otp`
-      const { data: fnData, error: fnError } = await supabase.functions.invoke(
-        'send-whatsapp-otp',
-        {
-          body: { phone: fullPhone },
-        }
-      );
+      const firebaseAuth = getFirebaseAuth();
+      resetRecaptcha();
 
-      let sentMessage = `6-digit WhatsApp OTP sent to ${fullPhone}.`;
-
-      if (fnError) {
-        let edgeErrorMsg = fnError.message || 'Unable to send WhatsApp OTP.';
-        const ctx = (fnError as { context?: unknown }).context;
-        if (ctx && typeof (ctx as Response).json === 'function') {
-          try {
-            const errBody = (await (ctx as Response).clone().json()) as {
-              error?: string;
-              message?: string;
-            };
-            if (errBody?.error || errBody?.message) {
-              edgeErrorMsg = errBody.error || errBody.message || edgeErrorMsg;
-            }
-          } catch {
-            // Non-JSON error response from Edge Function
-          }
-        }
-
-        if (customWhatsappWebhook) {
-          const res = await fetch('/api/auth/whatsapp-otp', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ action: 'send', phone: fullPhone, channel: 'whatsapp' }),
-          });
-          const payload = (await res.json()) as {
-            ok?: boolean;
-            error?: string;
-            message?: string;
-          };
-          if (!res.ok || !payload.ok) {
-            throw new Error(payload.error || edgeErrorMsg);
-          }
-          if (payload.message) sentMessage = payload.message;
-        } else {
-          throw new Error(edgeErrorMsg);
-        }
-      } else if (fnData && typeof fnData === 'object') {
-        const parsed = fnData as {
-          ok?: boolean;
-          reason?: string;
-          error?: string;
-          message?: string;
-          user_id?: string;
-          full_name?: string;
-          current_device_label?: string;
-          pending_request_id?: string | null;
-        };
-
-        if (parsed.reason === 'device_mismatch') {
-          setDeviceLock({
-            userId: parsed.user_id || '',
-            fullName: parsed.full_name || 'Employee',
-            phone: fullPhone,
-            email: null,
-            currentDeviceLabel: parsed.current_device_label || 'Registered Device',
-            pendingRequestId: parsed.pending_request_id || null,
-            message:
-              parsed.message ||
-              parsed.error ||
-              'This account is locked to another device. Send a device change request to Admin.',
-          });
-          return;
-        }
-
-        if (parsed.ok === false || (parsed.error && parsed.ok !== true)) {
-          throw new Error(parsed.error || parsed.message || 'Unable to send WhatsApp OTP.');
-        }
-
-        if (parsed.message) {
-          sentMessage = parsed.message;
-        }
+      if (!recaptchaContainerRef.current) {
+        throw new Error('Unable to initialize reCAPTCHA container. Please reload the page.');
       }
+
+      const verifier = new RecaptchaVerifier(firebaseAuth, recaptchaContainerRef.current, {
+        size: 'invisible',
+        'expired-callback': () => {
+          resetRecaptcha();
+        },
+      });
+      recaptchaVerifierRef.current = verifier;
+
+      const confirmation = await signInWithPhoneNumber(firebaseAuth, fullPhone, verifier);
+      confirmationResultRef.current = confirmation;
 
       setOtpStep('verify');
       setOtpDigits(['', '', '', '', '', '']);
       setResendSeconds(30);
-      setInfoMessage(sentMessage);
+      setInfoMessage(`6-digit SMS OTP sent to ${fullPhone}.`);
       setTimeout(() => otpInputRefs.current[0]?.focus(), 50);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to send WhatsApp OTP.');
+      resetRecaptcha();
+      setError(formatFirebaseAuthError(err, 'Unable to send SMS OTP.'));
     } finally {
       setSubmitting(false);
     }
@@ -459,7 +474,7 @@ export default function LoginPage() {
     }
   };
 
-  const handleVerifyWhatsAppOtp = async (e: React.FormEvent) => {
+  const handleVerifySmsOtp = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     setInfoMessage(null);
@@ -471,57 +486,65 @@ export default function LoginPage() {
       return;
     }
 
+    const confirmationResult = confirmationResultRef.current;
+    if (!confirmationResult) {
+      setError('OTP session expired. Please request a new SMS OTP.');
+      setOtpStep('phone');
+      return;
+    }
+
     const fullPhone = getNormalizedE164Phone();
     const deviceId = getOrCreateDeviceId();
     const deviceLabel = getReadableDeviceLabel();
     setSubmitting(true);
 
     try {
-      type VerifyResponse = {
+      // 1. Confirm SMS OTP via Firebase Phone Auth and obtain signed Firebase ID Token
+      const credential = await confirmationResult.confirm(token);
+      const firebaseIdToken = await credential.user.getIdToken();
+
+      // Clean up transient Firebase client session after extracting token
+      try {
+        await firebaseSignOut(getFirebaseAuth());
+      } catch {
+        // Non-blocking cleanup
+      }
+
+      // 2. Exchange Firebase ID Token for a Supabase magiclink token_hash via Edge Function
+      type VerifyFirebaseResponse = {
         ok?: boolean;
         reason?: string;
         error?: string;
         message?: string;
-        user_id?: string;
-        role?: string;
+        token_hash?: string | null;
+        hashed_token?: string | null;
         email?: string | null;
+        role?: string | null;
+        user_id?: string;
         full_name?: string | null;
         current_device_label?: string | null;
         pending_request_id?: string | null;
-        token_hash?: string | null;
-        hashed_token?: string | null;
-        access_token?: string | null;
-        refresh_token?: string | null;
       };
 
-      let verifyResult: VerifyResponse | null = null;
-      let shouldFallbackToServerRoute = false;
-
-      // Single atomic call: invoke Supabase Edge Function `verify_whatsapp_otp`
       const { data: fnData, error: fnError } = await supabase.functions.invoke(
-        'verify_whatsapp_otp',
+        'verify_firebase_otp',
         {
           body: {
-            phone: fullPhone,
-            otp_code: token,
-            p_phone: fullPhone,
-            p_otp_code: token,
+            firebaseIdToken,
             device_id: deviceId,
             device_label: deviceLabel,
-            p_device_id: deviceId,
-            p_device_label: deviceLabel,
           },
         }
       );
 
+      let verifyResult: VerifyFirebaseResponse | null = null;
+
       if (fnError) {
-        let edgeBody: VerifyResponse | null = null;
-        let statusCode: number | undefined;
+        let edgeBody: VerifyFirebaseResponse | null = null;
         const ctx = (fnError as { context?: unknown }).context;
         if (ctx && typeof (ctx as Response).json === 'function') {
-          statusCode = (ctx as Response).status;
           try {
-            edgeBody = (await (ctx as Response).clone().json()) as VerifyResponse;
+            edgeBody = (await (ctx as Response).clone().json()) as VerifyFirebaseResponse;
           } catch {
             // Non-JSON error response
           }
@@ -532,34 +555,13 @@ export default function LoginPage() {
           (edgeBody.reason === 'device_mismatch' || edgeBody.error || edgeBody.message)
         ) {
           verifyResult = edgeBody;
-        } else if (
-          statusCode === 404 ||
-          !statusCode ||
-          fnError.name === 'FunctionsFetchError' ||
-          fnError.name === 'FunctionsRelayError'
-        ) {
-          // Edge Function not yet deployed -> use single atomic server-side verification & minting route
-          shouldFallbackToServerRoute = true;
         } else {
-          throw new Error(fnError.message || 'WhatsApp OTP verification failed.');
+          throw new Error(
+            fnError.message || 'Unable to verify Firebase OTP with Supabase.'
+          );
         }
       } else if (fnData && typeof fnData === 'object') {
-        verifyResult = fnData as VerifyResponse;
-      }
-
-      if (shouldFallbackToServerRoute) {
-        const res = await fetch('/api/auth/whatsapp-otp', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            action: 'verify_whatsapp_otp',
-            phone: fullPhone,
-            otp_code: token,
-            device_id: deviceId,
-            device_label: deviceLabel,
-          }),
-        });
-        verifyResult = (await res.json()) as VerifyResponse;
+        verifyResult = fnData as VerifyFirebaseResponse;
       }
 
       if (!verifyResult || verifyResult.ok !== true) {
@@ -589,47 +591,38 @@ export default function LoginPage() {
         throw new Error(
           verifyResult?.error ||
             verifyResult?.message ||
-            'Invalid or expired 6-digit WhatsApp OTP.'
+            'Unable to verify your account after SMS OTP confirmation.'
         );
       }
 
-      // Exchange the returned token_hash immediately — never perform a second OTP lookup
-      let verifiedUserId: string | undefined;
-
+      // 3. Establish Supabase Auth session immediately using the returned token_hash
       const tokenHash = verifyResult.token_hash || verifyResult.hashed_token;
-      if (tokenHash) {
-        const { data: sessionData, error: verifyLinkErr } =
-          await supabase.auth.verifyOtp({
-            token_hash: tokenHash,
-            type: 'magiclink',
-          });
-        if (verifyLinkErr || !sessionData.user) {
-          throw new Error(
-            verifyLinkErr?.message || 'Unable to establish Supabase session.'
-          );
-        }
-        verifiedUserId = sessionData.user.id;
-      } else if (verifyResult.access_token && verifyResult.refresh_token) {
-        const { data: sessionData, error: setSessionErr } =
-          await supabase.auth.setSession({
-            access_token: verifyResult.access_token,
-            refresh_token: verifyResult.refresh_token,
-          });
-        if (setSessionErr || !sessionData.user) {
-          throw new Error(
-            setSessionErr?.message || 'Unable to establish Supabase session.'
-          );
-        }
-        verifiedUserId = sessionData.user.id;
-      } else {
+      if (!tokenHash) {
         throw new Error(
-          'OTP verified, but verify_whatsapp_otp did not return a session token_hash.'
+          'Firebase OTP verified, but verify_firebase_otp did not return a session token_hash.'
         );
       }
 
-      await completeRoleRedirect(verifiedUserId);
+      const { data: sessionData, error: verifyLinkErr } = await supabase.auth.verifyOtp({
+        token_hash: tokenHash,
+        type: 'magiclink',
+      });
+
+      if (verifyLinkErr || !sessionData.user) {
+        throw new Error(
+          verifyLinkErr?.message || 'Unable to establish Supabase Auth session.'
+        );
+      }
+
+      const sessionRole =
+        (sessionData.session?.user?.user_metadata?.role as string | undefined) ||
+        (sessionData.user.user_metadata?.role as string | undefined) ||
+        verifyResult.role ||
+        null;
+
+      await completeRoleRedirect(sessionData.user.id, sessionRole);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'WhatsApp OTP verification failed.');
+      setError(formatFirebaseAuthError(err, 'SMS OTP verification failed.'));
       setSubmitting(false);
     }
   };
@@ -650,7 +643,7 @@ export default function LoginPage() {
             Tulsi Green
           </h1>
           <p className="text-xs text-slate-500">
-            Sign in quickly with your registered WhatsApp number
+            Sign in quickly with a 6-digit SMS OTP on your registered mobile number
           </p>
         </div>
 
@@ -671,6 +664,18 @@ export default function LoginPage() {
               <Database className="w-3.5 h-3.5" />
               <span>View SQL, OTP &amp; Storage Setup</span>
             </button>
+          </div>
+        )}
+
+        {isSupabaseConfigured && !isFirebaseConfigured && (
+          <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-1">
+            <p className="font-semibold">Firebase Phone Auth Setup Needed</p>
+            <p className="text-amber-800 leading-relaxed">
+              Configure <code className="font-mono">NEXT_PUBLIC_FIREBASE_API_KEY</code>,{' '}
+              <code className="font-mono">NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN</code>,{' '}
+              <code className="font-mono">NEXT_PUBLIC_FIREBASE_PROJECT_ID</code>, and{' '}
+              <code className="font-mono">NEXT_PUBLIC_FIREBASE_APP_ID</code> to enable SMS OTP.
+            </p>
           </div>
         )}
 
@@ -701,14 +706,14 @@ export default function LoginPage() {
         )}
 
         {otpStep === 'phone' ? (
-          /* WHATSAPP OTP — STEP 1: PHONE INPUT */
-          <form onSubmit={handleSendWhatsAppOtp} className="space-y-4">
+          /* FIREBASE SMS OTP — STEP 1: PHONE INPUT */
+          <form onSubmit={handleSendSmsOtp} className="space-y-4">
             <div>
               <label
                 htmlFor="otp-phone"
                 className="block text-xs font-semibold text-slate-700 mb-1.5"
               >
-                Registered WhatsApp Mobile Number
+                Registered Mobile Number
               </label>
               <div className="flex items-stretch gap-2">
                 <select
@@ -744,23 +749,25 @@ export default function LoginPage() {
               {submitting ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Sending WhatsApp OTP...</span>
+                  <span>Sending SMS OTP...</span>
                 </>
               ) : (
                 <>
-                  <MessageCircle className="w-4 h-4" />
-                  <span>Send WhatsApp OTP</span>
+                  <Smartphone className="w-4 h-4" />
+                  <span>Send SMS OTP</span>
                 </>
               )}
             </button>
           </form>
         ) : (
-          /* WHATSAPP OTP — STEP 2: ENTER 6-DIGIT CODE */
-          <form onSubmit={handleVerifyWhatsAppOtp} className="space-y-5">
+          /* FIREBASE SMS OTP — STEP 2: ENTER 6-DIGIT CODE */
+          <form onSubmit={handleVerifySmsOtp} className="space-y-5">
             <div className="flex items-center justify-between text-xs">
               <button
                 type="button"
                 onClick={() => {
+                  resetRecaptcha();
+                  confirmationResultRef.current = null;
                   setOtpStep('phone');
                   setError(null);
                   setInfoMessage(null);
@@ -778,7 +785,7 @@ export default function LoginPage() {
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-2 text-center">
-                Enter 6-Digit WhatsApp Code
+                Enter 6-Digit SMS OTP
               </label>
               <div className="grid grid-cols-6 gap-2">
                 {otpDigits.map((digit, index) => (
@@ -789,6 +796,7 @@ export default function LoginPage() {
                     }}
                     type="text"
                     inputMode="numeric"
+                    autoComplete={index === 0 ? 'one-time-code' : 'off'}
                     maxLength={6}
                     aria-label={`OTP digit ${index + 1}`}
                     value={digit}
@@ -818,21 +826,24 @@ export default function LoginPage() {
             <div className="text-center text-xs">
               {resendSeconds > 0 ? (
                 <span className="text-slate-500 font-mono tabular-nums">
-                  Resend WhatsApp OTP in {resendSeconds}s
+                  Resend SMS OTP in {resendSeconds}s
                 </span>
               ) : (
                 <button
                   type="button"
                   disabled={submitting}
-                  onClick={() => handleSendWhatsAppOtp()}
+                  onClick={() => void handleSendSmsOtp()}
                   className="font-semibold text-[#0F5132] hover:underline"
                 >
-                  Resend WhatsApp OTP
+                  Resend SMS OTP
                 </button>
               )}
             </div>
           </form>
         )}
+
+        {/* Invisible Firebase reCAPTCHA Mount Point */}
+        <div id="recaptcha-container" ref={recaptchaContainerRef} />
 
         <div className="pt-3 border-t border-slate-100 text-center space-y-2">
           <Link
@@ -844,6 +855,15 @@ export default function LoginPage() {
           <p className="text-[11px] text-slate-400">
             Self-registered accounts require Admin KYC approval before activation.
           </p>
+          <div className="pt-1 flex items-center justify-center gap-3 text-[11px] text-slate-400">
+            <Link href="/privacy-policy" className="hover:text-slate-700 hover:underline">
+              Privacy Policy
+            </Link>
+            <span>·</span>
+            <Link href="/terms-and-conditions" className="hover:text-slate-700 hover:underline">
+              Terms &amp; Conditions
+            </Link>
+          </div>
         </div>
       </div>
 

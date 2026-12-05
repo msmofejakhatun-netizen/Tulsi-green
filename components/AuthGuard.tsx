@@ -133,8 +133,16 @@ export default function AuthGuard({
         return;
       }
 
-      // Enforce single-device binding ONLY for staff accounts (never for admin)
-      const normalizedRole = String(typedProfile.role || '').trim().toLowerCase();
+      // Read user role from session.user.user_metadata?.role (falling back to public.users.role)
+      // Admin bypasses single-device locking completely across all devices; staff enforces it.
+      const metaRole = String(session.user.user_metadata?.role || '').trim().toLowerCase();
+      const dbRole = String(typedProfile.role || '').trim().toLowerCase();
+      const normalizedRole: UserRole =
+        metaRole === 'admin' || dbRole === 'admin'
+          ? 'admin'
+          : metaRole === 'manager' || dbRole === 'manager'
+            ? 'manager'
+            : 'staff';
       const isStaff = normalizedRole === 'staff';
       const currentDeviceId = getOrCreateDeviceId();
       const boundDeviceId = typedProfile.registered_device_id?.trim() || '';
@@ -178,7 +186,7 @@ export default function AuthGuard({
 
       const allowed = allowedRolesKey.split(',').map((r) => r.trim().toLowerCase());
       if (!allowed.includes(normalizedRole)) {
-        router.replace(getRoleDashboardPath(normalizedRole as UserRole));
+        router.replace(getRoleDashboardPath(normalizedRole));
         return;
       }
 

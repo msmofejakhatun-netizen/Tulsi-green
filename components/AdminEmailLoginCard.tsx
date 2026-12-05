@@ -146,8 +146,16 @@ export default function AdminEmailLoginCard({
         throw new Error('Account Inactive — Contact Admin.');
       }
 
-      // Enforce device binding ONLY for staff accounts (never for admin)
-      const normalizedRole = String(profileRow.role || '').trim().toLowerCase() as UserRole;
+      // Read role from session user_metadata?.role & public.users (admin always bypasses device lock)
+      const metaRole = String(authData.user.user_metadata?.role || '').trim().toLowerCase();
+      const dbRole = String(profileRow.role || '').trim().toLowerCase();
+      const normalizedRole: UserRole =
+        metaRole === 'admin' || dbRole === 'admin'
+          ? 'admin'
+          : metaRole === 'manager' || dbRole === 'manager'
+            ? 'manager'
+            : 'staff';
+
       if (normalizedRole === 'staff') {
         const deviceId = getOrCreateDeviceId();
         const access = await checkUserDeviceAccess({
@@ -196,10 +204,10 @@ export default function AdminEmailLoginCard({
         return;
       }
 
-      // Staff accounts should use standard WhatsApp login
+      // Staff accounts should use standard SMS OTP login
       await supabase.auth.signOut();
       throw new Error(
-        'This portal is for Administrators. Please sign in using WhatsApp OTP on the main login page.'
+        'This portal is for Administrators. Please sign in using SMS OTP on the main login page.'
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to sign in. Please try again.');
@@ -348,7 +356,7 @@ export default function AdminEmailLoginCard({
             href="/login"
             className="text-xs font-semibold text-[#0F5132] hover:underline"
           >
-            Employee? Sign in with WhatsApp OTP &rarr;
+            Employee? Sign in with SMS OTP &rarr;
           </Link>
         </div>
       </div>
