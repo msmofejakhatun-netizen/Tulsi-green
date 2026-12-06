@@ -17,9 +17,10 @@ import {
 } from 'lucide-react';
 import { supabase, isSupabaseConfigured } from '@/lib/supabase';
 import {
-  checkUserDeviceAccess,
+  bindFirstTimeDevice,
   getOrCreateDeviceId,
   getReadableDeviceLabel,
+  normalizeStoredDeviceId,
   submitDeviceChangeRequest,
   syncRegisteredDeviceLabel,
 } from '@/lib/device';
@@ -119,7 +120,7 @@ export default function AdminEmailLoginCard({
       const { data: profileRow, error: profileError } = await supabase
         .from('users')
         .select(
-          'id, full_name, email, phone, role, is_active, onboarding_status, registered_device_label'
+          'id, full_name, email, phone, role, is_active, onboarding_status, registered_device_id, registered_device_label'
         )
         .eq('id', authData.user.id)
         .single();
@@ -158,36 +159,50 @@ export default function AdminEmailLoginCard({
 
       if (normalizedRole === 'staff') {
         const deviceId = getOrCreateDeviceId();
-        const access = await checkUserDeviceAccess({
-          email: profileRow.email,
-          phone: profileRow.phone,
-          deviceId,
-        });
+        const deviceLabel = getReadableDeviceLabel();
+        const savedDeviceId = normalizeStoredDeviceId(profileRow.registered_device_id);
 
-        if (!access.ok) {
-          await supabase.auth.signOut();
-          if (access.reason === 'device_mismatch' && access.user_id) {
-            setDeviceLock({
-              userId: access.user_id,
-              fullName: access.full_name || profileRow.full_name || 'Employee',
+        if (!savedDeviceId) {
+          await bindFirstTimeDevice({
+            email: profileRow.email,
+            phone: profileRow.phone,
+            deviceId,
+            deviceLabel,
+          });
+        } else if (savedDeviceId !== deviceId) {
+          let pendingReqId: string | null = null;
+          try {
+            const reqRes = await submitDeviceChangeRequest({
               email: profileRow.email || cleanEmail,
               phone: profileRow.phone || null,
-              currentDeviceLabel: access.current_device_label || 'Registered Device',
-              pendingRequestId: access.pending_request_id || null,
-              message:
-                access.message ||
-                'This account is locked to another device. Send a device change request to Admin.',
+              deviceId,
+              deviceLabel,
             });
-            setSubmitting(false);
-            return;
+            pendingReqId = reqRes.requestId || null;
+          } catch {
+            // Non-blocking
           }
-          throw new Error(access.message || 'Device verification failed.');
-        }
 
-        await syncRegisteredDeviceLabel(
-          profileRow.id,
-          profileRow.registered_device_label
-        );
+          await supabase.auth.signOut();
+          setDeviceLock({
+            userId: profileRow.id,
+            fullName: profileRow.full_name || 'Employee',
+            email: profileRow.email || cleanEmail,
+            phone: profileRow.phone || null,
+            currentDeviceLabel:
+              profileRow.registered_device_label?.trim() || 'Registered Device',
+            pendingRequestId: pendingReqId,
+            message:
+              'Your device has changed. Admin approval is required to log in on this new device.',
+          });
+          setSubmitting(false);
+          return;
+        } else {
+          await syncRegisteredDeviceLabel(
+            profileRow.id,
+            profileRow.registered_device_label
+          );
+        }
       }
 
       if (normalizedRole === 'admin') {

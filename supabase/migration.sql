@@ -417,13 +417,16 @@ BEGIN
   UPDATE public.otp_verifications SET verified = true WHERE id = otp_row.id;
 
   IF lower(COALESCE(target_user.role, '')) = 'staff' AND clean_device_id <> '' THEN
-    IF target_user.registered_device_id IS NULL OR btrim(target_user.registered_device_id) = '' THEN
+    IF target_user.registered_device_id IS NULL
+       OR btrim(target_user.registered_device_id) = ''
+       OR lower(btrim(target_user.registered_device_id)) IN ('null', 'undefined', 'none', 'n/a') THEN
       UPDATE public.users
       SET
         registered_device_id = clean_device_id,
-        registered_device_label = left(clean_device_label, 80)
+        registered_device_label = left(clean_device_label, 80),
+        device_status = 'approved'
       WHERE id = target_user.id;
-    ELSIF target_user.registered_device_id <> clean_device_id THEN
+    ELSIF btrim(target_user.registered_device_id) <> clean_device_id THEN
       SELECT id INTO pending_req
       FROM public.device_change_requests
       WHERE user_id = target_user.id
@@ -431,6 +434,22 @@ BEGIN
         AND status = 'pending'
       ORDER BY created_at DESC
       LIMIT 1;
+
+      IF pending_req IS NULL THEN
+        INSERT INTO public.device_change_requests (
+          user_id,
+          requested_device_id,
+          requested_device_label,
+          status
+        )
+        VALUES (
+          target_user.id,
+          clean_device_id,
+          left(clean_device_label, 80),
+          'pending'
+        )
+        RETURNING id INTO pending_req;
+      END IF;
 
       RETURN jsonb_build_object(
         'ok', false,
@@ -440,7 +459,7 @@ BEGIN
         'email', target_user.email,
         'current_device_label', COALESCE(NULLIF(target_user.registered_device_label, ''), 'Registered Device'),
         'pending_request_id', pending_req,
-        'message', 'This account is locked to another device. Send a device change request to Admin.'
+        'message', 'Your device has changed. Admin approval is required to log in on this new device.'
       );
     END IF;
   END IF;
@@ -2109,7 +2128,8 @@ CREATE POLICY "company_assets_storage_admin_delete"
 -- =============================================================================
 ALTER TABLE public.users
   ADD COLUMN IF NOT EXISTS registered_device_id text,
-  ADD COLUMN IF NOT EXISTS registered_device_label text DEFAULT '';
+  ADD COLUMN IF NOT EXISTS registered_device_label text DEFAULT '',
+  ADD COLUMN IF NOT EXISTS device_status text NOT NULL DEFAULT 'approved' CHECK (device_status IN ('approved', 'pending', 'rejected'));
 
 CREATE TABLE IF NOT EXISTS public.device_change_requests (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -2149,6 +2169,140 @@ CREATE POLICY "device_change_update_leadership"
   USING (public.get_my_role() IN ('admin', 'manager'))
   WITH CHECK (public.get_my_role() IN ('admin', 'manager'));
 
+CREATE OR REPLACE FUNCTION public.is_unbound_device_id(raw_id text)
+RETURNS boolean
+LANGUAGE sql
+IMMUTABLE
+AS $$
+  SELECT raw_id IS NULL
+     OR btrim(raw_id) = ''
+     OR lower(btrim(raw_id)) IN ('null', 'undefined', 'none', 'n/a');
+$$;
+
+-- Authenticated RPC: auto-binds current browser device on first login for auth.uid()
+CREATE OR REPLACE FUNCTION public.bind_first_staff_device(
+  p_device_id text,
+  p_device_label text DEFAULT ''
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  u_row record;
+  clean_device_id text := trim(COALESCE(p_device_id, ''));
+  clean_device_label text := COALESCE(NULLIF(trim(COALESCE(p_device_label, '')), ''), 'Registered Device');
+  pending_req uuid;
+BEGIN
+  IF auth.uid() IS NULL THEN
+    RETURN jsonb_build_object('ok', false, 'reason', 'unauthenticated', 'message', 'Authentication required.');
+  END IF;
+
+  IF public.is_unbound_device_id(clean_device_id) THEN
+    RETURN jsonb_build_object('ok', false, 'reason', 'invalid_device', 'message', 'Missing device identifier.');
+  END IF;
+
+  SELECT id, full_name, email, role, is_active, registered_device_id, registered_device_label
+  INTO u_row
+  FROM public.users
+  WHERE id = auth.uid();
+
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('ok', false, 'reason', 'not_found', 'message', 'Account not found.');
+  END IF;
+
+  IF NOT u_row.is_active THEN
+    RETURN jsonb_build_object('ok', false, 'reason', 'inactive', 'message', 'Account Inactive — Contact Admin.');
+  END IF;
+
+  -- Admin & manager always bypass single-device lock
+  IF lower(COALESCE(u_row.role, '')) <> 'staff' THEN
+    RETURN jsonb_build_object(
+      'ok', true,
+      'user_id', u_row.id,
+      'role', u_row.role,
+      'bypassed', true,
+      'device_status', 'approved'
+    );
+  END IF;
+
+  -- First-time login: auto-bind & approve
+  IF public.is_unbound_device_id(u_row.registered_device_id) THEN
+    UPDATE public.users
+    SET
+      registered_device_id = clean_device_id,
+      registered_device_label = left(clean_device_label, 80),
+      device_status = 'approved'
+    WHERE id = u_row.id;
+
+    RETURN jsonb_build_object(
+      'ok', true,
+      'user_id', u_row.id,
+      'role', u_row.role,
+      'device_bound', true,
+      'device_status', 'approved'
+    );
+  END IF;
+
+  -- Same device login
+  IF btrim(u_row.registered_device_id) = clean_device_id THEN
+    UPDATE public.users
+    SET
+      registered_device_label = COALESCE(NULLIF(btrim(registered_device_label), ''), left(clean_device_label, 80)),
+      device_status = 'approved'
+    WHERE id = u_row.id;
+
+    RETURN jsonb_build_object(
+      'ok', true,
+      'user_id', u_row.id,
+      'role', u_row.role,
+      'device_bound', true,
+      'device_status', 'approved'
+    );
+  END IF;
+
+  -- Different device login: auto-record pending request & block until Admin approves
+  SELECT id INTO pending_req
+  FROM public.device_change_requests
+  WHERE user_id = u_row.id
+    AND requested_device_id = clean_device_id
+    AND status = 'pending'
+  ORDER BY created_at DESC
+  LIMIT 1;
+
+  IF pending_req IS NULL THEN
+    INSERT INTO public.device_change_requests (
+      user_id,
+      requested_device_id,
+      requested_device_label,
+      status
+    )
+    VALUES (
+      u_row.id,
+      clean_device_id,
+      left(clean_device_label, 80),
+      'pending'
+    )
+    RETURNING id INTO pending_req;
+  END IF;
+
+  RETURN jsonb_build_object(
+    'ok', false,
+    'reason', 'device_mismatch',
+    'user_id', u_row.id,
+    'full_name', u_row.full_name,
+    'current_device_label', COALESCE(NULLIF(u_row.registered_device_label, ''), 'Registered Device'),
+    'pending_request_id', pending_req,
+    'device_status', 'pending',
+    'message', 'Your device has changed. Admin approval is required to log in on this new device.'
+  );
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.bind_first_staff_device(text, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.bind_first_staff_device(text, text) TO authenticated;
+
 -- Helper RPC: checks device binding before/during login without exposing PII
 CREATE OR REPLACE FUNCTION public.check_user_device_access(
   p_phone text DEFAULT NULL,
@@ -2164,16 +2318,27 @@ DECLARE
   u_row record;
   clean_phone text := public.normalize_phone_e164(p_phone);
   clean_email text := lower(trim(COALESCE(p_email, '')));
+  clean_device_id text := trim(COALESCE(p_device_id, ''));
   pending_req uuid;
 BEGIN
-  SELECT id, full_name, role, is_active, registered_device_id, registered_device_label
-  INTO u_row
-  FROM public.users
-  WHERE (clean_email <> '' AND lower(email) = clean_email)
-     OR (clean_phone <> '' AND public.normalize_phone_e164(phone) = clean_phone)
-  LIMIT 1;
+  IF auth.uid() IS NOT NULL THEN
+    SELECT id, full_name, role, is_active, registered_device_id, registered_device_label
+    INTO u_row
+    FROM public.users
+    WHERE id = auth.uid()
+    LIMIT 1;
+  END IF;
 
-  IF NOT FOUND THEN
+  IF u_row IS NULL THEN
+    SELECT id, full_name, role, is_active, registered_device_id, registered_device_label
+    INTO u_row
+    FROM public.users
+    WHERE (clean_email <> '' AND lower(email) = clean_email)
+       OR (clean_phone <> '' AND public.normalize_phone_e164(phone) = clean_phone)
+    LIMIT 1;
+  END IF;
+
+  IF u_row IS NULL THEN
     RETURN jsonb_build_object('ok', false, 'reason', 'not_found', 'message', 'Account not found.');
   END IF;
 
@@ -2187,41 +2352,64 @@ BEGIN
       'ok', true,
       'user_id', u_row.id,
       'role', u_row.role,
-      'device_bound', true
+      'device_bound', true,
+      'device_status', 'approved'
     );
   END IF;
 
-  IF u_row.registered_device_id IS NULL OR btrim(u_row.registered_device_id) = '' THEN
-    UPDATE public.users
-    SET registered_device_id = p_device_id
-    WHERE id = u_row.id;
+  IF public.is_unbound_device_id(u_row.registered_device_id) THEN
+    IF NOT public.is_unbound_device_id(clean_device_id) THEN
+      UPDATE public.users
+      SET
+        registered_device_id = clean_device_id,
+        device_status = 'approved'
+      WHERE id = u_row.id;
+    END IF;
 
     RETURN jsonb_build_object(
       'ok', true,
       'user_id', u_row.id,
       'role', u_row.role,
-      'device_bound', true
+      'device_bound', true,
+      'device_status', 'approved'
     );
   END IF;
 
   -- Same device allowed
-  IF u_row.registered_device_id = p_device_id THEN
+  IF btrim(u_row.registered_device_id) = clean_device_id THEN
     RETURN jsonb_build_object(
       'ok', true,
       'user_id', u_row.id,
       'role', u_row.role,
-      'device_bound', true
+      'device_bound', true,
+      'device_status', 'approved'
     );
   END IF;
 
-  -- Different device: check if a request is already pending
+  -- Different device: find or automatically record a pending request
   SELECT id INTO pending_req
   FROM public.device_change_requests
   WHERE user_id = u_row.id
-    AND requested_device_id = p_device_id
+    AND requested_device_id = clean_device_id
     AND status = 'pending'
   ORDER BY created_at DESC
   LIMIT 1;
+
+  IF pending_req IS NULL AND NOT public.is_unbound_device_id(clean_device_id) THEN
+    INSERT INTO public.device_change_requests (
+      user_id,
+      requested_device_id,
+      requested_device_label,
+      status
+    )
+    VALUES (
+      u_row.id,
+      clean_device_id,
+      'New Device',
+      'pending'
+    )
+    RETURNING id INTO pending_req;
+  END IF;
 
   RETURN jsonb_build_object(
     'ok', false,
@@ -2230,7 +2418,8 @@ BEGIN
     'full_name', u_row.full_name,
     'current_device_label', COALESCE(NULLIF(u_row.registered_device_label, ''), 'Registered Device'),
     'pending_request_id', pending_req,
-    'message', 'This account is locked to another device. Send a device change request to Admin.'
+    'device_status', 'pending',
+    'message', 'Your device has changed. Admin approval is required to log in on this new device.'
   );
 END;
 $$;
@@ -2259,7 +2448,7 @@ DECLARE
   existing_req_id uuid;
   inserted_req_id uuid;
 BEGIN
-  IF clean_device_id = '' THEN
+  IF public.is_unbound_device_id(clean_device_id) THEN
     RETURN jsonb_build_object('ok', false, 'error', 'Missing device identifier.');
   END IF;
 
@@ -2349,7 +2538,8 @@ BEGIN
     UPDATE public.users
     SET
       registered_device_id = req_row.requested_device_id,
-      registered_device_label = COALESCE(NULLIF(req_row.requested_device_label, ''), 'Approved Device')
+      registered_device_label = COALESCE(NULLIF(req_row.requested_device_label, ''), 'Approved Device'),
+      device_status = 'approved'
     WHERE id = req_row.user_id;
 
     UPDATE public.device_change_requests

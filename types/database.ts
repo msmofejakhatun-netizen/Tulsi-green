@@ -73,6 +73,7 @@ export interface UserProfile {
   is_active: boolean;
   registered_device_id?: string | null;
   registered_device_label?: string | null;
+  device_status?: 'approved' | 'pending' | 'rejected' | null;
   created_at: string;
   branches?: Branch | null;
   organizations?: Organization | null;

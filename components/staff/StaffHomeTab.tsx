@@ -1,578 +1,674 @@
 'use client';
 
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import {
+  Bell,
   CalendarDays,
-  Clock,
-  CalendarOff,
-  FileText,
-  IdCard,
-  Megaphone,
+  ChevronDown,
+  ChevronLeft,
   ChevronRight,
-  RefreshCw,
-  Settings,
-  Loader2,
-  MapPin,
-  CheckCircle2,
+  Clock,
+  Coffee,
+  Timer,
+  TrendingUp,
   LogIn,
   LogOut as LogOutIcon,
-  FileBadge,
-  FolderOpen,
-  Banknote,
+  Loader2,
+  MapPin,
+  Camera,
+  ExternalLink,
+  CheckCircle2,
+  Megaphone,
+  X,
 } from 'lucide-react';
+import { getGoogleMapsUrl } from '@/lib/geo';
+import { getTodayLocalDate } from '@/lib/payroll';
 import {
-  calculateWorkedHours,
-  formatCurrency,
-  getCurrentMonthYear,
-} from '@/lib/payroll';
-import { summarizeAdvances } from '@/lib/advances';
-import EmployeeAvatar from '@/components/EmployeeAvatar';
-import {
-  computeLeaveSummary,
-  formatDurationCompact,
-  formatDurationMinutes,
-  formatElapsedTimer,
-  formatReadableDate,
+  addDaysToDateString,
   formatTime12h,
-  getInitials,
-  getTimeOfDayGreeting,
-  getTotalShiftMinutes,
+  parseLocalDate,
+  sortShiftsChronologically,
+  timeStringToMinutes,
 } from '@/lib/staff-helpers';
 import type {
+  Announcement,
   AttendanceLog,
-  LeaveBalance,
-  LeaveRequest,
-  StaffAdvance,
   StaffShift,
   UserProfile,
 } from '@/types/database';
 
-export type StaffNavTab = 'home' | 'attendance' | 'shifts' | 'leaves' | 'profile';
+export type StaffNavTab = 'calendar' | 'leaves' | 'home' | 'announcements' | 'more';
 
 interface StaffHomeTabProps {
   profile: UserProfile;
   now: Date;
-  todayLog: AttendanceLog | null;
-  lastPreviousLog: AttendanceLog | null;
-  todayShifts: StaffShift[];
-  nextShiftGroup: { date: string; shifts: StaffShift[] } | null;
-  leaveBalance: LeaveBalance | null;
-  leaveRequests: LeaveRequest[];
-  advances?: StaffAdvance[];
-  leavesEnabled: boolean;
+  selectedDate: string;
+  onSelectDate: (dateStr: string) => void;
+  allLogs: AttendanceLog[];
+  shifts: StaffShift[];
+  announcements: Announcement[];
   loading: boolean;
-  refreshing: boolean;
   busyAction: boolean;
-  onRefresh: () => void;
   onPunchAction: (action: 'Punch In' | 'Punch Out') => void;
   onNavigateTab: (tab: StaffNavTab) => void;
-  onOpenPayslips: () => void;
-  onOpenAdvances: () => void;
-  onOpenIdCard: () => void;
-  onOpenAnnouncements: () => void;
-  onOpenLetters: () => void;
-  onOpenDocuments: () => void;
+}
+
+function formatPillDate(dateStr: string): string {
+  const dt = parseLocalDate(dateStr);
+  const weekday = dt.toLocaleDateString('en-US', { weekday: 'short' });
+  const day = String(dt.getDate()).padStart(2, '0');
+  const month = dt.toLocaleDateString('en-US', { month: 'long' });
+  const year = dt.getFullYear();
+  return `${weekday}, ${day} ${month} ${year}`;
+}
+
+function splitDurationSeconds(totalSeconds: number): { hm: string; sec: string } {
+  const safe = Math.max(0, Math.floor(totalSeconds));
+  const hrs = Math.floor(safe / 3600);
+  const mins = Math.floor((safe % 3600) / 60);
+  const secs = safe % 60;
+  return {
+    hm: `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}`,
+    sec: `:${String(secs).padStart(2, '0')}`,
+  };
+}
+
+function formatBreakMinutes(minutes: number): string {
+  const safe = Math.max(0, Math.round(minutes));
+  const hrs = Math.floor(safe / 60);
+  const mins = safe % 60;
+  return `${String(hrs).padStart(2, '0')}h ${String(mins).padStart(2, '0')}m`;
+}
+
+function formatClockTime(iso: string): string {
+  return new Date(iso).toLocaleTimeString('en-IN', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  });
+}
+
+function EmptyActivityIllustration() {
+  return (
+    <svg
+      width="112"
+      height="96"
+      viewBox="0 0 112 96"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
+      className="mx-auto"
+    >
+      <circle cx="56" cy="48" r="38" fill="#EBF4FC" />
+      <rect
+        x="32"
+        y="16"
+        width="48"
+        height="64"
+        rx="10"
+        fill="#FFFFFF"
+        stroke="#CBD5E1"
+        strokeWidth="2"
+      />
+      <rect x="44" y="11" width="24" height="10" rx="5" fill="#1577C7" />
+      <circle cx="43" cy="36" r="3.5" fill="#DBEAFE" stroke="#1577C7" strokeWidth="1.5" />
+      <rect x="51" y="34" width="20" height="4" rx="2" fill="#CBD5E1" />
+      <circle cx="43" cy="50" r="3.5" fill="#DBEAFE" stroke="#1577C7" strokeWidth="1.5" />
+      <rect x="51" y="48" width="16" height="4" rx="2" fill="#CBD5E1" />
+      <circle cx="43" cy="64" r="3.5" fill="#DBEAFE" stroke="#1577C7" strokeWidth="1.5" />
+      <rect x="51" y="62" width="18" height="4" rx="2" fill="#E2E8F0" />
+      <circle cx="78" cy="66" r="11" fill="#1577C7" />
+      <path
+        d="M73.5 66L76.5 69L82.5 63"
+        stroke="#FFFFFF"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
 }
 
 export default function StaffHomeTab({
   profile,
   now,
-  todayLog,
-  lastPreviousLog,
-  todayShifts,
-  nextShiftGroup,
-  leaveBalance,
-  leaveRequests,
-  advances = [],
-  leavesEnabled,
+  selectedDate,
+  onSelectDate,
+  allLogs,
+  shifts,
+  announcements,
   loading,
-  refreshing,
   busyAction,
-  onRefresh,
   onPunchAction,
   onNavigateTab,
-  onOpenPayslips,
-  onOpenAdvances,
-  onOpenIdCard,
-  onOpenAnnouncements,
-  onOpenLetters,
-  onOpenDocuments,
 }: StaffHomeTabProps) {
-  const hasPunchedIn = Boolean(todayLog?.punch_in_time);
-  const hasPunchedOut = Boolean(todayLog?.punch_out_time);
-  const isSplitShiftToday = todayShifts.length > 1;
-  const activeShiftGroup =
-    todayShifts.length > 0
-      ? { isToday: true, date: todayShifts[0].shift_date, shifts: todayShifts }
-      : nextShiftGroup
-        ? { isToday: false, date: nextShiftGroup.date, shifts: nextShiftGroup.shifts }
-        : null;
-  const activeShiftTotalMinutes = activeShiftGroup
-    ? getTotalShiftMinutes(activeShiftGroup.shifts)
-    : 0;
+  const [dateMenuOpen, setDateMenuOpen] = useState(false);
+  const [previewSelfie, setPreviewSelfie] = useState<{ url: string; label: string } | null>(null);
 
-  const greeting = getTimeOfDayGreeting(now);
-  const formattedToday = now.toLocaleDateString('en-US', {
-    weekday: 'long',
-    month: 'long',
-    day: 'numeric',
-    year: 'numeric',
-  });
+  const todayStr = getTodayLocalDate();
+  const isSelectedToday = selectedDate === todayStr;
 
-  const formatLastPunchLabel = (): string => {
-    const sourceIso =
-      lastPreviousLog?.punch_out_time || lastPreviousLog?.punch_in_time || null;
-    if (!sourceIso) return 'No previous punch';
-    const dt = new Date(sourceIso);
-    const datePart = dt.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
-    const timePart = dt.toLocaleTimeString('en-IN', {
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: true,
-    });
-    return `Last: ${datePart}, ${timePart}`;
-  };
-
-  const leaveSummary = computeLeaveSummary(leaveBalance, leaveRequests).filter(
-    (item) => item.type !== 'unpaid'
+  const selectedLog = useMemo(
+    () => allLogs.find((l) => l.date === selectedDate) || null,
+    [allLogs, selectedDate]
   );
-  const currentMonth = getCurrentMonthYear();
-  const advanceSummary = summarizeAdvances(advances, currentMonth);
 
-  const allQuickActions = [
-    {
-      id: 'attendance',
-      label: 'Attendance',
-      icon: Clock,
-      bg: 'bg-emerald-50 text-[#0F5132]',
-      onClick: () => onNavigateTab('attendance'),
-    },
-    {
-      id: 'shifts',
-      label: 'Shifts',
-      icon: CalendarDays,
-      bg: 'bg-blue-50 text-blue-700',
-      onClick: () => onNavigateTab('shifts'),
-    },
-    {
-      id: 'leaves',
-      label: 'Leaves',
-      icon: CalendarOff,
-      bg: 'bg-purple-50 text-purple-700',
-      onClick: () => onNavigateTab('leaves'),
-    },
-    {
-      id: 'payslips',
-      label: 'Payslips',
-      icon: FileText,
-      bg: 'bg-amber-50 text-amber-700',
-      onClick: onOpenPayslips,
-    },
-    {
-      id: 'advances',
-      label: 'Advances',
-      icon: Banknote,
-      bg: 'bg-emerald-50 text-[#0F5132]',
-      onClick: onOpenAdvances,
-    },
-    {
-      id: 'id-card',
-      label: 'ID Card',
-      icon: IdCard,
-      bg: 'bg-teal-50 text-teal-700',
-      onClick: onOpenIdCard,
-    },
-    {
-      id: 'letters',
-      label: 'HR Letters',
-      icon: FileBadge,
-      bg: 'bg-emerald-50 text-[#0F5132]',
-      onClick: onOpenLetters,
-    },
-    {
-      id: 'documents',
-      label: 'My Docs',
-      icon: FolderOpen,
-      bg: 'bg-indigo-50 text-indigo-700',
-      onClick: onOpenDocuments,
-    },
-    {
-      id: 'holidays',
-      label: 'Holidays',
-      icon: Megaphone,
-      bg: 'bg-rose-50 text-rose-700',
-      onClick: onOpenAnnouncements,
-    },
-  ];
+  const selectedDayShifts = useMemo(
+    () => sortShiftsChronologically(shifts.filter((s) => s.shift_date === selectedDate)),
+    [shifts, selectedDate]
+  );
 
-  const quickActions = leavesEnabled
-    ? allQuickActions
-    : allQuickActions.filter((item) => item.id !== 'leaves');
+  const hasPunchedIn = Boolean(selectedLog?.punch_in_time);
+  const hasPunchedOut = Boolean(selectedLog?.punch_out_time);
+  const isSplitShift = selectedDayShifts.length > 1;
+  const isLiveSession = isSelectedToday && hasPunchedIn && !hasPunchedOut;
+
+  // Compute live or historical working duration in seconds
+  const workedDuration = useMemo(() => {
+    if (!selectedLog?.punch_in_time) {
+      return splitDurationSeconds(0);
+    }
+    const startMs = new Date(selectedLog.punch_in_time).getTime();
+    if (selectedLog.punch_out_time) {
+      const endMs = new Date(selectedLog.punch_out_time).getTime();
+      return splitDurationSeconds(Math.max(0, (endMs - startMs) / 1000));
+    }
+    if (isSelectedToday) {
+      return splitDurationSeconds(Math.max(0, (now.getTime() - startMs) / 1000));
+    }
+    return splitDurationSeconds(0);
+  }, [selectedLog, isSelectedToday, now]);
+
+  // Compute break time from split shift gaps when applicable, otherwise 00h 00m
+  const breakMinutes = useMemo(() => {
+    if (selectedDayShifts.length < 2) return 0;
+    let totalGap = 0;
+    for (let i = 1; i < selectedDayShifts.length; i += 1) {
+      const prevEnd = timeStringToMinutes(selectedDayShifts[i - 1].end_time);
+      const nextStart = timeStringToMinutes(selectedDayShifts[i].start_time);
+      if (nextStart > prevEnd) {
+        totalGap += nextStart - prevEnd;
+      }
+    }
+    return totalGap;
+  }, [selectedDayShifts]);
+
+  const shiftTimingLabel = useMemo(() => {
+    if (selectedDayShifts.length === 0) return 'Open Shift';
+    if (selectedDayShifts.length === 1) {
+      const s = selectedDayShifts[0];
+      return `${formatTime12h(s.start_time)} – ${formatTime12h(s.end_time)}`;
+    }
+    const first = selectedDayShifts[0];
+    const last = selectedDayShifts[selectedDayShifts.length - 1];
+    return `${formatTime12h(first.start_time)} – ${formatTime12h(last.end_time)} (${selectedDayShifts.length} Shifts)`;
+  }, [selectedDayShifts]);
+
+  const latestNotice = announcements[0] || null;
+  const formattedPill = formatPillDate(selectedDate);
 
   return (
-    <div className="space-y-5">
-      {/* Top Header Banner (Deep Tulsi Green #0F5132) */}
-      <header className="bg-[#0F5132] text-white px-5 pt-5 pb-6 rounded-b-3xl shadow-xs">
+    <div className="space-y-4 pb-6">
+      {/* Light Ice-Blue Top Header Strip */}
+      <header className="bg-[#EBF4FC] px-5 pt-5 pb-7 rounded-b-3xl">
         <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <EmployeeAvatar
-              photoUrlOrPath={profile.profile_photo_url}
-              fullName={profile.full_name}
-              fallbackText={getInitials(profile.full_name)}
-              className="w-11 h-11 rounded-full object-cover border border-white/30 shrink-0"
-              fallbackClassName="w-11 h-11 rounded-full bg-white/15 border border-white/25 text-white flex items-center justify-center text-sm font-bold shrink-0"
-            />
-            <div className="min-w-0">
-              <p className="text-xs text-emerald-100/90 leading-tight">{greeting},</p>
-              <h1 className="text-base font-bold text-white truncate mt-0.5">
-                {profile.full_name}
-              </h1>
-              <p className="text-[11px] text-emerald-200/85 truncate">
-                Tulsi Green · {profile.branches?.name || 'No Branch Assigned'}
-              </p>
-            </div>
+          <div className="min-w-0">
+            <p className="text-xs font-medium text-slate-500">Welcome back</p>
+            <h1 className="text-lg font-bold text-slate-900 uppercase tracking-wide truncate mt-0.5">
+              {profile.full_name}
+            </h1>
           </div>
 
-          <div className="flex items-center gap-1 shrink-0">
-            <button
-              type="button"
-              onClick={onRefresh}
-              disabled={refreshing}
-              aria-label="Refresh dashboard data"
-              className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-emerald-100 hover:bg-white/10 active:bg-white/20 transition-colors"
-            >
-              <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigateTab('profile')}
-              aria-label="Profile and settings"
-              className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-emerald-100 hover:bg-white/10 active:bg-white/20 transition-colors"
-            >
-              <Settings className="w-4 h-4" />
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => onNavigateTab('announcements')}
+            aria-label="Open notifications and announcements"
+            className="relative w-11 h-11 rounded-full bg-white border border-[#1577C7]/25 text-slate-700 hover:bg-[#1577C7]/5 active:scale-95 flex items-center justify-center shrink-0 transition-all shadow-2xs"
+          >
+            <Bell className="w-5 h-5 text-[#1577C7]" />
+            {announcements.length > 0 && (
+              <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#1577C7] text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
+                {announcements.length > 9 ? '9+' : announcements.length}
+              </span>
+            )}
+          </button>
         </div>
       </header>
 
-      <div className="px-4 space-y-5">
-        {/* Current Date Row */}
-        <div className="flex items-center justify-between gap-2 px-1">
-          <div className="flex items-center gap-2 text-xs font-medium text-slate-600">
-            <CalendarDays className="w-4 h-4 text-[#15803D] shrink-0" />
-            <span>{formattedToday}</span>
-          </div>
-          <span className="text-xs font-mono tabular-nums font-semibold text-slate-500">
-            {now.toLocaleTimeString('en-IN', {
-              hour: '2-digit',
-              minute: '2-digit',
-              hour12: true,
-            })}
-          </span>
+      <div className="px-4 space-y-4 -mt-6">
+        {/* Centered Date Selector Pill */}
+        <div className="relative flex flex-col items-center">
+          <button
+            type="button"
+            onClick={() => setDateMenuOpen((prev) => !prev)}
+            aria-expanded={dateMenuOpen}
+            aria-label="Select attendance date"
+            className="bg-white rounded-full shadow-sm border border-slate-200/80 px-4 py-2.5 min-h-[44px] inline-flex items-center gap-2.5 text-slate-800 hover:border-[#1577C7]/40 transition-colors"
+          >
+            <CalendarDays className="w-4 h-4 text-[#1577C7] shrink-0" />
+            <span className="text-xs font-semibold tabular-nums whitespace-nowrap">
+              {formattedPill}
+            </span>
+            <ChevronDown
+              className={`w-4 h-4 text-slate-400 transition-transform ${
+                dateMenuOpen ? 'rotate-180' : ''
+              }`}
+            />
+          </button>
+
+          {dateMenuOpen && (
+            <div className="mt-2 w-full max-w-xs bg-white rounded-2xl border border-slate-200 shadow-lg p-3.5 space-y-3 z-30">
+              <div className="flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => onSelectDate(addDaysToDateString(selectedDate, -1))}
+                  aria-label="Previous day"
+                  className="w-9 h-9 rounded-full bg-[#EBF4FC] text-[#1577C7] hover:bg-[#dcebfa] flex items-center justify-center transition-colors"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+                <span className="text-xs font-semibold text-slate-700">Jump to Date</span>
+                <button
+                  type="button"
+                  onClick={() => onSelectDate(addDaysToDateString(selectedDate, 1))}
+                  aria-label="Next day"
+                  className="w-9 h-9 rounded-full bg-[#EBF4FC] text-[#1577C7] hover:bg-[#dcebfa] flex items-center justify-center transition-colors"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              </div>
+
+              <input
+                type="date"
+                value={selectedDate}
+                onChange={(e) => {
+                  if (e.target.value) {
+                    onSelectDate(e.target.value);
+                    setDateMenuOpen(false);
+                  }
+                }}
+                aria-label="Pick a specific date"
+                className="w-full min-h-[42px] px-3 py-2 text-xs font-mono tabular-nums border border-slate-200 rounded-xl bg-slate-50 text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#1577C7]/25 focus:border-[#1577C7]"
+              />
+
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onSelectDate(todayStr);
+                    setDateMenuOpen(false);
+                  }}
+                  className={`min-h-[38px] rounded-xl text-xs font-semibold transition-colors ${
+                    isSelectedToday
+                      ? 'bg-[#1577C7] text-white'
+                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200/70'
+                  }`}
+                >
+                  Today
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onSelectDate(addDaysToDateString(todayStr, -1));
+                    setDateMenuOpen(false);
+                  }}
+                  className={`min-h-[38px] rounded-xl text-xs font-semibold transition-colors ${
+                    selectedDate === addDaysToDateString(todayStr, -1)
+                      ? 'bg-[#1577C7] text-white'
+                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200/70'
+                  }`}
+                >
+                  Yesterday
+                </button>
+              </div>
+            </div>
+          )}
         </div>
 
-        {/* Hero Clock-In / Clock-Out Card */}
-        <section className="rounded-2xl bg-gradient-to-br from-[#0F5132] via-[#15803D] to-[#16A34A] text-white p-5 shadow-sm space-y-4">
-          <div className="flex items-center justify-between gap-3">
-            <div className="min-w-0 space-y-1">
-              {loading ? (
-                <>
-                  <p className="text-base font-bold">Checking status...</p>
-                  <p className="text-xs text-emerald-100/85">Syncing today&apos;s log</p>
-                </>
-              ) : !hasPunchedIn ? (
-                <>
-                  <p className="text-base font-bold tracking-tight">Not Clocked In</p>
-                  <p className="text-xs text-emerald-100/90 font-mono tabular-nums">
-                    {formatLastPunchLabel()}
-                  </p>
-                </>
-              ) : !hasPunchedOut && todayLog?.punch_in_time ? (
-                <>
-                  <p className="text-xs font-medium text-emerald-100">Clocked In</p>
-                  <p className="text-2xl font-bold font-mono tabular-nums tracking-tight">
-                    {formatElapsedTimer(todayLog.punch_in_time, now)}
-                  </p>
-                  <p className="text-[11px] text-emerald-100/90 font-mono tabular-nums">
-                    In at{' '}
-                    {new Date(todayLog.punch_in_time).toLocaleTimeString('en-IN', {
-                      hour: '2-digit',
-                      minute: '2-digit',
-                      hour12: true,
-                    })}
-                  </p>
-                </>
-              ) : (
-                <>
-                  <p className="text-base font-bold flex items-center gap-1.5">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-200" />
-                    <span>{isSplitShiftToday ? 'Split Shift Logged' : 'Shift Completed'}</span>
-                  </p>
-                  <p className="text-xs text-emerald-100/90 font-mono tabular-nums">
-                    Logged{' '}
-                    {calculateWorkedHours(
-                      todayLog?.punch_in_time ?? null,
-                      todayLog?.punch_out_time ?? null
-                    )}
-                    h today
-                  </p>
-                </>
-              )}
+        {/* Hero Working Hours Card */}
+        <section className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#1989D8] to-[#0E68B3] p-5 text-white shadow-md shadow-[#0E68B3]/20 space-y-5">
+          {/* Concentric Circle Overlay (Top-Right) */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -top-12 -right-12 w-44 h-44 rounded-full border-[18px] border-white/10"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -top-4 -right-4 w-24 h-24 rounded-full border-[10px] border-white/10"
+          />
+
+          {/* Top Label */}
+          <div className="relative flex items-center justify-between gap-2">
+            <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-wider uppercase text-white/90">
+              <Timer className="w-3.5 h-3.5" />
+              <span>WORKING HOURS</span>
+            </div>
+            {isLiveSession && (
+              <span className="text-[11px] font-semibold text-white/90 tabular-nums">
+                Active Shift
+              </span>
+            )}
+          </div>
+
+          {/* Large Live/Daily Timer Row */}
+          <div className="relative flex items-end justify-between gap-3">
+            <div className="flex items-baseline">
+              <span className="text-[40px] leading-none font-bold tabular-nums tracking-tight text-white">
+                {loading ? '--:--' : workedDuration.hm}
+              </span>
+              <span className="text-lg font-semibold tabular-nums text-white/75 ml-0.5">
+                {loading ? ':--' : workedDuration.sec}
+              </span>
             </div>
 
-            {!loading && !hasPunchedIn && (
+            <div className="flex items-center gap-1.5 pb-1 text-right">
+              <TrendingUp className="w-4 h-4 text-sky-200 shrink-0" />
+              <span className="text-xs font-medium text-white/90 leading-tight">
+                {isSelectedToday ? 'Hours worked today' : 'Hours worked'}
+              </span>
+            </div>
+          </div>
+
+          {/* Frosted Metric Rows */}
+          <div className="relative space-y-2.5 pt-3 border-t border-white/15">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-9 h-9 rounded-lg bg-white/15 flex items-center justify-center shrink-0">
+                  <Coffee className="w-4 h-4 text-white" />
+                </div>
+                <span className="text-xs font-medium text-white/90 truncate">
+                  Total Break Time
+                </span>
+              </div>
+              <span className="text-xs font-bold tabular-nums text-white shrink-0">
+                {formatBreakMinutes(breakMinutes)}
+              </span>
+            </div>
+
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-9 h-9 rounded-lg bg-white/15 flex items-center justify-center shrink-0">
+                  <Clock className="w-4 h-4 text-white" />
+                </div>
+                <span className="text-xs font-medium text-white/90 truncate">Shift Timing</span>
+              </div>
+              <span className="text-xs font-bold text-white text-right truncate max-w-[55%]">
+                {shiftTimingLabel}
+              </span>
+            </div>
+          </div>
+        </section>
+
+        {/* Quick Punch Action Card */}
+        <section className="bg-white rounded-2xl border border-slate-200/70 shadow-[0_2px_10px_rgba(15,23,42,0.04)] p-4 space-y-3">
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-sm font-bold text-slate-900">
+                {!isSelectedToday
+                  ? 'Daily Attendance'
+                  : !hasPunchedIn
+                    ? 'Ready to Start Shift'
+                    : !hasPunchedOut
+                      ? 'Currently Clocked In'
+                      : isSplitShift
+                        ? 'Split Shift Logged'
+                        : 'Shift Completed'}
+              </p>
+              <p className="text-xs text-slate-500 flex items-center gap-1 mt-0.5 truncate">
+                <MapPin className="w-3.5 h-3.5 text-[#1577C7] shrink-0" />
+                <span className="truncate">
+                  {profile.branches
+                    ? `${profile.branches.name} · ${
+                        profile.attendance_mode === 'both'
+                          ? 'Selfie & GPS'
+                          : profile.attendance_mode.replace('_', ' ')
+                      }`
+                    : 'Branch not assigned'}
+                </span>
+              </p>
+            </div>
+
+            {!isSelectedToday ? (
+              <button
+                type="button"
+                onClick={() => onSelectDate(todayStr)}
+                className="min-h-[44px] px-4 py-2 rounded-xl bg-[#EBF4FC] hover:bg-[#dcebfa] text-[#1577C7] text-xs font-bold transition-colors whitespace-nowrap shrink-0"
+              >
+                Go to Today
+              </button>
+            ) : !loading && !hasPunchedIn ? (
               <button
                 type="button"
                 disabled={busyAction}
                 onClick={() => onPunchAction('Punch In')}
-                className="min-h-[44px] px-5 py-2.5 rounded-full bg-white text-[#0F5132] hover:bg-emerald-50 active:scale-[0.98] disabled:opacity-70 text-xs font-bold inline-flex items-center gap-1.5 shadow-xs transition-all whitespace-nowrap shrink-0"
+                className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#1577C7] hover:bg-[#0E68B3] active:scale-[0.98] disabled:bg-slate-400 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm transition-all whitespace-nowrap shrink-0"
               >
                 {busyAction ? (
                   <>
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <Loader2 className="w-4 h-4 animate-spin" />
                     <span>Checking...</span>
                   </>
                 ) : (
                   <>
-                    <LogIn className="w-3.5 h-3.5" />
-                    <span>Clock In</span>
+                    <LogIn className="w-4 h-4" />
+                    <span>Punch In</span>
                   </>
                 )}
               </button>
-            )}
-
-            {!loading && hasPunchedIn && (!hasPunchedOut || isSplitShiftToday) && (
+            ) : !loading && hasPunchedIn && (!hasPunchedOut || isSplitShift) ? (
               <button
                 type="button"
                 disabled={busyAction}
                 onClick={() => onPunchAction('Punch Out')}
-                className="min-h-[44px] px-4 py-2.5 rounded-full bg-white text-[#0F5132] hover:bg-emerald-50 active:scale-[0.98] disabled:opacity-70 text-xs font-bold inline-flex items-center gap-1.5 shadow-xs transition-all whitespace-nowrap shrink-0"
+                className="min-h-[44px] px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 active:scale-[0.98] disabled:bg-slate-400 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm transition-all whitespace-nowrap shrink-0"
               >
                 {busyAction ? (
                   <>
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <Loader2 className="w-4 h-4 animate-spin" />
                     <span>Checking...</span>
                   </>
                 ) : (
                   <>
-                    <LogOutIcon className="w-3.5 h-3.5" />
-                    <span>{hasPunchedOut ? 'Update Clock Out' : 'Clock Out'}</span>
+                    <LogOutIcon className="w-4 h-4" />
+                    <span>{hasPunchedOut ? 'Update Out' : 'Punch Out'}</span>
                   </>
                 )}
               </button>
+            ) : (
+              <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 shrink-0">
+                <CheckCircle2 className="w-4 h-4" />
+                <span>Done</span>
+              </span>
             )}
           </div>
-
-          <div className="pt-3 border-t border-white/15 flex items-center justify-between text-[11px] text-emerald-100/90">
-            <span className="inline-flex items-center gap-1.5 truncate">
-              <MapPin className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">
-                {profile.branches
-                  ? `${profile.branches.name} (${profile.branches.radius_meters}m zone)`
-                  : 'Branch not assigned'}
-              </span>
-            </span>
-            <span className="capitalize shrink-0 ml-2">
-              {profile.attendance_mode === 'both'
-                ? 'Selfie + GPS'
-                : profile.attendance_mode.replace('_', ' ')}
-            </span>
-          </div>
         </section>
 
-        {/* Quick Actions Grid (4-column icon tiles) */}
-        <section className="space-y-3">
-          <h2 className="text-sm font-bold text-slate-900 px-1">Quick Actions</h2>
-          <div className="grid grid-cols-4 gap-3">
-            {quickActions.map((item) => {
-              const Icon = item.icon;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={item.onClick}
-                  className="bg-white border border-slate-200/80 rounded-2xl p-3 flex flex-col items-center justify-center gap-2 hover:border-emerald-300 active:scale-[0.97] transition-all min-h-[84px]"
-                >
-                  <div
-                    className={`w-10 h-10 rounded-xl flex items-center justify-center ${item.bg}`}
-                  >
-                    <Icon className="w-5 h-5" />
-                  </div>
-                  <span className="text-[11px] font-semibold text-slate-700 leading-tight whitespace-nowrap">
-                    {item.label}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </section>
-
-        {/* Today's / Upcoming Shift Card (Supports Single & Split Shifts) */}
-        <section className="space-y-2.5">
-          <div className="flex items-center justify-between px-1">
+        {/* Activity / Punch Timeline Section */}
+        <section className="bg-white rounded-2xl border border-slate-200/70 shadow-[0_2px_10px_rgba(15,23,42,0.04)] p-4 space-y-3">
+          <div className="flex items-center justify-between gap-2">
             <h2 className="text-sm font-bold text-slate-900">
-              {activeShiftGroup?.isToday
-                ? activeShiftGroup.shifts.length > 1
-                  ? "Today's Split Shifts"
-                  : "Today's Shift"
-                : 'Upcoming Shift'}
+              {isSelectedToday ? "Today's Activity" : 'Daily Activity'}
             </h2>
             <button
               type="button"
-              onClick={() => onNavigateTab('shifts')}
-              className="inline-flex items-center gap-0.5 text-xs font-semibold text-[#15803D] hover:text-[#0F5132] min-h-[36px] px-1"
+              onClick={() => onNavigateTab('calendar')}
+              className="text-xs font-semibold text-[#1577C7] hover:underline whitespace-nowrap"
             >
-              <span>View Schedule</span>
-              <ChevronRight className="w-3.5 h-3.5" />
+              View Calendar
             </button>
           </div>
 
-          {activeShiftGroup ? (
-            <button
-              type="button"
-              onClick={() => onNavigateTab('shifts')}
-              className="w-full text-left bg-white border border-slate-200/90 rounded-2xl p-4 space-y-3 hover:border-emerald-300 transition-colors"
-            >
-              <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
-                <div className="flex items-center gap-2 min-w-0">
-                  <div className="w-8 h-8 rounded-xl bg-emerald-50 text-[#0F5132] flex items-center justify-center shrink-0">
-                    <CalendarDays className="w-4 h-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-xs font-bold text-slate-900 truncate">
-                      {formatReadableDate(activeShiftGroup.date)}
-                    </p>
-                    <p className="text-[11px] text-slate-500 truncate">
-                      {activeShiftGroup.shifts.length > 1
-                        ? `${activeShiftGroup.shifts.length} shifts scheduled`
-                        : activeShiftGroup.shifts[0].branches?.name ||
-                          profile.branches?.name ||
-                          'Scheduled shift'}
-                    </p>
-                  </div>
-                </div>
-                <span className="text-xs font-mono tabular-nums font-bold text-[#0F5132] shrink-0">
-                  Total {formatDurationMinutes(activeShiftTotalMinutes)}
-                </span>
-              </div>
-
+          {selectedLog && selectedLog.punch_in_time ? (
+            <div className="space-y-3">
+              {/* Punch Timeline */}
               <div className="divide-y divide-slate-100">
-                {activeShiftGroup.shifts.map((shift, idx) => (
-                  <div
-                    key={shift.id}
-                    className="py-2 first:pt-0 last:pb-0 flex items-center justify-between gap-3"
-                  >
+                <div className="py-2.5 first:pt-0 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-9 h-9 rounded-xl bg-[#DCFCE7] text-[#15803D] flex items-center justify-center shrink-0">
+                      <LogIn className="w-4 h-4" />
+                    </div>
                     <div className="min-w-0">
-                      <p className="text-sm font-bold text-slate-900 truncate">
-                        {activeShiftGroup.shifts.length > 1 ? `Shift ${idx + 1}: ` : ''}
-                        {shift.shift_name}
-                      </p>
-                      <p className="text-xs font-mono tabular-nums text-slate-600 mt-0.5">
-                        {formatTime12h(shift.start_time)} – {formatTime12h(shift.end_time)}
-                        {activeShiftGroup.shifts.length > 1 && shift.branches?.name
-                          ? ` · ${shift.branches.name}`
-                          : ''}
+                      <p className="text-xs font-bold text-slate-900">Punch In</p>
+                      <p className="text-[11px] text-slate-500 truncate">
+                        {selectedLog.branches?.name || profile.branches?.name || 'Assigned Branch'}
+                        {' · '}
+                        <span className="capitalize">{selectedLog.status.replace('_', ' ')}</span>
                       </p>
                     </div>
-                    <span className="text-xs font-mono tabular-nums font-semibold text-slate-700 shrink-0">
-                      {formatDurationCompact(shift.duration_minutes)}
+                  </div>
+                  <span className="text-xs font-bold font-mono tabular-nums text-slate-900 shrink-0">
+                    {formatClockTime(selectedLog.punch_in_time)}
+                  </span>
+                </div>
+
+                {selectedLog.punch_out_time && (
+                  <div className="py-2.5 last:pb-0 flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-9 h-9 rounded-xl bg-[#FEE2E2] text-[#DC2626] flex items-center justify-center shrink-0">
+                        <LogOutIcon className="w-4 h-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-slate-900">Punch Out</p>
+                        <p className="text-[11px] text-slate-500 capitalize">
+                          Approval: {selectedLog.approval_status}
+                        </p>
+                      </div>
+                    </div>
+                    <span className="text-xs font-bold font-mono tabular-nums text-slate-900 shrink-0">
+                      {formatClockTime(selectedLog.punch_out_time)}
                     </span>
                   </div>
-                ))}
+                )}
               </div>
-            </button>
+
+              {/* Verification Proof Buttons */}
+              {(selectedLog.punch_in_selfie_url ||
+                selectedLog.punch_out_selfie_url ||
+                (selectedLog.punch_in_lat !== null && selectedLog.punch_in_lng !== null)) && (
+                <div className="flex flex-wrap items-center gap-2 pt-2.5 border-t border-slate-100">
+                  {selectedLog.punch_in_selfie_url && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPreviewSelfie({
+                          url: selectedLog.punch_in_selfie_url!,
+                          label: `Punch-In Selfie · ${formattedPill}`,
+                        })
+                      }
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#F4F7FA] hover:bg-[#EBF4FC] text-xs font-semibold text-slate-700 hover:text-[#1577C7] transition-colors"
+                    >
+                      <Camera className="w-3.5 h-3.5" />
+                      <span>In Selfie</span>
+                    </button>
+                  )}
+                  {selectedLog.punch_out_selfie_url && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPreviewSelfie({
+                          url: selectedLog.punch_out_selfie_url!,
+                          label: `Punch-Out Selfie · ${formattedPill}`,
+                        })
+                      }
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#F4F7FA] hover:bg-[#EBF4FC] text-xs font-semibold text-slate-700 hover:text-[#1577C7] transition-colors"
+                    >
+                      <Camera className="w-3.5 h-3.5" />
+                      <span>Out Selfie</span>
+                    </button>
+                  )}
+                  {selectedLog.punch_in_lat !== null && selectedLog.punch_in_lng !== null && (
+                    <a
+                      href={getGoogleMapsUrl(selectedLog.punch_in_lat, selectedLog.punch_in_lng)}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#F4F7FA] hover:bg-[#EBF4FC] text-xs font-semibold text-slate-700 hover:text-[#1577C7] transition-colors ml-auto"
+                    >
+                      <MapPin className="w-3.5 h-3.5" />
+                      <span>GPS Location</span>
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                  )}
+                </div>
+              )}
+            </div>
           ) : (
-            <div className="bg-white border border-slate-200/90 rounded-2xl p-4 flex items-center gap-3.5">
-              <div className="w-10 h-10 rounded-xl bg-slate-100 text-slate-400 flex items-center justify-center shrink-0">
-                <CalendarDays className="w-5 h-5" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-sm font-semibold text-slate-800">No upcoming shift scheduled</p>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Assigned shifts from your manager will appear here automatically.
+            <div className="py-5 text-center space-y-3">
+              <EmptyActivityIllustration />
+              <div className="space-y-1">
+                <p className="text-sm font-semibold text-slate-800">
+                  No activity in this range — try another day.
+                </p>
+                <p className="text-xs text-slate-500">
+                  {isSelectedToday
+                    ? 'Tap Punch In above when you start your shift.'
+                    : 'Use the date selector above or open Calendar to browse attendance logs.'}
                 </p>
               </div>
             </div>
           )}
         </section>
 
-        {/* Salary Advances Summary Card */}
-        <section className="space-y-2.5">
-          <div className="flex items-center justify-between px-1">
-            <h2 className="text-sm font-bold text-slate-900">Salary Advances</h2>
-            <button
-              type="button"
-              onClick={onOpenAdvances}
-              className="inline-flex items-center gap-0.5 text-xs font-semibold text-[#15803D] hover:text-[#0F5132] min-h-[36px] px-1"
-            >
-              <span>View / Request</span>
-              <ChevronRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
-
+        {/* Internal Tulsi Green Notice Strip (only when real company announcements exist) */}
+        {latestNotice && (
           <button
             type="button"
-            onClick={onOpenAdvances}
-            className="w-full text-left bg-white border border-slate-200/90 rounded-2xl p-4 flex items-center justify-between gap-3 hover:border-emerald-300 transition-colors"
+            onClick={() => onNavigateTab('announcements')}
+            className="w-full text-left bg-white rounded-2xl border border-slate-200/70 shadow-[0_2px_10px_rgba(15,23,42,0.04)] p-4 flex items-center gap-3 hover:border-[#1577C7]/40 transition-colors"
           >
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="w-10 h-10 rounded-xl bg-emerald-50 text-[#0F5132] flex items-center justify-center shrink-0">
-                <Banknote className="w-5 h-5" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-xs text-slate-500">Taken This Month</p>
-                <p className="text-base font-bold font-mono tabular-nums text-slate-900">
-                  {formatCurrency(advanceSummary.totalGivenThisMonth)}
-                </p>
-              </div>
+            <div className="w-10 h-10 rounded-xl bg-[#EBF4FC] text-[#1577C7] flex items-center justify-center shrink-0">
+              <Megaphone className="w-5 h-5" />
             </div>
-            <div className="text-right shrink-0">
-              <p className="text-[11px] text-slate-500">Pending Deduction</p>
-              <p className="text-xs font-bold font-mono tabular-nums text-[#0F5132] mt-0.5">
-                {formatCurrency(advanceSummary.pendingDeduction)}
+            <div className="min-w-0 flex-1">
+              <p className="text-[11px] font-semibold text-[#1577C7]">
+                Tulsi Green {latestNotice.category === 'holiday' ? 'Holiday' : 'Update'}
               </p>
-              {advanceSummary.pendingRequestsCount > 0 && (
-                <p className="text-[10px] font-semibold text-amber-700 mt-0.5">
-                  {advanceSummary.pendingRequestsCount} pending approval
+              <p className="text-xs font-bold text-slate-900 truncate mt-0.5">
+                {latestNotice.title}
+              </p>
+              {latestNotice.message && (
+                <p className="text-[11px] text-slate-500 truncate mt-0.5">
+                  {latestNotice.message}
                 </p>
               )}
             </div>
+            <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
           </button>
-        </section>
-
-        {/* Leave Balance Preview (hidden when Admin disables Leaves module) */}
-        {leavesEnabled && (
-          <section className="space-y-2.5 pb-2">
-            <div className="flex items-center justify-between px-1">
-              <h2 className="text-sm font-bold text-slate-900">Leave Balance</h2>
-              <button
-                type="button"
-                onClick={() => onNavigateTab('leaves')}
-                className="inline-flex items-center gap-0.5 text-xs font-semibold text-[#15803D] hover:text-[#0F5132] min-h-[36px] px-1"
-              >
-                <span>View Leaves</span>
-                <ChevronRight className="w-3.5 h-3.5" />
-              </button>
-            </div>
-
-            <div className="bg-white border border-slate-200/90 rounded-2xl p-4 grid grid-cols-3 divide-x divide-slate-100">
-              {leaveSummary.map((item) => (
-                <div key={item.type} className="px-2 first:pl-0 last:pr-0 text-center">
-                  <p className="text-lg font-bold font-mono tabular-nums text-[#0F5132]">
-                    {item.available ?? 0}
-                  </p>
-                  <p className="text-[11px] font-semibold text-slate-700 mt-0.5">
-                    {item.label.replace(' Leave', '')}
-                  </p>
-                  <p className="text-[10px] text-slate-400 font-mono tabular-nums">
-                    of {item.total ?? 0} left
-                  </p>
-                </div>
-              ))}
-            </div>
-          </section>
         )}
       </div>
+
+      {/* Selfie Preview Lightbox */}
+      {previewSelfie && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/80 backdrop-blur-sm p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="bg-white rounded-2xl overflow-hidden max-w-sm w-full shadow-2xl">
+            <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
+              <p className="text-xs font-semibold text-slate-900 truncate">
+                {previewSelfie.label}
+              </p>
+              <button
+                type="button"
+                onClick={() => setPreviewSelfie(null)}
+                aria-label="Close selfie preview"
+                className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="bg-slate-950 aspect-[4/3] relative flex items-center justify-center">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={previewSelfie.url}
+                alt={previewSelfie.label}
+                referrerPolicy="no-referrer"
+                className="w-full h-full object-cover"
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

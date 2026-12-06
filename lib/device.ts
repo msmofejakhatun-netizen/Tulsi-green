@@ -4,6 +4,8 @@ import type { UserRole } from '@/types/database';
 const DEVICE_ID_STORAGE_KEY = 'tulsi_device_id';
 const LEGACY_DEVICE_ID_STORAGE_KEY = 'tg_registered_device_id';
 
+let inMemoryFallbackDeviceId = '';
+
 export interface DeviceAccessCheckResult {
   ok: boolean;
   reason?: 'not_found' | 'inactive' | 'device_mismatch' | string;
@@ -11,6 +13,7 @@ export interface DeviceAccessCheckResult {
   role?: UserRole;
   full_name?: string;
   device_bound?: boolean;
+  device_status?: 'approved' | 'pending' | 'rejected' | string;
   current_device_label?: string;
   pending_request_id?: string | null;
   message?: string;
@@ -20,6 +23,21 @@ export interface ResolveDeviceRequestResult {
   ok: boolean;
   approved?: boolean;
   error?: string;
+}
+
+/**
+ * Normalizes a stored device ID from DB or user metadata.
+ * Treats null, undefined, empty strings, and sentinel strings ("null", "undefined", "none", "n/a")
+ * as unbound ('').
+ */
+export function normalizeStoredDeviceId(raw?: string | null): string {
+  const trimmed = String(raw ?? '').trim();
+  if (!trimmed) return '';
+  const lower = trimmed.toLowerCase();
+  if (lower === 'null' || lower === 'undefined' || lower === 'none' || lower === 'n/a') {
+    return '';
+  }
+  return trimmed;
 }
 
 function generateOpaqueDeviceId(): string {
@@ -40,28 +58,48 @@ function generateOpaqueDeviceId(): string {
 
 /**
  * Returns a persistent, opaque browser/PWA device identifier (`tulsi_device_id` in localStorage).
- * Migrates any pre-existing `tg_registered_device_id` value so already-bound devices stay valid.
+ * Migrates any pre-existing `tg_registered_device_id` value so already-bound devices stay valid
+ * across page reloads and browser restarts.
  */
 export function getOrCreateDeviceId(): string {
   if (typeof window === 'undefined') return '';
   try {
-    const existing = window.localStorage.getItem(DEVICE_ID_STORAGE_KEY);
-    if (existing && existing.trim().length >= 8 && existing.trim().length <= 128) {
-      return existing.trim();
+    const existing = normalizeStoredDeviceId(
+      window.localStorage.getItem(DEVICE_ID_STORAGE_KEY)
+    );
+    if (existing.length >= 8 && existing.length <= 128) {
+      inMemoryFallbackDeviceId = existing;
+      try {
+        window.localStorage.setItem(LEGACY_DEVICE_ID_STORAGE_KEY, existing);
+      } catch {
+        // Ignore mirror failure
+      }
+      return existing;
     }
 
-    const legacy = window.localStorage.getItem(LEGACY_DEVICE_ID_STORAGE_KEY);
-    if (legacy && legacy.trim().length >= 8 && legacy.trim().length <= 128) {
-      const migrated = legacy.trim();
-      window.localStorage.setItem(DEVICE_ID_STORAGE_KEY, migrated);
-      return migrated;
+    const legacy = normalizeStoredDeviceId(
+      window.localStorage.getItem(LEGACY_DEVICE_ID_STORAGE_KEY)
+    );
+    if (legacy.length >= 8 && legacy.length <= 128) {
+      inMemoryFallbackDeviceId = legacy;
+      window.localStorage.setItem(DEVICE_ID_STORAGE_KEY, legacy);
+      return legacy;
     }
 
-    const created = generateOpaqueDeviceId();
+    const created = inMemoryFallbackDeviceId || generateOpaqueDeviceId();
+    inMemoryFallbackDeviceId = created;
     window.localStorage.setItem(DEVICE_ID_STORAGE_KEY, created);
+    try {
+      window.localStorage.setItem(LEGACY_DEVICE_ID_STORAGE_KEY, created);
+    } catch {
+      // Ignore mirror failure
+    }
     return created;
   } catch {
-    return generateOpaqueDeviceId();
+    if (!inMemoryFallbackDeviceId) {
+      inMemoryFallbackDeviceId = generateOpaqueDeviceId();
+    }
+    return inMemoryFallbackDeviceId;
   }
 }
 
@@ -118,7 +156,7 @@ export async function checkUserDeviceAccess(params: {
   phone?: string | null;
   deviceId?: string;
 }): Promise<DeviceAccessCheckResult> {
-  const deviceId = (params.deviceId || getOrCreateDeviceId()).trim();
+  const deviceId = normalizeStoredDeviceId(params.deviceId) || getOrCreateDeviceId();
   const { data, error } = await supabase.rpc('check_user_device_access', {
     p_phone: params.phone?.trim() || null,
     p_email: params.email?.trim().toLowerCase() || null,
@@ -138,6 +176,62 @@ export async function checkUserDeviceAccess(params: {
       message: 'Unable to verify device access.',
     }
   );
+}
+
+/**
+ * Automatically binds the current device for a first-time staff login (when no device is saved yet)
+ * using the authenticated `bind_first_staff_device` RPC (falling back to `check_user_device_access`
+ * and Auth `user_metadata`), ensuring first-time login never triggers a mismatch block.
+ */
+export async function bindFirstTimeDevice(params: {
+  email?: string | null;
+  phone?: string | null;
+  deviceId?: string;
+  deviceLabel?: string;
+}): Promise<void> {
+  const deviceId = normalizeStoredDeviceId(params.deviceId) || getOrCreateDeviceId();
+  const deviceLabel = (params.deviceLabel || getReadableDeviceLabel()).trim().slice(0, 80);
+  if (!deviceId) return;
+
+  let boundOnServer = false;
+
+  try {
+    const { data, error } = await supabase.rpc('bind_first_staff_device', {
+      p_device_id: deviceId,
+      p_device_label: deviceLabel || 'Registered Device',
+    });
+    if (!error && data && (data as { ok?: boolean }).ok === true) {
+      boundOnServer = true;
+    }
+  } catch {
+    // RPC may not exist yet on older DB deployments — fall through to check_user_device_access
+  }
+
+  if (!boundOnServer) {
+    try {
+      const access = await checkUserDeviceAccess({
+        email: params.email,
+        phone: params.phone,
+        deviceId,
+      });
+      if (access.ok) {
+        boundOnServer = true;
+      }
+    } catch {
+      // Non-blocking fallback for older DB deployments
+    }
+  }
+
+  try {
+    await supabase.auth.updateUser({
+      data: {
+        device_id: deviceId,
+        device_status: 'approved',
+      },
+    });
+  } catch {
+    // Non-blocking metadata sync
+  }
 }
 
 /**
@@ -179,7 +273,7 @@ export async function submitDeviceChangeRequest(params: {
   deviceId?: string;
   deviceLabel?: string;
 }): Promise<{ ok: boolean; requestId: string; message?: string }> {
-  const deviceId = (params.deviceId || getOrCreateDeviceId()).trim();
+  const deviceId = normalizeStoredDeviceId(params.deviceId) || getOrCreateDeviceId();
   const deviceLabel = (params.deviceLabel || getReadableDeviceLabel()).trim().slice(0, 80);
 
   const { data, error } = await supabase.rpc('submit_device_change_request', {

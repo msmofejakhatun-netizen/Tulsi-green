@@ -159,7 +159,15 @@ Deno.serve(async (req: Request) => {
   }
 
   const firebaseIdToken = String(body.firebaseIdToken ?? '').trim();
-  const cleanDeviceId = String(body.device_id ?? body.p_device_id ?? '').trim();
+  const normalizeDeviceVal = (raw: unknown): string => {
+    const val = String(raw ?? '').trim();
+    const lower = val.toLowerCase();
+    if (!val || lower === 'null' || lower === 'undefined' || lower === 'none' || lower === 'n/a') {
+      return '';
+    }
+    return val;
+  };
+  const cleanDeviceId = normalizeDeviceVal(body.device_id ?? body.p_device_id);
   const cleanDeviceLabel =
     String(body.device_label ?? body.p_device_label ?? '').trim() || 'Registered Device';
 
@@ -289,18 +297,24 @@ Deno.serve(async (req: Request) => {
   const normalizedRole = String(userRow.role || 'staff').trim().toLowerCase();
 
   // 3. Enforce single-device lock ONLY for staff accounts (NEVER for admin)
-  if (normalizedRole === 'staff' && cleanDeviceId) {
-    const boundDeviceId = String(userRow.registered_device_id || '').trim();
+  let boundDeviceId = normalizeDeviceVal(userRow.registered_device_id);
 
+  if (normalizedRole === 'staff' && cleanDeviceId) {
     if (!boundDeviceId) {
-      await adminClient
+      // First-time staff login: automatically bind current device & approve access
+      const { error: bindErr } = await adminClient
         .from('users')
         .update({
           registered_device_id: cleanDeviceId,
           registered_device_label: cleanDeviceLabel.slice(0, 80),
         })
         .eq('id', userRow.id);
+
+      if (!bindErr) {
+        boundDeviceId = cleanDeviceId;
+      }
     } else if (boundDeviceId !== cleanDeviceId) {
+      // Different device detected: look up or automatically record a pending request for Admin
       const { data: pendingReqs } = await adminClient
         .from('device_change_requests')
         .select('id')
@@ -309,6 +323,22 @@ Deno.serve(async (req: Request) => {
         .eq('status', 'pending')
         .order('created_at', { ascending: false })
         .limit(1);
+
+      let pendingRequestId: string | null = pendingReqs?.[0]?.id || null;
+
+      if (!pendingRequestId) {
+        const { data: insertedReq } = await adminClient
+          .from('device_change_requests')
+          .insert({
+            user_id: userRow.id,
+            requested_device_id: cleanDeviceId,
+            requested_device_label: cleanDeviceLabel.slice(0, 80),
+            status: 'pending',
+          })
+          .select('id')
+          .single();
+        pendingRequestId = insertedReq?.id || null;
+      }
 
       return jsonResponse(
         {
@@ -320,23 +350,38 @@ Deno.serve(async (req: Request) => {
           email: userRow.email || null,
           current_device_label:
             String(userRow.registered_device_label || '').trim() || 'Registered Device',
-          pending_request_id: pendingReqs?.[0]?.id || null,
+          pending_request_id: pendingRequestId,
           message:
-            'This account is locked to another device. Send a device change request to Admin.',
+            'Your device has changed. Admin approval is required to log in on this new device.',
         },
         200,
         corsHeaders
       );
+    } else if (!String(userRow.registered_device_label || '').trim()) {
+      await adminClient
+        .from('users')
+        .update({ registered_device_label: cleanDeviceLabel.slice(0, 80) })
+        .eq('id', userRow.id);
     }
   }
 
-  // 4. Sync auth.users metadata (ensuring user_metadata.role is up to date) & mint magiclink token_hash
+  // 4. Sync auth.users metadata (role + device status) & mint magiclink token_hash
   let targetEmail = String(userRow.email || '').trim().toLowerCase();
   if (!targetEmail) {
     targetEmail = `staff.${digits}@tulsigreen.local`;
   }
 
   const { data: authUserLookup } = await adminClient.auth.admin.getUserById(userRow.id);
+
+  const staffMetadataFields =
+    normalizedRole === 'staff'
+      ? {
+          device_id: boundDeviceId || cleanDeviceId || null,
+          device_status: 'approved',
+        }
+      : {
+          device_status: 'approved',
+        };
 
   if (authUserLookup?.user) {
     const existingAuthEmail = String(authUserLookup.user.email || '').trim().toLowerCase();
@@ -356,10 +401,12 @@ Deno.serve(async (req: Request) => {
         ...existingMeta,
         role: normalizedRole,
         full_name: userRow.full_name || existingMeta.full_name || 'Employee',
+        ...staffMetadataFields,
       },
     });
   } else {
     await adminClient.auth.admin.createUser({
+      id: userRow.id,
       email: targetEmail,
       phone: e164,
       email_confirm: true,
@@ -367,6 +414,7 @@ Deno.serve(async (req: Request) => {
       user_metadata: {
         role: normalizedRole,
         full_name: userRow.full_name || 'Employee',
+        ...staffMetadataFields,
       },
     });
   }
@@ -396,6 +444,8 @@ Deno.serve(async (req: Request) => {
       role: normalizedRole,
       user_id: userRow.id,
       full_name: userRow.full_name,
+      device_bound: normalizedRole === 'staff' ? Boolean(boundDeviceId) : true,
+      device_status: 'approved',
       user: {
         id: userRow.id,
         email: targetEmail,

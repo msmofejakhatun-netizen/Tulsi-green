@@ -4,7 +4,13 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { AlertCircle } from 'lucide-react';
 import { supabase, isSupabaseConfigured } from '@/lib/supabase';
-import { checkUserDeviceAccess, getOrCreateDeviceId } from '@/lib/device';
+import {
+  bindFirstTimeDevice,
+  getOrCreateDeviceId,
+  getReadableDeviceLabel,
+  normalizeStoredDeviceId,
+  submitDeviceChangeRequest,
+} from '@/lib/device';
 import TulsiGreenLoader from '@/components/TulsiGreenLoader';
 import type { UserProfile, UserRole } from '@/types/database';
 
@@ -145,9 +151,28 @@ export default function AuthGuard({
             : 'staff';
       const isStaff = normalizedRole === 'staff';
       const currentDeviceId = getOrCreateDeviceId();
-      const boundDeviceId = typedProfile.registered_device_id?.trim() || '';
+      const boundDeviceId = normalizeStoredDeviceId(typedProfile.registered_device_id);
 
-      if (isStaff && boundDeviceId && currentDeviceId && boundDeviceId !== currentDeviceId) {
+      if (isStaff && !boundDeviceId && currentDeviceId) {
+        // First-time staff login: automatically bind current device and allow dashboard access
+        await bindFirstTimeDevice({
+          email: typedProfile.email,
+          phone: typedProfile.phone,
+          deviceId: currentDeviceId,
+          deviceLabel: getReadableDeviceLabel(),
+        });
+        typedProfile.registered_device_id = currentDeviceId;
+      } else if (isStaff && boundDeviceId && currentDeviceId && boundDeviceId !== currentDeviceId) {
+        try {
+          await submitDeviceChangeRequest({
+            phone: typedProfile.phone,
+            email: typedProfile.email,
+            deviceId: currentDeviceId,
+            deviceLabel: getReadableDeviceLabel(),
+          });
+        } catch {
+          // Non-blocking before sign-out
+        }
         await supabase.auth.signOut();
         if (hasInlineLogin) {
           setProfile(null);
@@ -158,30 +183,6 @@ export default function AuthGuard({
           router.replace('/login?reason=device_mismatch');
         }
         return;
-      }
-
-      if (isStaff && !boundDeviceId && currentDeviceId) {
-        try {
-          const access = await checkUserDeviceAccess({
-            email: typedProfile.email,
-            phone: typedProfile.phone,
-            deviceId: currentDeviceId,
-          });
-          if (!access.ok && access.reason === 'device_mismatch') {
-            await supabase.auth.signOut();
-            if (hasInlineLogin) {
-              setProfile(null);
-              setUnauthenticatedReason('device_mismatch');
-              setIsUnauthenticated(true);
-              setLoading(false);
-            } else {
-              router.replace('/login?reason=device_mismatch');
-            }
-            return;
-          }
-        } catch {
-          // Proceed if device RPC is not yet available
-        }
       }
 
       const allowed = allowedRolesKey.split(',').map((r) => r.trim().toLowerCase());

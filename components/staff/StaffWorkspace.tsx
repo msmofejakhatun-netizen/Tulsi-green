@@ -1,0 +1,759 @@
+'use client';
+
+import React, { useEffect, useState, useCallback } from 'react';
+import {
+  CalendarDays,
+  TreePalm,
+  Home,
+  Megaphone,
+  Menu,
+  CheckCircle2,
+  AlertCircle,
+  CalendarOff,
+  X,
+  ArrowLeft,
+} from 'lucide-react';
+import SelfieCameraModal from '@/components/SelfieCameraModal';
+import SalarySlipModal, { type SalarySlipData } from '@/components/SalarySlipModal';
+import TulsiGreenLoader from '@/components/TulsiGreenLoader';
+import StaffHomeTab, { type StaffNavTab } from '@/components/staff/StaffHomeTab';
+import StaffAttendanceTab from '@/components/staff/StaffAttendanceTab';
+import StaffShiftsTab from '@/components/staff/StaffShiftsTab';
+import StaffLeavesTab from '@/components/staff/StaffLeavesTab';
+import StaffAnnouncementsTab from '@/components/staff/StaffAnnouncementsTab';
+import StaffProfileTab from '@/components/staff/StaffProfileTab';
+import ApplyLeaveModal from '@/components/staff/ApplyLeaveModal';
+import DigitalIdCardModal from '@/components/staff/DigitalIdCardModal';
+import StaffPayslipsModal from '@/components/staff/StaffPayslipsModal';
+import StaffDocumentsModal from '@/components/staff/StaffDocumentsModal';
+import StaffLettersModal from '@/components/staff/StaffLettersModal';
+import StaffAdvancesModal from '@/components/staff/StaffAdvancesModal';
+import HRLetterModal from '@/components/HRLetterModal';
+import { supabase } from '@/lib/supabase';
+import { calculateHaversineDistanceMeters, getCurrentBrowserPosition } from '@/lib/geo';
+import { calculateWorkedHours, getTodayLocalDate } from '@/lib/payroll';
+import {
+  getTotalShiftMinutes,
+  isPunchInLateForShifts,
+  sortShiftsChronologically,
+} from '@/lib/staff-helpers';
+import type {
+  Announcement,
+  AttendanceLog,
+  CompanySettings,
+  EmployeeDocument,
+  GeneratedLetter,
+  LeaveBalance,
+  LeaveRequest,
+  PayrollRecord,
+  StaffAdvance,
+  StaffShift,
+  UserProfile,
+} from '@/types/database';
+
+const BOTTOM_NAV_ITEMS: Array<{
+  id: StaffNavTab;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+}> = [
+  { id: 'calendar', label: 'Calendar', icon: CalendarDays },
+  { id: 'leaves', label: 'Leaves', icon: TreePalm },
+  { id: 'home', label: 'Home', icon: Home },
+  { id: 'announcements', label: 'Notices', icon: Megaphone },
+  { id: 'more', label: 'More', icon: Menu },
+];
+
+interface StaffWorkspaceProps {
+  profile: UserProfile;
+  signOut: () => Promise<void>;
+  initialTab?: StaffNavTab;
+}
+
+export default function StaffWorkspace({
+  profile,
+  signOut,
+  initialTab = 'home',
+}: StaffWorkspaceProps) {
+  const [now, setNow] = useState<Date>(() => new Date());
+  const [activeTab, setActiveTab] = useState<StaffNavTab>(initialTab);
+  const [selectedDate, setSelectedDate] = useState<string>(() => getTodayLocalDate());
+  const [shiftsOverlayOpen, setShiftsOverlayOpen] = useState(false);
+
+  const [todayLog, setTodayLog] = useState<AttendanceLog | null>(null);
+  const [recentLogs, setRecentLogs] = useState<AttendanceLog[]>([]);
+  const [payrolls, setPayrolls] = useState<PayrollRecord[]>([]);
+  const [shifts, setShifts] = useState<StaffShift[]>([]);
+  const [leaveBalance, setLeaveBalance] = useState<LeaveBalance | null>(null);
+  const [leaveRequests, setLeaveRequests] = useState<LeaveRequest[]>([]);
+  const [announcements, setAnnouncements] = useState<Announcement[]>([]);
+  const [documents, setDocuments] = useState<EmployeeDocument[]>([]);
+  const [letters, setLetters] = useState<GeneratedLetter[]>([]);
+  const [advances, setAdvances] = useState<StaffAdvance[]>([]);
+  const [companySettings, setCompanySettings] = useState<CompanySettings | null>(null);
+  const [leavesEnabled, setLeavesEnabled] = useState<boolean>(true);
+
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [busyAction, setBusyAction] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<string | null>(null);
+
+  // Modals
+  const [cameraModalState, setCameraModalState] = useState<{
+    open: boolean;
+    action: 'Punch In' | 'Punch Out';
+    coords: { latitude: number; longitude: number } | null;
+  }>({ open: false, action: 'Punch In', coords: null });
+  const [applyLeaveOpen, setApplyLeaveOpen] = useState(false);
+  const [idCardOpen, setIdCardOpen] = useState(false);
+  const [payslipsOpen, setPayslipsOpen] = useState(false);
+  const [advancesOpen, setAdvancesOpen] = useState(false);
+  const [documentsOpen, setDocumentsOpen] = useState(false);
+  const [lettersOpen, setLettersOpen] = useState(false);
+  const [activeSlip, setActiveSlip] = useState<SalarySlipData | null>(null);
+  const [activeLetter, setActiveLetter] = useState<GeneratedLetter | null>(null);
+
+  useEffect(() => {
+    const interval = setInterval(() => setNow(new Date()), 1000);
+    return () => clearInterval(interval);
+  }, []);
+
+  const loadStaffData = useCallback(
+    async (isManualRefresh = false) => {
+      await Promise.resolve();
+      if (isManualRefresh) {
+        setRefreshing(true);
+      } else {
+        setLoading(true);
+      }
+      const today = getTodayLocalDate();
+
+      try {
+        const [
+          logsRes,
+          payrollsRes,
+          shiftsRes,
+          leaveBalRes,
+          leaveReqRes,
+          announcementsRes,
+          appSettingsRes,
+          docsRes,
+          lettersRes,
+          companyRes,
+          advancesRes,
+        ] = await Promise.all([
+          supabase
+            .from('attendance_logs')
+            .select('*, branches(id, name)')
+            .eq('user_id', profile.id)
+            .order('date', { ascending: false })
+            .limit(365),
+          supabase
+            .from('payrolls')
+            .select('*')
+            .eq('user_id', profile.id)
+            .order('month_year', { ascending: false }),
+          supabase
+            .from('staff_shifts')
+            .select('*, branches(id, name)')
+            .eq('user_id', profile.id)
+            .order('shift_date', { ascending: true })
+            .order('start_time', { ascending: true }),
+          supabase
+            .from('leave_balances')
+            .select('*')
+            .eq('user_id', profile.id)
+            .maybeSingle(),
+          supabase
+            .from('leave_requests')
+            .select('*')
+            .eq('user_id', profile.id)
+            .order('created_at', { ascending: false }),
+          supabase
+            .from('announcements')
+            .select('*')
+            .order('created_at', { ascending: false })
+            .limit(50),
+          supabase
+            .from('app_settings')
+            .select('leaves_enabled')
+            .eq('id', 1)
+            .maybeSingle(),
+          supabase
+            .from('employee_documents')
+            .select('*')
+            .eq('user_id', profile.id)
+            .order('uploaded_at', { ascending: false }),
+          supabase
+            .from('generated_letters')
+            .select('*')
+            .eq('user_id', profile.id)
+            .order('created_at', { ascending: false }),
+          supabase.from('company_settings').select('*').eq('id', 1).maybeSingle(),
+          supabase
+            .from('staff_advances')
+            .select('*')
+            .eq('user_id', profile.id)
+            .order('advance_date', { ascending: false })
+            .order('created_at', { ascending: false }),
+        ]);
+
+        if (logsRes.error) throw logsRes.error;
+        if (payrollsRes.error) throw payrollsRes.error;
+
+        const allLogs = (logsRes.data as AttendanceLog[]) ?? [];
+        setRecentLogs(allLogs);
+        setTodayLog(allLogs.find((l) => l.date === today) || null);
+        setPayrolls((payrollsRes.data as PayrollRecord[]) ?? []);
+
+        if (!appSettingsRes.error && appSettingsRes.data) {
+          setLeavesEnabled(Boolean(appSettingsRes.data.leaves_enabled));
+        }
+        if (!docsRes.error) {
+          setDocuments((docsRes.data as EmployeeDocument[]) ?? []);
+        }
+        if (!lettersRes.error) {
+          setLetters((lettersRes.data as GeneratedLetter[]) ?? []);
+        }
+        if (!companyRes.error && companyRes.data) {
+          setCompanySettings(companyRes.data as CompanySettings);
+        }
+        if (!advancesRes.error) {
+          setAdvances((advancesRes.data as StaffAdvance[]) ?? []);
+        }
+
+        const schemaWarnings: string[] = [];
+        if (shiftsRes.error) {
+          schemaWarnings.push('staff_shifts');
+        } else {
+          setShifts(sortShiftsChronologically((shiftsRes.data as StaffShift[]) ?? []));
+        }
+
+        if (leaveBalRes.error) {
+          schemaWarnings.push('leave_balances');
+        } else {
+          setLeaveBalance((leaveBalRes.data as LeaveBalance | null) ?? null);
+        }
+
+        if (leaveReqRes.error) {
+          schemaWarnings.push('leave_requests');
+        } else {
+          setLeaveRequests((leaveReqRes.data as LeaveRequest[]) ?? []);
+        }
+
+        if (announcementsRes.error) {
+          schemaWarnings.push('announcements');
+        } else {
+          setAnnouncements((announcementsRes.data as Announcement[]) ?? []);
+        }
+
+        if (schemaWarnings.length > 0) {
+          setError(
+            `Run the updated supabase/migration.sql to enable: ${schemaWarnings.join(', ')}.`
+          );
+        } else {
+          setError(null);
+        }
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Unable to load staff records.');
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [profile.id]
+  );
+
+  useEffect(() => {
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active) return loadStaffData(false);
+    });
+
+    const settingsChannel = supabase
+      .channel('app-settings-leaves-sync')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'app_settings', filter: 'id=eq.1' },
+        (payload) => {
+          const nextRow = payload.new as { leaves_enabled?: boolean } | null;
+          if (nextRow && typeof nextRow.leaves_enabled === 'boolean') {
+            setLeavesEnabled(nextRow.leaves_enabled);
+            if (!nextRow.leaves_enabled) {
+              setApplyLeaveOpen(false);
+            }
+          }
+        }
+      )
+      .subscribe();
+
+    const shiftsChannel = supabase
+      .channel(`staff-shifts-sync-${profile.id}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'staff_shifts', filter: `user_id=eq.${profile.id}` },
+        () => {
+          void loadStaffData(true);
+        }
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'staff_advances',
+          filter: `user_id=eq.${profile.id}`,
+        },
+        () => {
+          void loadStaffData(true);
+        }
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'attendance_logs',
+          filter: `user_id=eq.${profile.id}`,
+        },
+        () => {
+          void loadStaffData(true);
+        }
+      )
+      .subscribe();
+
+    return () => {
+      active = false;
+      supabase.removeChannel(settingsChannel);
+      supabase.removeChannel(shiftsChannel);
+    };
+  }, [loadStaffData, profile.id]);
+
+  const submitAttendanceRecord = async (
+    action: 'Punch In' | 'Punch Out',
+    coords: { latitude: number; longitude: number } | null,
+    selfieUrl: string | null
+  ) => {
+    const today = getTodayLocalDate();
+    const nowIso = new Date().toISOString();
+
+    if (action === 'Punch In') {
+      const current = new Date();
+      const todaysScheduledShifts = sortShiftsChronologically(
+        shifts.filter((s) => s.shift_date === today)
+      );
+      const isLate = isPunchInLateForShifts(current, todaysScheduledShifts);
+
+      const { error: insertErr } = await supabase.from('attendance_logs').upsert(
+        {
+          user_id: profile.id,
+          branch_id: profile.branch_id,
+          date: today,
+          punch_in_time: nowIso,
+          punch_in_lat: coords?.latitude ?? null,
+          punch_in_lng: coords?.longitude ?? null,
+          punch_in_selfie_url: selfieUrl,
+          status: isLate ? 'late' : 'present',
+          approval_status: 'pending',
+        },
+        { onConflict: 'user_id,date' }
+      );
+
+      if (insertErr) throw insertErr;
+      setFeedback('Punch In recorded successfully.');
+    } else {
+      if (!todayLog) {
+        throw new Error('Cannot punch out because no Punch In log was found for today.');
+      }
+
+      const worked = calculateWorkedHours(todayLog.punch_in_time, nowIso);
+      const todaysScheduledShifts = sortShiftsChronologically(
+        shifts.filter((s) => s.shift_date === today)
+      );
+      const scheduledHours = getTotalShiftMinutes(todaysScheduledShifts) / 60;
+      const halfDayThreshold =
+        scheduledHours > 0 ? Math.min(4.5, Number((scheduledHours * 0.5).toFixed(2))) : 4.5;
+
+      let nextStatus = todayLog.status;
+      if (worked > 0 && worked < halfDayThreshold) {
+        nextStatus = 'half_day';
+      } else if (todayLog.status === 'half_day' && worked >= halfDayThreshold) {
+        const originalPunchIn = todayLog.punch_in_time ? new Date(todayLog.punch_in_time) : null;
+        nextStatus =
+          originalPunchIn && isPunchInLateForShifts(originalPunchIn, todaysScheduledShifts)
+            ? 'late'
+            : 'present';
+      }
+
+      const { error: updateErr } = await supabase
+        .from('attendance_logs')
+        .update({
+          punch_out_time: nowIso,
+          punch_out_selfie_url: selfieUrl ?? todayLog.punch_out_selfie_url,
+          status: nextStatus,
+        })
+        .eq('id', todayLog.id);
+
+      if (updateErr) throw updateErr;
+      setFeedback(
+        todayLog.punch_out_time
+          ? `Punch Out updated for split shift (${worked}h total logged today).`
+          : `Punch Out recorded (${worked}h logged today).`
+      );
+    }
+
+    await loadStaffData(true);
+  };
+
+  const handlePunchClick = async (action: 'Punch In' | 'Punch Out') => {
+    setError(null);
+    setFeedback(null);
+    setBusyAction(true);
+
+    try {
+      const mode = profile.attendance_mode;
+      const requiresLocation = mode === 'location_only' || mode === 'both';
+      const requiresSelfie = mode === 'selfie_only' || mode === 'both';
+
+      let verifiedCoords: { latitude: number; longitude: number } | null = null;
+
+      if (requiresLocation) {
+        if (!profile.branches) {
+          throw new Error(
+            'No branch location is assigned to your profile. Contact your administrator.'
+          );
+        }
+
+        const position = await getCurrentBrowserPosition();
+        const distance = calculateHaversineDistanceMeters(
+          position.latitude,
+          position.longitude,
+          profile.branches.latitude,
+          profile.branches.longitude
+        );
+
+        if (distance > profile.branches.radius_meters) {
+          const verb = action === 'Punch In' ? 'punch in' : 'punch out';
+          throw new Error(
+            `You are ${distance} meters away from the branch. Move inside the ${profile.branches.radius_meters}m zone to ${verb}.`
+          );
+        }
+
+        verifiedCoords = {
+          latitude: position.latitude,
+          longitude: position.longitude,
+        };
+      } else {
+        try {
+          const pos = await getCurrentBrowserPosition();
+          verifiedCoords = { latitude: pos.latitude, longitude: pos.longitude };
+        } catch {
+          verifiedCoords = null;
+        }
+      }
+
+      if (requiresSelfie) {
+        setCameraModalState({
+          open: true,
+          action,
+          coords: verifiedCoords,
+        });
+        setBusyAction(false);
+        return;
+      }
+
+      await submitAttendanceRecord(action, verifiedCoords, null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to mark attendance.');
+    } finally {
+      setBusyAction(false);
+    }
+  };
+
+  if (loading && recentLogs.length === 0) {
+    return <TulsiGreenLoader message="Loading Tulsi Green..." />;
+  }
+
+  return (
+    <div className="min-h-screen bg-[#E8EFF6] sm:py-0">
+      {/* Mobile-First App Shell */}
+      <div className="w-full max-w-md mx-auto min-h-screen bg-[#F4F7FA] pb-24 relative sm:shadow-[0_0_40px_rgba(15,23,42,0.06)]">
+        {/* Global Feedback / Error Banners */}
+        {(feedback || error) && (
+          <div className="px-4 pt-3 space-y-2">
+            {feedback && (
+              <div className="flex items-start justify-between gap-2 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800">
+                <div className="flex items-start gap-2">
+                  <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600" />
+                  <span>{feedback}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setFeedback(null)}
+                  aria-label="Dismiss notification"
+                  className="text-emerald-700 hover:text-emerald-900 p-0.5"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+
+            {error && (
+              <div
+                role="alert"
+                className="flex items-start justify-between gap-2 p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700"
+              >
+                <div className="flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{error}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setError(null)}
+                  aria-label="Dismiss error"
+                  className="text-red-600 hover:text-red-800 p-0.5"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Active Tab View */}
+        <main>
+          {shiftsOverlayOpen ? (
+            <div className="space-y-2">
+              <div className="px-4 pt-4">
+                <button
+                  type="button"
+                  onClick={() => setShiftsOverlayOpen(false)}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1577C7] hover:underline min-h-[36px]"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                  <span>Back to More</span>
+                </button>
+              </div>
+              <StaffShiftsTab
+                shifts={shifts}
+                attendanceLogs={recentLogs}
+                leaveRequests={leavesEnabled ? leaveRequests : []}
+                refreshing={refreshing}
+                onRefresh={() => void loadStaffData(true)}
+              />
+            </div>
+          ) : (
+            <>
+              {activeTab === 'home' && (
+                <StaffHomeTab
+                  profile={profile}
+                  now={now}
+                  selectedDate={selectedDate}
+                  onSelectDate={setSelectedDate}
+                  allLogs={recentLogs}
+                  shifts={shifts}
+                  announcements={announcements}
+                  loading={loading}
+                  busyAction={busyAction}
+                  onPunchAction={handlePunchClick}
+                  onNavigateTab={(tab) => {
+                    setShiftsOverlayOpen(false);
+                    setActiveTab(tab);
+                  }}
+                />
+              )}
+
+              {activeTab === 'calendar' && (
+                <StaffAttendanceTab
+                  logs={recentLogs}
+                  shifts={shifts}
+                  leaveRequests={leavesEnabled ? leaveRequests : []}
+                  announcements={announcements}
+                  loading={loading}
+                  onSelectDateOnHome={(dateKey) => {
+                    setSelectedDate(dateKey);
+                    setActiveTab('home');
+                  }}
+                />
+              )}
+
+              {activeTab === 'leaves' &&
+                (leavesEnabled ? (
+                  <StaffLeavesTab
+                    leaveBalance={leaveBalance}
+                    leaveRequests={leaveRequests}
+                    loading={loading}
+                    refreshing={refreshing}
+                    onRefresh={() => void loadStaffData(true)}
+                    onOpenApplyModal={() => setApplyLeaveOpen(true)}
+                  />
+                ) : (
+                  <div className="px-4 py-12">
+                    <div className="bg-white border border-slate-200/70 shadow-[0_2px_10px_rgba(15,23,42,0.04)] rounded-2xl p-8 text-center space-y-3">
+                      <div className="w-12 h-12 rounded-2xl bg-[#EBF4FC] text-[#1577C7] flex items-center justify-center mx-auto">
+                        <CalendarOff className="w-6 h-6" />
+                      </div>
+                      <h2 className="text-base font-bold text-slate-900">Leaves Unavailable</h2>
+                      <p className="text-xs text-slate-500 leading-relaxed">
+                        Leaves module is currently disabled by your administrator.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('home')}
+                        className="min-h-[42px] px-4 py-2 rounded-xl bg-[#1577C7] hover:bg-[#0E68B3] text-white text-xs font-semibold transition-colors"
+                      >
+                        Return Home
+                      </button>
+                    </div>
+                  </div>
+                ))}
+
+              {activeTab === 'announcements' && (
+                <StaffAnnouncementsTab
+                  announcements={announcements}
+                  loading={loading}
+                  refreshing={refreshing}
+                  onRefresh={() => void loadStaffData(true)}
+                />
+              )}
+
+              {activeTab === 'more' && (
+                <StaffProfileTab
+                  profile={profile}
+                  companySettings={companySettings}
+                  payrollsCount={payrolls.length}
+                  shiftsCount={shifts.length}
+                  documentsCount={documents.length}
+                  lettersCount={letters.length}
+                  advancesCount={advances.length}
+                  onOpenShifts={() => setShiftsOverlayOpen(true)}
+                  onOpenIdCard={() => setIdCardOpen(true)}
+                  onOpenDocuments={() => setDocumentsOpen(true)}
+                  onOpenLetters={() => setLettersOpen(true)}
+                  onOpenPayslips={() => setPayslipsOpen(true)}
+                  onOpenAdvances={() => setAdvancesOpen(true)}
+                  onSignOut={signOut}
+                />
+              )}
+            </>
+          )}
+        </main>
+
+        {/* Fixed Rounded-Top White Bottom Navigation Bar (5 Tabs, Circular #1577C7 Active Badge) */}
+        <nav
+          aria-label="Employee workspace navigation"
+          className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md z-40 bg-white rounded-t-3xl shadow-[0_-4px_20px_rgba(0,0,0,0.06)] border-t border-slate-100 px-2 h-[72px] grid grid-cols-5 items-center"
+        >
+          {BOTTOM_NAV_ITEMS.map((item) => {
+            const Icon = item.icon;
+            const isActive = !shiftsOverlayOpen && activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  setShiftsOverlayOpen(false);
+                  setActiveTab(item.id);
+                }}
+                aria-label={item.label}
+                aria-current={isActive ? 'page' : undefined}
+                className="min-h-[48px] flex flex-col items-center justify-center focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1577C7]/40 rounded-2xl transition-transform active:scale-95"
+              >
+                <span
+                  className={`flex items-center justify-center rounded-full transition-all duration-150 ${
+                    isActive
+                      ? 'w-11 h-11 bg-[#1577C7] text-white shadow-md shadow-[#1577C7]/30'
+                      : 'w-10 h-10 text-slate-400 hover:text-slate-700 hover:bg-slate-100/80'
+                  }`}
+                >
+                  <Icon className={isActive ? 'w-5 h-5 stroke-[2.2]' : 'w-5 h-5 stroke-[1.9]'} />
+                </span>
+              </button>
+            );
+          })}
+        </nav>
+      </div>
+
+      {/* Modals */}
+      <SelfieCameraModal
+        open={cameraModalState.open}
+        modeLabel={cameraModalState.action}
+        userId={profile.id}
+        employeeName={profile.full_name}
+        branchName={profile.branches?.name || 'Assigned Branch'}
+        coords={cameraModalState.coords}
+        onClose={() => setCameraModalState((s) => ({ ...s, open: false }))}
+        onCaptured={async (publicUrl) => {
+          await submitAttendanceRecord(
+            cameraModalState.action,
+            cameraModalState.coords,
+            publicUrl
+          );
+          setCameraModalState((s) => ({ ...s, open: false }));
+        }}
+      />
+
+      {leavesEnabled && (
+        <ApplyLeaveModal
+          open={applyLeaveOpen}
+          userId={profile.id}
+          onClose={() => setApplyLeaveOpen(false)}
+          onSubmitted={async () => {
+            setFeedback('Leave request submitted for approval.');
+            await loadStaffData(true);
+          }}
+        />
+      )}
+
+      <DigitalIdCardModal
+        open={idCardOpen}
+        profile={profile}
+        companySettings={companySettings}
+        onClose={() => setIdCardOpen(false)}
+      />
+
+      <StaffDocumentsModal
+        open={documentsOpen}
+        profile={profile}
+        documents={documents}
+        onClose={() => setDocumentsOpen(false)}
+        onUploaded={() => loadStaffData(true)}
+      />
+
+      <StaffLettersModal
+        open={lettersOpen}
+        letters={letters}
+        onClose={() => setLettersOpen(false)}
+        onSelectLetter={(letter) => setActiveLetter(letter)}
+      />
+
+      <StaffPayslipsModal
+        open={payslipsOpen}
+        profile={profile}
+        payrolls={payrolls}
+        onClose={() => setPayslipsOpen(false)}
+        onSelectSlip={(slip) => setActiveSlip(slip)}
+      />
+
+      <StaffAdvancesModal
+        open={advancesOpen}
+        profile={profile}
+        advances={advances}
+        onClose={() => setAdvancesOpen(false)}
+        onRefresh={() => loadStaffData(true)}
+      />
+
+      <SalarySlipModal
+        slip={activeSlip}
+        companySettings={companySettings}
+        onClose={() => setActiveSlip(null)}
+      />
+
+      <HRLetterModal
+        letter={activeLetter}
+        companySettings={companySettings}
+        onClose={() => setActiveLetter(null)}
+      />
+    </div>
+  );
+}

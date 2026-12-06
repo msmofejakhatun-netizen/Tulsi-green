@@ -39,9 +39,12 @@ export default function DeviceLockCard({
         </div>
         <div className="space-y-1 min-w-0">
           <p className="font-bold text-amber-950 text-sm">
-            Device Limit Reached / New Device Detected
+            Device Changed — Admin Approval Required
           </p>
-          <p className="text-amber-900 leading-relaxed">{deviceLock.message}</p>
+          <p className="text-amber-900 leading-relaxed">
+            {deviceLock.message ||
+              'Your device has changed. Admin approval is required to log in on this new device.'}
+          </p>
         </div>
       </div>
 
@@ -71,7 +74,10 @@ export default function DeviceLockCard({
           className="flex items-start gap-2 px-3 py-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 font-medium leading-relaxed"
         >
           <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600 mt-0.5" />
-          <span>Device change request sent to Admin. Please wait for approval.</span>
+          <span>
+            Pending device request recorded for Admin approval. Once approved in the Admin
+            panel, you can sign in on this device.
+          </span>
         </div>
       ) : (
         <button

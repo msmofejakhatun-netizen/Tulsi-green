@@ -16,7 +16,7 @@ import {
   Unlock,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
-import { resolveDeviceChangeRequest } from '@/lib/device';
+import { normalizeStoredDeviceId, resolveDeviceChangeRequest } from '@/lib/device';
 import type {
   DeviceChangeRequest,
   DeviceChangeStatus,
@@ -143,7 +143,7 @@ export default function DeviceRequestsPanel({
   );
 
   const boundDeviceCount = useMemo(
-    () => trackedStaff.filter((u) => Boolean(u.registered_device_id?.trim())).length,
+    () => trackedStaff.filter((u) => Boolean(normalizeStoredDeviceId(u.registered_device_id))).length,
     [trackedStaff]
   );
 
@@ -497,7 +497,7 @@ export default function DeviceRequestsPanel({
               </thead>
               <tbody className="divide-y divide-slate-200 bg-white">
                 {filteredDevices.map((emp) => {
-                  const isBound = Boolean(emp.registered_device_id?.trim());
+                  const isBound = Boolean(normalizeStoredDeviceId(emp.registered_device_id));
                   const isResetting = resettingUserId === emp.id;
                   return (
                     <tr key={emp.id} className="hover:bg-slate-50/70">

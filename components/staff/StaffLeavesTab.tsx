@@ -50,17 +50,20 @@ export default function StaffLeavesTab({
 
   return (
     <div className="space-y-4 pb-16">
-      {/* Sticky Header */}
-      <header className="sticky top-0 z-20 bg-white/95 backdrop-blur-md border-b border-slate-200 px-4 pt-3 pb-3 space-y-3">
+      {/* Header */}
+      <header className="px-4 pt-5 pb-1 space-y-3">
         <div className="flex items-center justify-between">
-          <h1 className="text-base font-bold text-slate-900">Leaves</h1>
-          <div className="flex items-center gap-1">
+          <div>
+            <h1 className="text-xl font-bold text-slate-900 tracking-tight">Leaves</h1>
+            <p className="text-xs text-slate-500 mt-0.5">Track balances and leave requests</p>
+          </div>
+          <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={onRefresh}
               disabled={refreshing}
               aria-label="Refresh leaves"
-              className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 transition-colors"
+              className="w-10 h-10 flex items-center justify-center rounded-full bg-[#EBF4FC] text-[#1577C7] hover:bg-[#dcebfa] transition-colors"
             >
               <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
             </button>
@@ -68,7 +71,7 @@ export default function StaffLeavesTab({
               type="button"
               onClick={onOpenApplyModal}
               aria-label="Apply for leave"
-              className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-[#0F5132] text-white hover:bg-[#15803D] transition-colors"
+              className="w-10 h-10 flex items-center justify-center rounded-full bg-[#1577C7] text-white hover:bg-[#0E68B3] transition-colors shadow-xs"
             >
               <Plus className="w-5 h-5" />
             </button>
@@ -76,13 +79,13 @@ export default function StaffLeavesTab({
         </div>
 
         {/* Sub-tab Switcher */}
-        <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100 rounded-xl">
+        <div className="grid grid-cols-2 gap-1 p-1 bg-white border border-slate-200/80 rounded-xl shadow-2xs">
           <button
             type="button"
             onClick={() => setSubTab('requests')}
             className={`min-h-[38px] rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
               subTab === 'requests'
-                ? 'bg-white text-slate-900 shadow-xs'
+                ? 'bg-[#1577C7] text-white shadow-2xs'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
@@ -93,7 +96,7 @@ export default function StaffLeavesTab({
             onClick={() => setSubTab('balance')}
             className={`min-h-[38px] rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
               subTab === 'balance'
-                ? 'bg-white text-slate-900 shadow-xs'
+                ? 'bg-[#1577C7] text-white shadow-2xs'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
@@ -121,7 +124,7 @@ export default function StaffLeavesTab({
               >
                 <div className="flex items-center justify-between gap-2">
                   <h2 className="text-sm font-bold text-slate-900">{cat.label}</h2>
-                  <p className="text-sm font-bold font-mono tabular-nums text-[#0F5132]">
+                  <p className="text-sm font-bold font-mono tabular-nums text-[#1577C7]">
                     {cat.available !== null
                       ? `${cat.available} ${cat.available === 1 ? 'day' : 'days'} left`
                       : `${cat.used} ${cat.used === 1 ? 'day' : 'days'} taken`}
@@ -131,7 +134,7 @@ export default function StaffLeavesTab({
                 {cat.total !== null && cat.total > 0 && (
                   <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
                     <div
-                      className="h-full bg-[#15803D] rounded-full transition-all"
+                      className="h-full bg-[#1577C7] rounded-full transition-all"
                       style={{
                         width: `${Math.min(100, Math.round(((cat.available ?? 0) / cat.total) * 100))}%`,
                       }}
@@ -236,11 +239,11 @@ export default function StaffLeavesTab({
       </div>
 
       {/* Floating "+ Apply for Leave" Button */}
-      <div className="fixed bottom-20 left-1/2 -translate-x-1/2 w-full max-w-md px-4 pointer-events-none z-30 flex justify-end">
+      <div className="fixed bottom-24 left-1/2 -translate-x-1/2 w-full max-w-md px-4 pointer-events-none z-30 flex justify-end">
         <button
           type="button"
           onClick={onOpenApplyModal}
-          className="pointer-events-auto min-h-[48px] px-5 py-3 rounded-full bg-[#0F5132] hover:bg-[#15803D] active:scale-[0.98] text-white text-xs font-bold inline-flex items-center gap-2 shadow-lg transition-all whitespace-nowrap"
+          className="pointer-events-auto min-h-[46px] px-5 py-2.5 rounded-full bg-[#1577C7] hover:bg-[#0E68B3] active:scale-[0.98] text-white text-xs font-bold inline-flex items-center gap-2 shadow-lg shadow-[#1577C7]/25 transition-all whitespace-nowrap"
         >
           <Plus className="w-4 h-4" />
           <span>Apply for Leave</span>

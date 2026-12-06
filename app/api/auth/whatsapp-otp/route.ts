@@ -491,7 +491,16 @@ export async function POST(req: NextRequest) {
 
     // 3. Enforce single-device lock ONLY for staff accounts (NEVER for admin)
     if (normalizedRole === 'staff' && cleanDeviceId) {
-      const boundDeviceId = String(userRow.registered_device_id || '').trim();
+      const rawBound = String(userRow.registered_device_id || '').trim();
+      const rawLower = rawBound.toLowerCase();
+      const boundDeviceId =
+        !rawBound ||
+        rawLower === 'null' ||
+        rawLower === 'undefined' ||
+        rawLower === 'none' ||
+        rawLower === 'n/a'
+          ? ''
+          : rawBound;
 
       if (!boundDeviceId) {
         await adminClient
@@ -511,6 +520,21 @@ export async function POST(req: NextRequest) {
           .order('created_at', { ascending: false })
           .limit(1);
 
+        let pendingRequestId: string | null = pendingReqs?.[0]?.id || null;
+        if (!pendingRequestId) {
+          const { data: insertedReq } = await adminClient
+            .from('device_change_requests')
+            .insert({
+              user_id: userRow.id,
+              requested_device_id: cleanDeviceId,
+              requested_device_label: cleanDeviceLabel.slice(0, 80),
+              status: 'pending',
+            })
+            .select('id')
+            .single();
+          pendingRequestId = insertedReq?.id || null;
+        }
+
         return NextResponse.json(
           {
             ok: false,
@@ -521,9 +545,9 @@ export async function POST(req: NextRequest) {
             email: userRow.email || null,
             current_device_label:
               String(userRow.registered_device_label || '').trim() || 'Registered Device',
-            pending_request_id: pendingReqs?.[0]?.id || null,
+            pending_request_id: pendingRequestId,
             message:
-              'This account is locked to another device. Send a device change request to Admin.',
+              'Your device has changed. Admin approval is required to log in on this new device.',
           },
           { status: 200 }
         );
