@@ -2807,4 +2807,16 @@ SET
 WHERE attendance_status IS NULL
    OR (status = 'late' AND is_late = false);
 
+-- =============================================================================
+-- ANTI-FAKE-GPS / MOCK LOCATION TRACKING ON ATTENDANCE LOGS
+-- =============================================================================
+ALTER TABLE public.attendance_logs
+  ADD COLUMN IF NOT EXISTS punch_in_accuracy float8,
+  ADD COLUMN IF NOT EXISTS is_location_suspicious boolean NOT NULL DEFAULT false,
+  ADD COLUMN IF NOT EXISTS suspicious_reason text NOT NULL DEFAULT '';
+
+CREATE INDEX IF NOT EXISTS idx_attendance_logs_suspicious
+  ON public.attendance_logs (is_location_suspicious, date DESC)
+  WHERE is_location_suspicious = true;
+
 NOTIFY pgrst, 'reload schema';

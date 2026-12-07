@@ -30,7 +30,15 @@ import StaffLettersModal from '@/components/staff/StaffLettersModal';
 import StaffAdvancesModal from '@/components/staff/StaffAdvancesModal';
 import HRLetterModal from '@/components/HRLetterModal';
 import { supabase } from '@/lib/supabase';
-import { calculateHaversineDistanceMeters, getCurrentBrowserPosition } from '@/lib/geo';
+import {
+  calculateHaversineDistanceMeters,
+  detectImpossibleTravel,
+  FakeGpsError,
+  getLastLocationCheckpoint,
+  recordLastLocationCheckpoint,
+  sampleVerifiedGpsPosition,
+  type StoredLocationCheckpoint,
+} from '@/lib/geo';
 import { getTodayLocalDate } from '@/lib/payroll';
 import { sortShiftsChronologically } from '@/lib/staff-helpers';
 import {
@@ -111,7 +119,13 @@ export default function StaffWorkspace({
   const [cameraModalState, setCameraModalState] = useState<{
     open: boolean;
     action: 'Punch In' | 'Punch Out';
-    coords: { latitude: number; longitude: number } | null;
+    coords: {
+      latitude: number;
+      longitude: number;
+      accuracy?: number | null;
+      isSuspicious?: boolean;
+      suspiciousReason?: string;
+    } | null;
   }>({ open: false, action: 'Punch In', coords: null });
   const [applyLeaveOpen, setApplyLeaveOpen] = useState(false);
   const [idCardOpen, setIdCardOpen] = useState(false);
@@ -340,7 +354,13 @@ export default function StaffWorkspace({
 
   const submitAttendanceRecord = async (
     action: 'Punch In' | 'Punch Out',
-    coords: { latitude: number; longitude: number } | null,
+    coords: {
+      latitude: number;
+      longitude: number;
+      accuracy?: number | null;
+      isSuspicious?: boolean;
+      suspiciousReason?: string;
+    } | null,
     selfieUrl: string | null
   ) => {
     const today = getTodayLocalDate();
@@ -376,6 +396,9 @@ export default function StaffWorkspace({
           punch_in_time: nowIso,
           punch_in_lat: coords?.latitude ?? null,
           punch_in_lng: coords?.longitude ?? null,
+          punch_in_accuracy: coords?.accuracy ?? null,
+          is_location_suspicious: Boolean(coords?.isSuspicious),
+          suspicious_reason: coords?.suspiciousReason?.trim() || '',
           punch_in_selfie_url: selfieUrl,
           status: legacyStatus,
           attendance_status: 'present',
@@ -413,6 +436,16 @@ export default function StaffWorkspace({
         }
       }
 
+      if (coords) {
+        recordLastLocationCheckpoint(profile.id, {
+          latitude: coords.latitude,
+          longitude: coords.longitude,
+          accuracy: coords.accuracy ?? null,
+          timestampMs: Date.now(),
+          label: 'Punch In',
+        });
+      }
+
       setFeedback(
         lateCheck.isLate
           ? `Punch In recorded (Late by ${lateCheck.lateMinutes}m).`
@@ -440,11 +473,22 @@ export default function StaffWorkspace({
               ? 'late'
               : 'present';
 
+      const mergedSuspicious =
+        Boolean(todayLog.is_location_suspicious) || Boolean(coords?.isSuspicious);
+      const reasonParts = [
+        todayLog.suspicious_reason?.trim() || '',
+        coords?.suspiciousReason?.trim() ? `Punch Out: ${coords.suspiciousReason.trim()}` : '',
+      ].filter(Boolean);
+      const mergedSuspiciousReason = Array.from(new Set(reasonParts)).join(' · ');
+
       const { error: updateErr } = await supabase
         .from('attendance_logs')
         .update({
           punch_out_time: nowIso,
           punch_out_selfie_url: selfieUrl ?? todayLog.punch_out_selfie_url,
+          punch_in_accuracy: todayLog.punch_in_accuracy ?? coords?.accuracy ?? null,
+          is_location_suspicious: mergedSuspicious,
+          suspicious_reason: mergedSuspiciousReason,
           status: primaryLegacyStatus,
           attendance_status: evaluation.attendanceStatus,
           is_late: evaluation.isLate,
@@ -477,6 +521,16 @@ export default function StaffWorkspace({
         } else {
           throw updateErr;
         }
+      }
+
+      if (coords) {
+        recordLastLocationCheckpoint(profile.id, {
+          latitude: coords.latitude,
+          longitude: coords.longitude,
+          accuracy: coords.accuracy ?? null,
+          timestampMs: Date.now(),
+          label: 'Punch Out',
+        });
       }
 
       const workedText = formatMinutesAsDuration(evaluation.workedMinutes);
@@ -512,7 +566,71 @@ export default function StaffWorkspace({
       const requiresLocation = mode === 'location_only' || mode === 'both';
       const requiresSelfie = mode === 'selfie_only' || mode === 'both';
 
-      let verifiedCoords: { latitude: number; longitude: number } | null = null;
+      let verifiedCoords: {
+        latitude: number;
+        longitude: number;
+        accuracy?: number | null;
+        isSuspicious?: boolean;
+        suspiciousReason?: string;
+      } | null = null;
+
+      // Build prior checkpoints (localStorage last location check + recent Supabase punches) for impossible-travel check
+      const priorCheckpoints: StoredLocationCheckpoint[] = [];
+      const cachedPoint = getLastLocationCheckpoint(profile.id);
+      if (cachedPoint) {
+        priorCheckpoints.push(cachedPoint);
+      }
+      for (const log of recentLogs.slice(0, 5)) {
+        if (log.punch_in_lat !== null && log.punch_in_lng !== null) {
+          const refTime = log.punch_out_time || log.punch_in_time;
+          if (refTime) {
+            const parsedMs = new Date(refTime).getTime();
+            if (!Number.isNaN(parsedMs)) {
+              priorCheckpoints.push({
+                latitude: log.punch_in_lat,
+                longitude: log.punch_in_lng,
+                accuracy: log.punch_in_accuracy ?? null,
+                timestampMs: parsedMs,
+                label: log.punch_out_time ? 'Punch Out' : 'Punch In',
+              });
+            }
+          }
+        }
+      }
+
+      const evaluateVerifiedPosition = (
+        pos: Awaited<ReturnType<typeof sampleVerifiedGpsPosition>>
+      ) => {
+        const reasons = [...pos.suspiciousReasons];
+        const travelCheck = detectImpossibleTravel(
+          {
+            latitude: pos.latitude,
+            longitude: pos.longitude,
+            timestampMs: pos.sampledAt,
+          },
+          priorCheckpoints
+        );
+        if (travelCheck.suspicious && travelCheck.reason) {
+          reasons.push(travelCheck.reason);
+        }
+
+        // Persist this verified location check for subsequent impossible-travel checks
+        recordLastLocationCheckpoint(profile.id, {
+          latitude: pos.latitude,
+          longitude: pos.longitude,
+          accuracy: pos.accuracy,
+          timestampMs: pos.sampledAt,
+          label: `${action} check`,
+        });
+
+        return {
+          latitude: pos.latitude,
+          longitude: pos.longitude,
+          accuracy: pos.accuracy,
+          isSuspicious: reasons.length > 0,
+          suspiciousReason: reasons.join('; '),
+        };
+      };
 
       if (requiresLocation) {
         if (!profile.branches) {
@@ -521,7 +639,7 @@ export default function StaffWorkspace({
           );
         }
 
-        const position = await getCurrentBrowserPosition();
+        const position = await sampleVerifiedGpsPosition();
         const distance = calculateHaversineDistanceMeters(
           position.latitude,
           position.longitude,
@@ -536,15 +654,15 @@ export default function StaffWorkspace({
           );
         }
 
-        verifiedCoords = {
-          latitude: position.latitude,
-          longitude: position.longitude,
-        };
+        verifiedCoords = evaluateVerifiedPosition(position);
       } else {
         try {
-          const pos = await getCurrentBrowserPosition();
-          verifiedCoords = { latitude: pos.latitude, longitude: pos.longitude };
-        } catch {
+          const pos = await sampleVerifiedGpsPosition();
+          verifiedCoords = evaluateVerifiedPosition(pos);
+        } catch (geoErr) {
+          if (geoErr instanceof FakeGpsError) {
+            throw geoErr;
+          }
           verifiedCoords = null;
         }
       }

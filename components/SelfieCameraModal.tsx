@@ -1,8 +1,14 @@
 'use client';
 
 import React, { useEffect, useRef, useState, useCallback } from 'react';
-import { Camera, X, RotateCcw, Check, Loader2, AlertCircle, MapPin } from 'lucide-react';
+import { Camera, X, RotateCcw, Check, Loader2, AlertCircle, MapPin, ShieldCheck } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+
+export interface SelfieGeoStamp {
+  latitude: number;
+  longitude: number;
+  accuracy?: number | null;
+}
 
 interface SelfieCameraModalProps {
   open: boolean;
@@ -10,9 +16,14 @@ interface SelfieCameraModalProps {
   userId: string;
   employeeName: string;
   branchName: string;
-  coords: { latitude: number; longitude: number } | null;
+  coords: SelfieGeoStamp | null;
   onClose: () => void;
   onCaptured: (publicUrl: string) => Promise<void> | void;
+}
+
+function isMobileTouchDevice(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 }
 
 export default function SelfieCameraModal({
@@ -28,9 +39,11 @@ export default function SelfieCameraModal({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const nativeCameraInputRef = useRef<HTMLInputElement | null>(null);
 
   const [cameraReady, setCameraReady] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
+  const [useMobileCaptureFallback, setUseMobileCaptureFallback] = useState(false);
   const [capturedPreviewUrl, setCapturedPreviewUrl] = useState<string | null>(null);
   const [capturedBlob, setCapturedBlob] = useState<Blob | null>(null);
   const [uploading, setUploading] = useState(false);
@@ -43,22 +56,123 @@ export default function SelfieCameraModal({
     }
   }, []);
 
+  const burnWatermarkAndFinalize = useCallback(
+    (
+      source: HTMLVideoElement | HTMLImageElement,
+      width: number,
+      height: number,
+      mirrorHorizontally: boolean
+    ) => {
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+
+      canvas.width = width;
+      canvas.height = height;
+
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+
+      ctx.save();
+      if (mirrorHorizontally) {
+        ctx.translate(width, 0);
+        ctx.scale(-1, 1);
+      }
+      ctx.drawImage(source, 0, 0, width, height);
+      ctx.restore();
+
+      // Burn high-contrast watermark panel directly onto the captured image
+      const padX = Math.max(14, Math.round(width * 0.025));
+      const titleSize = Math.max(14, Math.round(width * 0.027));
+      const metaSize = Math.max(12, Math.round(width * 0.021));
+      const lineGap = Math.round(metaSize * 1.42);
+      const barHeight = Math.max(106, Math.round(titleSize + lineGap * 3 + 28));
+      const topY = height - barHeight;
+      const maxTextWidth = width - padX * 2;
+
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.86)';
+      ctx.fillRect(0, topY, width, barHeight);
+
+      // Subtle emerald top accent rule on watermark band
+      ctx.fillStyle = '#22C55E';
+      ctx.fillRect(0, topY, width, Math.max(2, Math.round(height * 0.004)));
+
+      const timestampText = new Date().toLocaleString('en-IN', {
+        dateStyle: 'medium',
+        timeStyle: 'medium',
+      });
+      const accuracyLabel =
+        coords && typeof coords.accuracy === 'number' && Number.isFinite(coords.accuracy)
+          ? ` ±${Math.round(coords.accuracy)}m`
+          : '';
+      const gpsText = coords
+        ? `GPS: ${coords.latitude.toFixed(6)}, ${coords.longitude.toFixed(6)}${accuracyLabel}`
+        : 'GPS: Selfie Verification Mode';
+
+      ctx.textBaseline = 'top';
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = `700 ${titleSize}px sans-serif`;
+      ctx.fillText(`${employeeName} · ${modeLabel} · Tulsi Greens`, padX, topY + 12, maxTextWidth);
+
+      ctx.fillStyle = '#E2E8F0';
+      ctx.font = `600 ${metaSize}px monospace`;
+      ctx.fillText(`Time: ${timestampText}`, padX, topY + 12 + titleSize + 8, maxTextWidth);
+
+      ctx.fillStyle = '#CBD5E1';
+      ctx.font = `500 ${metaSize}px monospace`;
+      ctx.fillText(
+        `Branch: ${branchName}`,
+        padX,
+        topY + 12 + titleSize + 8 + lineGap,
+        maxTextWidth
+      );
+
+      ctx.fillStyle = '#86EFAC';
+      ctx.font = `600 ${metaSize}px monospace`;
+      ctx.fillText(
+        gpsText,
+        padX,
+        topY + 12 + titleSize + 8 + lineGap * 2,
+        maxTextWidth
+      );
+
+      canvas.toBlob(
+        (blob) => {
+          if (!blob) return;
+          setCapturedBlob(blob);
+          const objectUrl = URL.createObjectURL(blob);
+          setCapturedPreviewUrl(objectUrl);
+          stopTracks();
+          setCameraReady(false);
+        },
+        'image/jpeg',
+        0.88
+      );
+    },
+    [branchName, coords, employeeName, modeLabel, stopTracks]
+  );
+
   const startCamera = useCallback(async () => {
     await Promise.resolve();
     setCameraError(null);
     setCameraReady(false);
+    setUseMobileCaptureFallback(false);
     setCapturedPreviewUrl(null);
     setCapturedBlob(null);
 
     if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
-      setCameraError('Live WebRTC camera capture is not supported in this browser.');
+      if (isMobileTouchDevice()) {
+        setUseMobileCaptureFallback(true);
+        return;
+      }
+      setCameraError('Live front-camera capture is required and not supported in this browser.');
       return;
     }
 
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         video: {
-          facingMode: 'user',
+          facingMode: { ideal: 'user' },
           width: { ideal: 720 },
           height: { ideal: 720 },
         },
@@ -72,10 +186,13 @@ export default function SelfieCameraModal({
         setCameraReady(true);
       }
     } catch (err) {
+      if (isMobileTouchDevice()) {
+        setUseMobileCaptureFallback(true);
+      }
       const message =
         err instanceof Error
           ? err.message
-          : 'Camera access was denied. Enable camera permissions to mark attendance.';
+          : 'Camera access was denied. Enable live front-camera permissions to mark attendance.';
       setCameraError(message);
     }
   }, []);
@@ -113,65 +230,49 @@ export default function SelfieCameraModal({
 
   const handleTakePhoto = () => {
     const video = videoRef.current;
-    const canvas = canvasRef.current;
-    if (!video || !canvas) return;
+    if (!video) return;
 
-    const width = video.videoWidth || 640;
-    const height = video.videoHeight || 640;
-    canvas.width = width;
-    canvas.height = height;
+    const width = video.videoWidth || 720;
+    const height = video.videoHeight || 720;
+    burnWatermarkAndFinalize(video, width, height, true);
+  };
 
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
+  // Strict live-camera-only mobile fallback (`capture="user"`, never shown on desktop / no gallery upload)
+  const handleNativeCameraCapture = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
 
-    // Mirror horizontally so front-camera selfie matches natural preview
-    ctx.save();
-    ctx.translate(width, 0);
-    ctx.scale(-1, 1);
-    ctx.drawImage(video, 0, 0, width, height);
-    ctx.restore();
+    // Reject stale gallery images if OS somehow returned a file older than 90 seconds
+    if (file.lastModified && Date.now() - file.lastModified > 90_000) {
+      setCameraError(
+        'Gallery or old photos are not allowed. Please capture a fresh live selfie using your front camera.'
+      );
+      return;
+    }
 
-    // Stamp live timestamp & GPS overlay scrim at the bottom
-    const barHeight = Math.max(76, Math.round(height * 0.16));
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
-    ctx.fillRect(0, height - barHeight, width, barHeight);
-
-    const timestampText = new Date().toLocaleString('en-IN', {
-      dateStyle: 'medium',
-      timeStyle: 'medium',
-    });
-    const gpsText = coords
-      ? `GPS: ${coords.latitude.toFixed(5)}, ${coords.longitude.toFixed(5)}`
-      : 'GPS: Selfie Verification Mode';
-
-    ctx.fillStyle = '#FFFFFF';
-    ctx.font = `600 ${Math.max(14, Math.round(width * 0.028))}px sans-serif`;
-    ctx.fillText(`${employeeName} · ${modeLabel}`, 16, height - barHeight + 26);
-
-    ctx.fillStyle = '#CBD5E1';
-    ctx.font = `500 ${Math.max(12, Math.round(width * 0.022))}px monospace`;
-    ctx.fillText(`${timestampText}`, 16, height - barHeight + 48);
-    ctx.fillText(`${branchName} · ${gpsText}`, 16, height - barHeight + 68);
-
-    canvas.toBlob(
-      (blob) => {
-        if (!blob) return;
-        setCapturedBlob(blob);
-        const objectUrl = URL.createObjectURL(blob);
-        setCapturedPreviewUrl(objectUrl);
-        stopTracks();
-        setCameraReady(false);
-      },
-      'image/jpeg',
-      0.86
-    );
+    const tempUrl = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const maxDim = 960;
+      const scale = Math.min(1, maxDim / Math.max(img.naturalWidth || 720, img.naturalHeight || 720));
+      const width = Math.max(320, Math.round((img.naturalWidth || 720) * scale));
+      const height = Math.max(320, Math.round((img.naturalHeight || 720) * scale));
+      burnWatermarkAndFinalize(img, width, height, false);
+      URL.revokeObjectURL(tempUrl);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(tempUrl);
+      setCameraError('Unable to process live camera photo. Please try again.');
+    };
+    img.src = tempUrl;
   };
 
   const handleRetake = () => {
     if (capturedPreviewUrl) {
       URL.revokeObjectURL(capturedPreviewUrl);
     }
-    startCamera();
+    void startCamera();
   };
 
   const handleConfirmUpload = async () => {
@@ -218,6 +319,11 @@ export default function SelfieCameraModal({
 
   if (!open) return null;
 
+  const accuracyBadge =
+    coords && typeof coords.accuracy === 'number' && Number.isFinite(coords.accuracy)
+      ? `±${Math.round(coords.accuracy)}m`
+      : null;
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-sm p-4"
@@ -231,8 +337,9 @@ export default function SelfieCameraModal({
             <h2 id="selfie-modal-title" className="text-base font-semibold text-slate-900">
               Live Selfie Verification — {modeLabel}
             </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Front camera capture only · Timestamp &amp; GPS stamped automatically
+            <p className="text-xs text-slate-500 mt-0.5 inline-flex items-center gap-1">
+              <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+              <span>Live camera only · Timestamp, Branch &amp; GPS watermarked</span>
             </p>
           </div>
           <button
@@ -275,23 +382,35 @@ export default function SelfieCameraModal({
                   muted
                   className="w-full h-full object-cover scale-x-[-1]"
                 />
-                {!cameraReady && !cameraError && (
+                {!cameraReady && !cameraError && !useMobileCaptureFallback && (
                   <div className="absolute inset-0 flex flex-col items-center justify-center text-white/80 gap-2">
                     <Loader2 className="w-6 h-6 animate-spin" />
                     <span className="text-xs">Starting front camera...</span>
                   </div>
                 )}
+                {useMobileCaptureFallback && !cameraReady && (
+                  <div className="absolute inset-0 flex flex-col items-center justify-center text-white/90 gap-3 p-6 text-center">
+                    <Camera className="w-9 h-9 text-emerald-400" />
+                    <p className="text-xs leading-relaxed text-slate-200">
+                      Tap below to open your front camera directly. Gallery uploads are disabled.
+                    </p>
+                  </div>
+                )}
                 {cameraReady && (
-                  <div className="absolute inset-x-0 bottom-0 p-3 bg-gradient-to-t from-slate-950/90 via-slate-950/60 to-transparent text-white">
-                    <p className="text-xs font-semibold truncate">{employeeName}</p>
-                    <p className="text-[11px] font-mono tabular-nums text-slate-200 mt-0.5">
+                  <div className="absolute inset-x-0 bottom-0 p-3 bg-gradient-to-t from-slate-950/95 via-slate-950/75 to-transparent text-white space-y-0.5">
+                    <p className="text-xs font-semibold truncate">
+                      {employeeName} · {modeLabel}
+                    </p>
+                    <p className="text-[11px] font-mono tabular-nums text-slate-200">
                       {liveTime}
                     </p>
-                    <p className="text-[11px] font-mono tabular-nums text-slate-300 flex items-center gap-1 mt-0.5">
+                    <p className="text-[11px] font-mono tabular-nums text-emerald-300 flex items-center gap-1">
                       <MapPin className="w-3 h-3 shrink-0" />
                       <span className="truncate">
                         {coords
-                          ? `${coords.latitude.toFixed(5)}, ${coords.longitude.toFixed(5)} · ${branchName}`
+                          ? `${coords.latitude.toFixed(6)}, ${coords.longitude.toFixed(6)}${
+                              accuracyBadge ? ` (${accuracyBadge})` : ''
+                            } · ${branchName}`
                           : branchName}
                       </span>
                     </p>
@@ -300,19 +419,40 @@ export default function SelfieCameraModal({
               </>
             )}
             <canvas ref={canvasRef} className="hidden" />
+            {useMobileCaptureFallback && (
+              <input
+                ref={nativeCameraInputRef}
+                type="file"
+                accept="image/*"
+                capture="user"
+                onChange={handleNativeCameraCapture}
+                className="hidden"
+              />
+            )}
           </div>
 
           <div className="flex items-center gap-3">
             {!capturedPreviewUrl ? (
-              <button
-                type="button"
-                onClick={handleTakePhoto}
-                disabled={!cameraReady}
-                className="w-full min-h-[46px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#0F5132] hover:bg-[#15803D] disabled:bg-slate-300 text-white text-sm font-semibold transition-colors"
-              >
-                <Camera className="w-4 h-4" />
-                <span>Capture Live Selfie</span>
-              </button>
+              useMobileCaptureFallback && !cameraReady ? (
+                <button
+                  type="button"
+                  onClick={() => nativeCameraInputRef.current?.click()}
+                  className="w-full min-h-[46px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#0F5132] hover:bg-[#15803D] text-white text-sm font-semibold transition-colors"
+                >
+                  <Camera className="w-4 h-4" />
+                  <span>Open Front Camera</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleTakePhoto}
+                  disabled={!cameraReady}
+                  className="w-full min-h-[46px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#0F5132] hover:bg-[#15803D] disabled:bg-slate-300 text-white text-sm font-semibold transition-colors"
+                >
+                  <Camera className="w-4 h-4" />
+                  <span>Capture Live Selfie</span>
+                </button>
+              )
             ) : (
               <>
                 <button

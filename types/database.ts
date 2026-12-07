@@ -168,6 +168,9 @@ export interface AttendanceLog {
   punch_out_time: string | null;
   punch_in_lat: number | null;
   punch_in_lng: number | null;
+  punch_in_accuracy?: number | null;
+  is_location_suspicious?: boolean | null;
+  suspicious_reason?: string | null;
   punch_in_selfie_url: string | null;
   punch_out_selfie_url: string | null;
   status: AttendanceStatus;

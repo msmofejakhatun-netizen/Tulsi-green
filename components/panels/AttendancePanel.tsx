@@ -14,6 +14,8 @@ import {
   Loader2,
   Clock,
   AlertTriangle,
+  ShieldAlert,
+  ExternalLink,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { getGoogleMapsUrl } from '@/lib/geo';
@@ -54,7 +56,7 @@ export default function AttendancePanel({ canApprove }: AttendancePanelProps) {
   const [selectedMonth, setSelectedMonth] = useState(getCurrentMonthYear());
   const [branchFilter, setBranchFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState<'all' | AttendanceStatus>('all');
-  const [approvalFilter, setApprovalFilter] = useState<'all' | ApprovalStatus>('all');
+  const [approvalFilter, setApprovalFilter] = useState<'all' | ApprovalStatus | 'flagged'>('all');
   const [search, setSearch] = useState('');
 
   const [selfieModalLog, setSelfieModalLog] = useState<AttendanceLog | null>(null);
@@ -324,6 +326,11 @@ export default function AttendancePanel({ canApprove }: AttendancePanelProps) {
     [logs, shifts, rules, todayStr]
   );
 
+  const flaggedCount = useMemo(
+    () => evaluatedLogs.filter(({ log }) => Boolean(log.is_location_suspicious)).length,
+    [evaluatedLogs]
+  );
+
   const filteredLogs = useMemo(
     () =>
       evaluatedLogs.filter(({ log, evaluated }) => {
@@ -337,7 +344,11 @@ export default function AttendancePanel({ canApprove }: AttendancePanelProps) {
                 ? evaluated.isInvalid
                 : evaluated.attendanceStatus === statusFilter;
         const matchesApproval =
-          approvalFilter === 'all' || log.approval_status === approvalFilter;
+          approvalFilter === 'all'
+            ? true
+            : approvalFilter === 'flagged'
+              ? Boolean(log.is_location_suspicious)
+              : log.approval_status === approvalFilter;
         const q = search.trim().toLowerCase();
         const matchesSearch =
           !q ||
@@ -365,16 +376,37 @@ export default function AttendancePanel({ canApprove }: AttendancePanelProps) {
           </p>
         </div>
 
-        {canApprove && (
-          <button
-            type="button"
-            onClick={() => setManualModalOpen(true)}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#0F5132] hover:bg-[#15803D] text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0 self-start sm:self-auto"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Mark Manual / Absent</span>
-          </button>
-        )}
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          {flaggedCount > 0 && (
+            <button
+              type="button"
+              onClick={() =>
+                setApprovalFilter((prev) => (prev === 'flagged' ? 'all' : 'flagged'))
+              }
+              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-bold transition-colors whitespace-nowrap ${
+                approvalFilter === 'flagged'
+                  ? 'bg-red-600 border-red-600 text-white'
+                  : 'bg-red-50 border-red-200 text-red-700 hover:bg-red-100'
+              }`}
+            >
+              <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
+              <span>
+                {flaggedCount} Location Flagged
+              </span>
+            </button>
+          )}
+
+          {canApprove && (
+            <button
+              type="button"
+              onClick={() => setManualModalOpen(true)}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#0F5132] hover:bg-[#15803D] text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Mark Manual / Absent</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {feedback && (
@@ -458,13 +490,16 @@ export default function AttendancePanel({ canApprove }: AttendancePanelProps) {
 
         <select
           value={approvalFilter}
-          onChange={(e) => setApprovalFilter(e.target.value as 'all' | ApprovalStatus)}
+          onChange={(e) =>
+            setApprovalFilter(e.target.value as 'all' | ApprovalStatus | 'flagged')
+          }
           className="px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white"
         >
           <option value="all">All Approvals</option>
           <option value="pending">Pending Review</option>
           <option value="approved">Approved</option>
           <option value="rejected">Rejected</option>
+          <option value="flagged">Location Flagged</option>
         </select>
       </div>
 
@@ -511,8 +546,17 @@ export default function AttendancePanel({ canApprove }: AttendancePanelProps) {
                       ? 'late'
                       : evaluated.attendanceStatus;
 
+                  const isLocationFlagged = Boolean(log.is_location_suspicious);
+
                   return (
-                    <tr key={log.id} className="hover:bg-slate-50/80 transition-colors">
+                    <tr
+                      key={log.id}
+                      className={`transition-colors ${
+                        isLocationFlagged
+                          ? 'bg-red-50/40 hover:bg-red-50/70'
+                          : 'hover:bg-slate-50/80'
+                      }`}
+                    >
                       <td className="px-4 py-3">
                         <p className="font-semibold text-slate-900">
                           {log.users?.full_name || 'Employee'}
@@ -552,43 +596,73 @@ export default function AttendancePanel({ canApprove }: AttendancePanelProps) {
                         )}
                       </td>
                       <td className="px-4 py-3">
-                        <div className="flex items-center gap-2.5">
-                          {hasSelfie ? (
-                            <button
-                              type="button"
-                              onClick={() => setSelfieModalLog(log)}
-                              className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 hover:text-[#0F5132] transition-colors whitespace-nowrap"
-                            >
-                              {log.punch_in_selfie_url ? (
-                                // eslint-disable-next-line @next/next/no-img-element
-                                <img
-                                  src={log.punch_in_selfie_url}
-                                  alt="Selfie thumbnail"
-                                  className="w-7 h-7 rounded-md object-cover border border-slate-200"
-                                  referrerPolicy="no-referrer"
-                                />
-                              ) : (
-                                <Camera className="w-4 h-4" />
-                              )}
-                              <span>View Selfie</span>
-                            </button>
-                          ) : (
-                            <span className="text-xs text-slate-400">No selfie</span>
-                          )}
-
-                          {hasCoords && (
-                            <>
-                              <span className="text-slate-300">·</span>
-                              <a
-                                href={getGoogleMapsUrl(log.punch_in_lat!, log.punch_in_lng!)}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1 text-xs font-medium text-[#0F5132] hover:underline whitespace-nowrap"
+                        <div className="space-y-1.5">
+                          <div className="flex flex-wrap items-center gap-2">
+                            {hasSelfie ? (
+                              <button
+                                type="button"
+                                onClick={() => setSelfieModalLog(log)}
+                                className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 hover:text-[#0F5132] transition-colors whitespace-nowrap"
                               >
-                                <MapPin className="w-3.5 h-3.5" />
-                                <span>View on Map</span>
-                              </a>
-                            </>
+                                {log.punch_in_selfie_url ? (
+                                  // eslint-disable-next-line @next/next/no-img-element
+                                  <img
+                                    src={log.punch_in_selfie_url}
+                                    alt="Selfie thumbnail"
+                                    className="w-7 h-7 rounded-md object-cover border border-slate-200"
+                                    referrerPolicy="no-referrer"
+                                  />
+                                ) : (
+                                  <Camera className="w-4 h-4" />
+                                )}
+                                <span>View Selfie</span>
+                              </button>
+                            ) : (
+                              <span className="text-xs text-slate-400">No selfie</span>
+                            )}
+
+                            {hasCoords && (
+                              <>
+                                <span className="text-slate-300">·</span>
+                                <a
+                                  href={getGoogleMapsUrl(log.punch_in_lat!, log.punch_in_lng!)}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1 text-xs font-medium text-[#0F5132] hover:underline whitespace-nowrap"
+                                >
+                                  <MapPin className="w-3.5 h-3.5" />
+                                  <span>
+                                    View on Map
+                                    {typeof log.punch_in_accuracy === 'number' &&
+                                    Number.isFinite(log.punch_in_accuracy)
+                                      ? ` (±${Math.round(log.punch_in_accuracy)}m)`
+                                      : ''}
+                                  </span>
+                                </a>
+                              </>
+                            )}
+                          </div>
+
+                          {isLocationFlagged && (
+                            <div className="space-y-0.5">
+                              <button
+                                type="button"
+                                onClick={() => setSelfieModalLog(log)}
+                                title={
+                                  log.suspicious_reason ||
+                                  'Suspicious GPS / travel anomaly detected'
+                                }
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-red-100 border border-red-200 text-[11px] font-bold text-red-700 hover:bg-red-200/70 transition-colors whitespace-nowrap"
+                              >
+                                <ShieldAlert className="w-3 h-3 shrink-0" />
+                                <span>Location Flagged</span>
+                              </button>
+                              {log.suspicious_reason && (
+                                <p className="text-[11px] text-red-600 leading-snug max-w-[260px]">
+                                  {log.suspicious_reason}
+                                </p>
+                              )}
+                            </div>
                           )}
                         </div>
                       </td>
@@ -701,35 +775,78 @@ export default function AttendancePanel({ canApprove }: AttendancePanelProps) {
         )}
       </div>
 
-      {/* Selfie Inspection Modal */}
+      {/* Selfie & GPS Inspection Modal */}
       {selfieModalLog && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4 overflow-y-auto"
           role="dialog"
           aria-modal="true"
         >
           <div className="bg-white border border-slate-200 rounded-xl w-full max-w-2xl shadow-xl overflow-hidden">
-            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200">
-              <div>
-                <h3 className="text-base font-semibold text-slate-900">
-                  Selfie Verification — {selfieModalLog.users?.full_name}
-                </h3>
-                <p className="text-xs text-slate-500 mt-0.5 font-mono tabular-nums">
-                  Date: {selfieModalLog.date}
-                  {selfieModalLog.punch_in_lat !== null && selfieModalLog.punch_in_lng !== null
-                    ? ` · GPS: ${selfieModalLog.punch_in_lat.toFixed(5)}, ${selfieModalLog.punch_in_lng.toFixed(5)}`
-                    : ''}
-                </p>
+            <div className="flex items-start justify-between gap-4 px-6 py-4 border-b border-slate-200">
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="text-base font-semibold text-slate-900">
+                    Selfie &amp; Location Inspection — {selfieModalLog.users?.full_name}
+                  </h3>
+                  {selfieModalLog.is_location_suspicious && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-red-100 border border-red-200 text-[11px] font-bold text-red-700">
+                      <ShieldAlert className="w-3 h-3 shrink-0" />
+                      <span>Location Flagged</span>
+                    </span>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 font-mono tabular-nums">
+                  <span>Date: {selfieModalLog.date}</span>
+                  {selfieModalLog.punch_in_lat !== null && selfieModalLog.punch_in_lng !== null && (
+                    <>
+                      <span>·</span>
+                      <span>
+                        GPS: {selfieModalLog.punch_in_lat.toFixed(6)},{' '}
+                        {selfieModalLog.punch_in_lng.toFixed(6)}
+                        {typeof selfieModalLog.punch_in_accuracy === 'number' &&
+                        Number.isFinite(selfieModalLog.punch_in_accuracy)
+                          ? ` (±${Math.round(selfieModalLog.punch_in_accuracy)}m)`
+                          : ''}
+                      </span>
+                      <a
+                        href={getGoogleMapsUrl(
+                          selfieModalLog.punch_in_lat,
+                          selfieModalLog.punch_in_lng
+                        )}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 font-sans font-semibold text-[#0F5132] hover:underline"
+                      >
+                        <span>Open Map</span>
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                    </>
+                  )}
+                </div>
               </div>
               <button
                 type="button"
                 onClick={() => setSelfieModalLog(null)}
-                className="p-2 rounded-lg text-slate-500 hover:bg-slate-100"
+                className="p-2 rounded-lg text-slate-500 hover:bg-slate-100 shrink-0"
                 aria-label="Close selfie preview"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
+
+            {selfieModalLog.is_location_suspicious && (
+              <div className="mx-6 mt-5 flex items-start gap-2.5 p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700">
+                <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5 text-red-600" />
+                <div>
+                  <p className="font-bold text-red-800">Location Flagged for Review</p>
+                  <p className="mt-0.5 leading-relaxed">
+                    {selfieModalLog.suspicious_reason ||
+                      'GPS accuracy or travel speed anomaly detected during punch verification.'}
+                  </p>
+                </div>
+              </div>
+            )}
 
             <div className="p-6 grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-2">
@@ -766,6 +883,45 @@ export default function AttendancePanel({ canApprove }: AttendancePanelProps) {
                 )}
               </div>
             </div>
+
+            {canApprove && (
+              <div className="px-6 py-3.5 border-t border-slate-200 bg-slate-50 flex items-center justify-between gap-3">
+                <span className="text-xs text-slate-500 capitalize">
+                  Approval Status:{' '}
+                  <strong className="text-slate-800">{selfieModalLog.approval_status}</strong>
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={selfieModalLog.approval_status === 'rejected'}
+                    onClick={async () => {
+                      await handleApprovalUpdate(selfieModalLog.id, 'rejected');
+                      setSelfieModalLog((prev) =>
+                        prev ? { ...prev, approval_status: 'rejected' } : null
+                      );
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-red-200 bg-white hover:bg-red-50 disabled:opacity-40 text-red-700 text-xs font-semibold transition-colors"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                    <span>Reject</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={selfieModalLog.approval_status === 'approved'}
+                    onClick={async () => {
+                      await handleApprovalUpdate(selfieModalLog.id, 'approved');
+                      setSelfieModalLog((prev) =>
+                        prev ? { ...prev, approval_status: 'approved' } : null
+                      );
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0F5132] hover:bg-[#15803D] disabled:opacity-40 text-white text-xs font-semibold transition-colors"
+                  >
+                    <Check className="w-3.5 h-3.5" />
+                    <span>Approve</span>
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}
