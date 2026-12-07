@@ -568,7 +568,7 @@ export default function StaffWorkspace({
   };
 
   if (loading && recentLogs.length === 0) {
-    return <TulsiGreenLoader message="Loading Tulsi Green..." />;
+    return <TulsiGreenLoader message="Loading Tulsi Greens..." />;
   }
 
   return (

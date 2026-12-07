@@ -273,7 +273,7 @@ export default function CompanyPlanPanel({ profile }: CompanyPlanPanelProps) {
 
   const whatsappShareHref = inviteUrl
     ? `https://wa.me/?text=${encodeURIComponent(
-        `Welcome to ${companyName || 'Tulsi Green'}! Register and upload your KYC documents here: ${signupUrl}\nOr install the attendance app: ${inviteUrl}`
+        `Welcome to ${companyName || 'Tulsi Greens'}! Register and upload your KYC documents here: ${signupUrl}\nOr install the attendance app: ${inviteUrl}`
       )}`
     : '#';
 
@@ -346,7 +346,7 @@ export default function CompanyPlanPanel({ profile }: CompanyPlanPanelProps) {
                   required
                   value={companyName}
                   onChange={(e) => setCompanyName(e.target.value)}
-                  placeholder="Tulsi Green Pvt. Ltd."
+                  placeholder="Tulsi Greens Pvt. Ltd."
                   className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:border-[#15803D]"
                 />
               </div>

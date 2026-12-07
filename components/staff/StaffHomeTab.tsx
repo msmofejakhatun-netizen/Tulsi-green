@@ -242,14 +242,14 @@ export default function StaffHomeTab({
   return (
     <div className="space-y-4 pb-6">
       {/* Light Ice-Blue Top Header Strip */}
-      <header className="bg-[#EBF4FC] px-5 pt-5 pb-7 rounded-b-3xl">
+      <header className="bg-[#EBF4FC] px-5 pt-4 pb-7 rounded-b-3xl space-y-2.5">
         <div className="flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-xs font-medium text-slate-500">Welcome back</p>
-            <h1 className="text-lg font-bold text-slate-900 uppercase tracking-wide truncate mt-0.5">
-              {profile.full_name}
-            </h1>
-          </div>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/assets/aistudio/1000392896-removebg-preview_e41dcb37.png"
+            alt="Tulsi Greens"
+            className="h-7 w-auto object-contain"
+          />
 
           <button
             type="button"
@@ -264,6 +264,13 @@ export default function StaffHomeTab({
               </span>
             )}
           </button>
+        </div>
+
+        <div className="min-w-0">
+          <p className="text-xs font-medium text-slate-500">Welcome back</p>
+          <h1 className="text-lg font-bold text-slate-900 uppercase tracking-wide truncate mt-0.5">
+            {profile.full_name}
+          </h1>
         </div>
       </header>
 
@@ -734,7 +741,7 @@ export default function StaffHomeTab({
           )}
         </section>
 
-        {/* Internal Tulsi Green Notice Strip (only when real company announcements exist) */}
+        {/* Internal Tulsi Greens Notice Strip (only when real company announcements exist) */}
         {latestNotice && (
           <button
             type="button"
@@ -746,7 +753,7 @@ export default function StaffHomeTab({
             </div>
             <div className="min-w-0 flex-1">
               <p className="text-[11px] font-semibold text-[#1577C7]">
-                Tulsi Green {latestNotice.category === 'holiday' ? 'Holiday' : 'Update'}
+                Tulsi Greens {latestNotice.category === 'holiday' ? 'Holiday' : 'Update'}
               </p>
               <p className="text-xs font-bold text-slate-900 truncate mt-0.5">
                 {latestNotice.title}

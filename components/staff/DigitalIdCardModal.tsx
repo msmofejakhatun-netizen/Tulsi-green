@@ -3,7 +3,6 @@
 import React, { useMemo } from 'react';
 import {
   X,
-  Leaf,
   MapPin,
   Phone,
   Mail,
@@ -105,8 +104,13 @@ export default function DigitalIdCardModal({
                   className="w-9 h-9 rounded-lg object-contain bg-white p-0.5 shrink-0"
                 />
               ) : (
-                <div className="w-9 h-9 rounded-lg bg-white/15 flex items-center justify-center shrink-0">
-                  <Leaf className="w-5 h-5 text-emerald-100" />
+                <div className="w-9 h-9 rounded-lg bg-[#F7FAF3] flex items-center justify-center shrink-0 p-1">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src="/tulsi-leaf-mark.png"
+                    alt="Tulsi Greens"
+                    className="w-full h-full object-contain"
+                  />
                 </div>
               )}
               <div className="min-w-0">

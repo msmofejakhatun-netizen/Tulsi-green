@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { X, Printer, CheckCircle2, Clock, Leaf } from 'lucide-react';
+import { X, Printer, CheckCircle2, Clock } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { formatCurrency, formatMonthLabel } from '@/lib/payroll';
 import {
@@ -165,8 +165,13 @@ export default function SalarySlipModal({
                     className="w-10 h-10 object-contain rounded-lg border border-slate-200 bg-white p-0.5 shrink-0"
                   />
                 ) : (
-                  <div className="w-9 h-9 rounded-lg bg-[#0F5132] text-emerald-100 flex items-center justify-center shrink-0">
-                    <Leaf className="w-4 h-4" />
+                  <div className="w-9 h-9 rounded-lg bg-[#F7FAF3] border border-[#D9E5CC] flex items-center justify-center shrink-0 p-1">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src="/tulsi-leaf-mark.png"
+                      alt="Tulsi Greens"
+                      className="w-full h-full object-contain"
+                    />
                   </div>
                 )}
                 <div>

@@ -11,7 +11,7 @@ import type {
 
 export const DEFAULT_COMPANY_SETTINGS: CompanySettings = {
   id: 1,
-  company_name: 'Tulsi Green',
+  company_name: 'Tulsi Greens',
   address: 'Corporate Office, Business Park, India',
   phone: '+91 98765 43210',
   email: 'hr@tulsigreen.com',

@@ -3,7 +3,6 @@
 import React, { useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import {
-  Leaf,
   Download,
   Share,
   PlusSquare,
@@ -56,13 +55,16 @@ export default function PWAInstallGate({ onContinueWeb }: PWAInstallGateProps) {
         transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
         className="w-full max-w-sm bg-white border border-slate-200 rounded-3xl shadow-sm p-7 sm:p-8 text-center space-y-7"
       >
-        {/* Brand Emblem & Title */}
-        <div className="space-y-3.5">
-          <div className="w-20 h-20 rounded-2xl bg-[#0F5132] text-emerald-100 flex items-center justify-center mx-auto shadow-md shadow-emerald-950/15 ring-4 ring-emerald-50">
-            <Leaf className="w-10 h-10 stroke-[2]" />
-          </div>
+        {/* Brand Logo & Subtitle */}
+        <div className="space-y-3">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/assets/aistudio/1000392896-removebg-preview_e41dcb37.png"
+            alt="Tulsi Greens"
+            className="h-14 sm:h-16 w-auto mx-auto object-contain"
+          />
           <div className="space-y-1">
-            <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Tulsi Green</h1>
+            <h1 className="sr-only">Tulsi Greens</h1>
             <p className="text-sm text-slate-500">Smart Workforce Attendance &amp; Payroll</p>
           </div>
         </div>
@@ -133,7 +135,7 @@ export default function PWAInstallGate({ onContinueWeb }: PWAInstallGateProps) {
               <div className="flex items-center gap-2">
                 <Smartphone className="w-4 h-4 text-[#0F5132]" />
                 <h2 id="install-sheet-title" className="text-sm font-bold text-slate-900">
-                  {isIOS ? 'Install Tulsi Green on iOS' : 'Install Tulsi Green App'}
+                  {isIOS ? 'Install Tulsi Greens on iOS' : 'Install Tulsi Greens App'}
                 </h2>
               </div>
               <button
@@ -198,7 +200,7 @@ export default function PWAInstallGate({ onContinueWeb }: PWAInstallGateProps) {
                     </div>
                     <div>
                       <p className="text-sm font-semibold text-slate-900">
-                        Step 2: Install Tulsi Green
+                        Step 2: Install Tulsi Greens
                       </p>
                       <p className="mt-0.5 leading-relaxed">
                         Select <strong>Install App</strong> or <strong>Add to Home Screen</strong>{' '}

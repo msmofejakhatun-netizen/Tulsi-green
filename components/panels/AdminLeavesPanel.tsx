@@ -453,7 +453,7 @@ export default function AdminLeavesPanel({
             </div>
             <p className="text-xs text-slate-500 leading-relaxed max-w-xl">
               {leavesEnabled
-                ? 'Staff can view leave balances and submit leave requests from their Tulsi Green mobile dashboard.'
+                ? 'Staff can view leave balances and submit leave requests from their Tulsi Greens mobile dashboard.'
                 : 'Leaves tab, quick action, and leave balance cards are hidden from all staff dashboards in real time.'}
             </p>
           </div>

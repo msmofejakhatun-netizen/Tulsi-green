@@ -130,7 +130,7 @@ export function AdvanceProofCaptureField({
     ctx.fillStyle = '#FFFFFF';
     ctx.font = `600 ${Math.max(13, Math.round(width * 0.022))}px monospace`;
     ctx.fillText(
-      `Tulsi Green Advance Proof · ${new Date().toLocaleString('en-IN', {
+      `Tulsi Greens Advance Proof · ${new Date().toLocaleString('en-IN', {
         dateStyle: 'medium',
         timeStyle: 'short',
       })}`,

@@ -56,7 +56,7 @@ export default function AdminLoginPage() {
   }, [router]);
 
   if (checking) {
-    return <TulsiGreenLoader message="Loading Tulsi Green Admin..." />;
+    return <TulsiGreenLoader message="Loading Tulsi Greens Admin..." />;
   }
 
   return <AdminEmailLoginCard onSuccess={() => router.replace('/admin')} />;

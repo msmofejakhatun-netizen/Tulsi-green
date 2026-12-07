@@ -69,7 +69,7 @@ export default function PWARegister() {
           <div className="flex items-start gap-2.5">
             <CheckCircle2 className="w-4 h-4 text-emerald-300 shrink-0 mt-0.5" />
             <span className="leading-relaxed">
-              App installed! You can also launch Tulsi Green anytime from your phone&apos;s Home
+              App installed! You can also launch Tulsi Greens anytime from your phone&apos;s Home
               Screen icon.
             </span>
           </div>

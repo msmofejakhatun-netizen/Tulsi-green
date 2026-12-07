@@ -8,7 +8,6 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Database,
-  Leaf,
 } from 'lucide-react';
 import PWAInstallButton from '@/components/PWAInstallButton';
 import type { UserProfile } from '@/types/database';
@@ -53,14 +52,21 @@ export default function DashboardShell({
         }`}
       >
         <div className="h-16 px-4 border-b border-slate-200 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-lg bg-[#0F5132] text-emerald-100 flex items-center justify-center shrink-0">
-              <Leaf className="w-4 h-4" />
-            </div>
-            {!collapsed && (
-              <span className="font-bold text-slate-900 tracking-tight truncate whitespace-nowrap">
-                Tulsi Green
-              </span>
+          <div className="flex items-center min-w-0">
+            {collapsed ? (
+              /* eslint-disable-next-line @next/next/no-img-element */
+              <img
+                src="/tulsi-leaf-mark.png"
+                alt="Tulsi Greens"
+                className="w-8 h-8 object-contain shrink-0"
+              />
+            ) : (
+              /* eslint-disable-next-line @next/next/no-img-element */
+              <img
+                src="/assets/aistudio/1000392896-removebg-preview_e41dcb37.png"
+                alt="Tulsi Greens"
+                className="h-8 w-auto max-w-[160px] object-contain"
+              />
             )}
           </div>
           <button
@@ -139,11 +145,13 @@ export default function DashboardShell({
           />
           <aside className="relative z-10 w-64 bg-white h-full border-r border-slate-200 flex flex-col">
             <div className="h-16 px-4 border-b border-slate-200 flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-[#0F5132] text-emerald-100 flex items-center justify-center">
-                  <Leaf className="w-4 h-4" />
-                </div>
-                <span className="font-bold text-slate-900 tracking-tight">Tulsi Green</span>
+              <div className="flex items-center">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/assets/aistudio/1000392896-removebg-preview_e41dcb37.png"
+                  alt="Tulsi Greens"
+                  className="h-8 w-auto max-w-[160px] object-contain"
+                />
               </div>
               <button
                 type="button"
@@ -216,6 +224,12 @@ export default function DashboardShell({
             >
               <Menu className="w-5 h-5" />
             </button>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/assets/aistudio/1000392896-removebg-preview_e41dcb37.png"
+              alt="Tulsi Greens"
+              className="lg:hidden h-7 w-auto object-contain shrink-0"
+            />
             <div className="flex items-center gap-2 text-sm min-w-0">
               <span className="text-slate-400 capitalize hidden sm:inline">
                 {profile.role} Console

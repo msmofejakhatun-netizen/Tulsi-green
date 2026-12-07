@@ -4,7 +4,6 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
-  Leaf,
   Mail,
   Lock,
   Eye,
@@ -234,16 +233,19 @@ export default function AdminEmailLoginCard({
     <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-4 sm:p-6">
       <div className="w-full max-w-md bg-white border border-slate-200 rounded-2xl shadow-sm p-6 sm:p-8 space-y-6">
         {/* Admin Brand Header */}
-        <div className="text-center space-y-2">
-          <div className="w-12 h-12 rounded-xl bg-[#0F5132] text-emerald-100 flex items-center justify-center mx-auto shadow-xs">
-            <Leaf className="w-6 h-6" />
-          </div>
+        <div className="text-center space-y-2.5">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/assets/aistudio/1000392896-removebg-preview_e41dcb37.png"
+            alt="Tulsi Greens"
+            className="h-12 w-auto mx-auto object-contain"
+          />
           <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-[11px] font-semibold text-[#0F5132]">
             <ShieldCheck className="w-3.5 h-3.5" />
             <span>Administrator Portal</span>
           </div>
-          <h1 className="text-xl font-bold text-slate-900 tracking-tight">
-            Tulsi Green Admin
+          <h1 className="text-lg font-bold text-slate-900 tracking-tight">
+            Tulsi Greens Admin
           </h1>
           <p className="text-xs text-slate-500">
             Sign in with your administrator email and password

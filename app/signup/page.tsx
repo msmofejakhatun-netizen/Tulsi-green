@@ -3,7 +3,6 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
-  Leaf,
   UserPlus,
   Upload,
   CheckCircle2,
@@ -323,7 +322,7 @@ export default function EmployeeSignupPage() {
             </h1>
             <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
               Your profile and KYC documents have been uploaded securely to{' '}
-              <strong>Tulsi Green</strong>. Once your Admin verifies your documents and activates
+              <strong>Tulsi Greens</strong>. Once your Admin verifies your documents and activates
               your account, your Offer, Appointment &amp; Joining Letters and Digital ID Card will
               be ready automatically.
             </p>
@@ -361,11 +360,13 @@ export default function EmployeeSignupPage() {
             <ArrowLeft className="w-4 h-4" />
             <span>Back to Login</span>
           </Link>
-          <div className="flex items-center gap-2">
-            <div className="w-7 h-7 rounded-lg bg-[#0F5132] text-emerald-100 flex items-center justify-center">
-              <Leaf className="w-4 h-4" />
-            </div>
-            <span className="text-sm font-bold text-slate-900">Tulsi Green</span>
+          <div className="flex items-center">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/assets/aistudio/1000392896-removebg-preview_e41dcb37.png"
+              alt="Tulsi Greens"
+              className="h-8 w-auto object-contain"
+            />
           </div>
         </div>
 

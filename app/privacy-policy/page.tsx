@@ -2,7 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { Leaf, ArrowLeft, Shield, Lock, Database, Eye, FileText } from 'lucide-react';
+import { ArrowLeft, Shield, Lock, Database, Eye, FileText } from 'lucide-react';
 
 export default function PrivacyPolicyPage() {
   return (
@@ -11,13 +11,16 @@ export default function PrivacyPolicyPage() {
         {/* Header Navigation */}
         <div className="flex items-center justify-between border-b border-slate-200 pb-5">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-[#0F5132] text-emerald-100 flex items-center justify-center shadow-xs">
-              <Leaf className="w-5 h-5" />
-            </div>
-            <div>
-              <h1 className="text-xl font-bold text-slate-900 tracking-tight">Tulsi Green</h1>
-              <p className="text-xs text-slate-500">Workforce Attendance &amp; Payroll Suite</p>
-            </div>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/assets/aistudio/1000392896-removebg-preview_e41dcb37.png"
+              alt="Tulsi Greens"
+              className="h-9 w-auto object-contain"
+            />
+            <h1 className="sr-only">Tulsi Greens</h1>
+            <p className="text-xs text-slate-500 hidden sm:block">
+              Workforce Attendance &amp; Payroll Suite
+            </p>
           </div>
           <Link
             href="/login"
@@ -39,7 +42,7 @@ export default function PrivacyPolicyPage() {
               Privacy Policy
             </h2>
             <p className="text-xs text-slate-500 font-mono">
-              Last updated: December 3, 2026 · Tulsi Green / YADDE TECHNOLOGIES
+              Last updated: December 3, 2026 · Tulsi Greens / YADDE TECHNOLOGIES
             </p>
           </div>
 
@@ -50,7 +53,7 @@ export default function PrivacyPolicyPage() {
                 1. Introduction &amp; Overview
               </h3>
               <p>
-                Tulsi Green (&ldquo;we,&rdquo; &ldquo;our,&rdquo; or &ldquo;us&rdquo;), operated in
+                Tulsi Greens (&ldquo;we,&rdquo; &ldquo;our,&rdquo; or &ldquo;us&rdquo;), operated in
                 partnership with YADDE TECHNOLOGIES (<code className="font-mono">yaddetechnologies.in</code> /{' '}
                 <code className="font-mono">tulsi.qjass.in</code>), provides a comprehensive workforce
                 attendance, geofenced punch-in, advance payments, and automated payroll management
@@ -114,7 +117,7 @@ export default function PrivacyPolicyPage() {
                 4. Third-Party Services &amp; Infrastructure
               </h3>
               <p>
-                To deliver a reliable, secure cloud experience, Tulsi Green integrates with trusted industry-standard infrastructure providers:
+                To deliver a reliable, secure cloud experience, Tulsi Greens integrates with trusted industry-standard infrastructure providers:
               </p>
               <ul className="list-disc pl-5 space-y-2">
                 <li>
@@ -146,7 +149,7 @@ export default function PrivacyPolicyPage() {
             <section className="space-y-3">
               <h3 className="text-base font-bold text-slate-900">7. Contact Information</h3>
               <p>
-                For any privacy inquiries, data correction requests, or support concerns, please contact Tulsi Green / YADDE TECHNOLOGIES management at{' '}
+                For any privacy inquiries, data correction requests, or support concerns, please contact Tulsi Greens / YADDE TECHNOLOGIES management at{' '}
                 <a href="mailto:support@yaddetechnologies.in" className="text-[#0F5132] font-semibold hover:underline">
                   support@yaddetechnologies.in
                 </a>{' '}

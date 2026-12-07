@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { X, Printer, Leaf, Mail, Phone, MapPin } from 'lucide-react';
+import { X, Printer, Mail, Phone, MapPin } from 'lucide-react';
 import { formatCurrency } from '@/lib/payroll';
 import {
   DEFAULT_COMPANY_SETTINGS,
@@ -145,9 +145,14 @@ export default function HRLetterModal({
                     className="h-24 sm:h-[104px] print:h-[96px] w-auto max-w-[260px] sm:max-w-[300px] print:max-w-[260px] object-contain object-left block"
                   />
                 ) : (
-                  <div className="w-16 h-16 rounded-2xl bg-[#166534] text-emerald-50 flex items-center justify-center shrink-0">
-                    <Leaf className="w-9 h-9" />
-                  </div>
+                  /* eslint-disable-next-line @next/next/no-img-element */
+                  <img
+                    src="/assets/aistudio/1000392896-removebg-preview_e41dcb37.png"
+                    alt={company.company_name}
+                    loading="eager"
+                    decoding="sync"
+                    className="h-16 sm:h-20 print:h-18 w-auto max-w-[240px] object-contain object-left block"
+                  />
                 )}
               </div>
 

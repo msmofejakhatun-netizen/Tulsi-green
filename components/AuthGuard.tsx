@@ -251,7 +251,7 @@ export default function AuthGuard({
   }, [hasInlineLogin, router]);
 
   if (loading) {
-    return <TulsiGreenLoader message="Verifying Tulsi Green session..." />;
+    return <TulsiGreenLoader message="Verifying Tulsi Greens session..." />;
   }
 
   if (isUnauthenticated && unauthenticatedFallback) {

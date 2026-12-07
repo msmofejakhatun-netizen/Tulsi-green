@@ -3,39 +3,42 @@ import PWARegister from '@/components/PWARegister';
 import './globals.css';
 
 export const viewport: Viewport = {
-  themeColor: '#0F5132',
+  themeColor: '#495122',
   width: 'device-width',
   initialScale: 1,
 };
 
 export const metadata: Metadata = {
-  title: 'Tulsi Green — Attendance & Payroll',
+  title: 'Tulsi Greens — Attendance & Payroll',
   description:
-    'Tulsi Green — Smart Workforce Attendance & Payroll platform with live GPS geofencing, WebRTC selfie verification, dynamic manager permissions, and automated payroll management.',
+    'Tulsi Greens — Smart Workforce Attendance & Payroll platform with live GPS geofencing, WebRTC selfie verification, dynamic manager permissions, and automated payroll management.',
   manifest: '/manifest.webmanifest',
   appleWebApp: {
     capable: true,
     statusBarStyle: 'default',
-    title: 'Tulsi Green',
+    title: 'Tulsi Greens',
   },
   icons: {
     icon: [
+      { url: '/tulsi-leaf-mark.png', type: 'image/png' },
+      { url: '/icon-192x192.png', sizes: '192x192', type: 'image/png' },
+      { url: '/icon-512x512.png', sizes: '512x512', type: 'image/png' },
       { url: '/icon.svg', type: 'image/svg+xml' },
-      { url: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' },
     ],
+    shortcut: ['/icon-192x192.png'],
     apple: [{ url: '/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }],
   },
   openGraph: {
-    title: 'Tulsi Green — Attendance & Payroll',
+    title: 'Tulsi Greens — Attendance & Payroll',
     description:
-      'Tulsi Green — Smart Workforce Attendance & Payroll platform with live GPS geofencing, WebRTC selfie verification, dynamic manager permissions, and automated payroll management.',
+      'Tulsi Greens — Smart Workforce Attendance & Payroll platform with live GPS geofencing, WebRTC selfie verification, dynamic manager permissions, and automated payroll management.',
     type: 'website',
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'Tulsi Green — Attendance & Payroll',
+    title: 'Tulsi Greens — Attendance & Payroll',
     description:
-      'Tulsi Green — Smart Workforce Attendance & Payroll platform with live GPS geofencing, WebRTC selfie verification, dynamic manager permissions, and automated payroll management.',
+      'Tulsi Greens — Smart Workforce Attendance & Payroll platform with live GPS geofencing, WebRTC selfie verification, dynamic manager permissions, and automated payroll management.',
   },
 };
 

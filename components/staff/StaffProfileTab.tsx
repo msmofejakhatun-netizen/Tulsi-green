@@ -300,7 +300,7 @@ export default function StaffProfileTab({
         className="w-full min-h-[48px] px-4 py-3 rounded-2xl bg-white border border-red-200 text-red-600 hover:bg-red-50 text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
       >
         <LogOut className="w-4 h-4" />
-        <span>Sign Out of Tulsi Green</span>
+        <span>Sign Out of Tulsi Greens</span>
       </button>
 
       {/* Legal Links */}

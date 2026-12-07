@@ -2,7 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { Leaf, ArrowLeft, Scale, ShieldCheck, FileText, AlertCircle } from 'lucide-react';
+import { ArrowLeft, Scale, ShieldCheck, FileText, AlertCircle } from 'lucide-react';
 
 export default function TermsAndConditionsPage() {
   return (
@@ -11,13 +11,16 @@ export default function TermsAndConditionsPage() {
         {/* Header Navigation */}
         <div className="flex items-center justify-between border-b border-slate-200 pb-5">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-[#0F5132] text-emerald-100 flex items-center justify-center shadow-xs">
-              <Leaf className="w-5 h-5" />
-            </div>
-            <div>
-              <h1 className="text-xl font-bold text-slate-900 tracking-tight">Tulsi Green</h1>
-              <p className="text-xs text-slate-500">Workforce Attendance &amp; Payroll Suite</p>
-            </div>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/assets/aistudio/1000392896-removebg-preview_e41dcb37.png"
+              alt="Tulsi Greens"
+              className="h-9 w-auto object-contain"
+            />
+            <h1 className="sr-only">Tulsi Greens</h1>
+            <p className="text-xs text-slate-500 hidden sm:block">
+              Workforce Attendance &amp; Payroll Suite
+            </p>
           </div>
           <Link
             href="/login"
@@ -39,7 +42,7 @@ export default function TermsAndConditionsPage() {
               Terms &amp; Conditions
             </h2>
             <p className="text-xs text-slate-500 font-mono">
-              Last updated: December 3, 2026 · Tulsi Green / YADDE TECHNOLOGIES
+              Last updated: December 3, 2026 · Tulsi Greens / YADDE TECHNOLOGIES
             </p>
           </div>
 
@@ -50,7 +53,7 @@ export default function TermsAndConditionsPage() {
                 1. Acceptance of Terms
               </h3>
               <p>
-                Welcome to Tulsi Green, operated by YADDE TECHNOLOGIES (<code className="font-mono">yaddetechnologies.in</code> / <code className="font-mono">tulsi.qjass.in</code>). By accessing or using our workforce attendance, geofencing, advance payment, and payroll platform, you agree to be bound by these Terms &amp; Conditions and our Privacy Policy. If you are using the platform on behalf of an organization, you represent that you have the authority to bind that entity.
+                Welcome to Tulsi Greens, operated by YADDE TECHNOLOGIES (<code className="font-mono">yaddetechnologies.in</code> / <code className="font-mono">tulsi.qjass.in</code>). By accessing or using our workforce attendance, geofencing, advance payment, and payroll platform, you agree to be bound by these Terms &amp; Conditions and our Privacy Policy. If you are using the platform on behalf of an organization, you represent that you have the authority to bind that entity.
               </p>
             </section>
 
@@ -90,14 +93,14 @@ export default function TermsAndConditionsPage() {
             <section className="space-y-3">
               <h3 className="text-base font-bold text-slate-900">5. Intellectual Property</h3>
               <p>
-                All software code, UI design systems, trademarks, logos, and documentation associated with Tulsi Green and YADDE TECHNOLOGIES are proprietary intellectual property. Unauthorized copying, modification, reverse engineering, or redistribution is strictly prohibited.
+                All software code, UI design systems, trademarks, logos, and documentation associated with Tulsi Greens and YADDE TECHNOLOGIES are proprietary intellectual property. Unauthorized copying, modification, reverse engineering, or redistribution is strictly prohibited.
               </p>
             </section>
 
             <section className="space-y-3">
               <h3 className="text-base font-bold text-slate-900">6. Limitation of Liability</h3>
               <p>
-                Tulsi Green and YADDE TECHNOLOGIES provide the platform on an &ldquo;as is&rdquo; and &ldquo;as available&rdquo; basis. We do not guarantee uninterrupted, error-free service during network outages, telecommunication carrier failures, or third-party API downtime (such as WhatsApp gateway or Supabase cloud infrastructure). In no event shall our liability exceed the subscription fees paid for the service.
+                Tulsi Greens and YADDE TECHNOLOGIES provide the platform on an &ldquo;as is&rdquo; and &ldquo;as available&rdquo; basis. We do not guarantee uninterrupted, error-free service during network outages, telecommunication carrier failures, or third-party API downtime (such as WhatsApp gateway or Supabase cloud infrastructure). In no event shall our liability exceed the subscription fees paid for the service.
               </p>
             </section>
 

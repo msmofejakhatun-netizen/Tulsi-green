@@ -113,5 +113,5 @@ export default function RootEntryPage() {
     return <PWAInstallGate onContinueWeb={handleContinueWeb} />;
   }
 
-  return <TulsiGreenLoader message="Loading Tulsi Green..." />;
+  return <TulsiGreenLoader message="Loading Tulsi Greens..." />;
 }

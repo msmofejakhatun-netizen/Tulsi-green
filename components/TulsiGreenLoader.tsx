@@ -1,7 +1,6 @@
 'use client';
 
 import React from 'react';
-import { Leaf } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 
 interface TulsiGreenLoaderProps {
@@ -10,7 +9,7 @@ interface TulsiGreenLoaderProps {
 }
 
 export default function TulsiGreenLoader({
-  message = 'Loading Tulsi Green...',
+  message = 'Loading Tulsi Greens...',
   fullScreen = true,
 }: TulsiGreenLoaderProps) {
   const prefersReducedMotion = useReducedMotion();
@@ -39,7 +38,7 @@ export default function TulsiGreenLoader({
               : { scale: [1, 1.12, 1], opacity: [0.35, 0.7, 0.35] }
           }
           transition={{ duration: 2.2, repeat: Infinity, ease: 'easeInOut' }}
-          className="absolute inset-0 rounded-full bg-emerald-100/80"
+          className="absolute inset-0 rounded-full bg-[#E8F0DC]"
         />
 
         {/* Rotating botanical shimmer arc */}
@@ -47,10 +46,10 @@ export default function TulsiGreenLoader({
           aria-hidden="true"
           animate={prefersReducedMotion ? undefined : { rotate: 360 }}
           transition={{ duration: 1.6, repeat: Infinity, ease: 'linear' }}
-          className="absolute inset-1 rounded-full border-2 border-emerald-200 border-t-[#15803D] border-r-[#22C55E]"
+          className="absolute inset-1 rounded-full border-2 border-[#D9E5CC] border-t-[#495122] border-r-[#7C8236]"
         />
 
-        {/* Center Leaf Emblem */}
+        {/* Center Twin-Leaf Emblem */}
         <motion.div
           animate={
             prefersReducedMotion
@@ -58,16 +57,24 @@ export default function TulsiGreenLoader({
               : { scale: [1, 1.06, 1] }
           }
           transition={{ duration: 1.8, repeat: Infinity, ease: 'easeInOut' }}
-          className="relative w-12 h-12 rounded-2xl bg-[#0F5132] text-white flex items-center justify-center shadow-sm"
+          className="relative w-12 h-12 rounded-2xl bg-[#F7FAF3] border border-[#D9E5CC] flex items-center justify-center shadow-sm p-2"
         >
-          <Leaf className="w-6 h-6 text-emerald-100" />
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/tulsi-leaf-mark.png"
+            alt="Tulsi Greens"
+            className="w-full h-full object-contain"
+          />
         </motion.div>
       </div>
 
-      <p className="text-base font-bold tracking-tight text-[#0F5132]">
-        Tulsi Green
-      </p>
-      <p className="text-xs font-medium text-slate-500 mt-1">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src="/assets/aistudio/1000392896-removebg-preview_e41dcb37.png"
+        alt="Tulsi Greens"
+        className="h-9 w-auto object-contain"
+      />
+      <p className="text-xs font-medium text-slate-500 mt-1.5">
         {message}
       </p>
     </motion.div>

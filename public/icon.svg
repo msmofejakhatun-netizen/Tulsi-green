@@ -1,8 +1,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
-  <rect width="512" height="512" rx="112" fill="#0F5132"/>
-  <rect x="24" y="24" width="464" height="464" rx="92" stroke="#22C55E" stroke-opacity="0.22" stroke-width="4"/>
-  <g transform="translate(116 116) scale(11.6667)">
-    <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z" fill="#ECFDF5" fill-opacity="0.14" stroke="#ECFDF5" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
-    <path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12" stroke="#4ADE80" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect width="512" height="512" rx="112" fill="#F7FAF3"/>
+  <rect x="20" y="20" width="472" height="472" rx="94" stroke="#D9E5CC" stroke-width="6"/>
+  <g transform="translate(86 122)">
+    <!-- Large left tulsi leaf -->
+    <path d="M16 14C78 24 142 74 166 156C174 184 164 214 142 224C98 244 48 214 28 158C10 108 10 52 16 14Z" fill="#495122"/>
+    <path d="M36 52C68 104 106 164 148 216" stroke="#F7FAF3" stroke-width="7" stroke-linecap="round" stroke-opacity="0.88"/>
+    <!-- Smaller right twin leaf -->
+    <path d="M320 76C252 72 198 102 184 156C176 186 192 208 216 210C258 212 296 172 314 118C318 102 320 88 320 76Z" fill="#7C8236"/>
+    <path d="M294 98C258 134 224 170 194 202" stroke="#F7FAF3" stroke-width="6" stroke-linecap="round" stroke-opacity="0.88"/>
+    <!-- Curved twin-leaf stem -->
+    <path d="M118 222C168 258 244 252 308 196" stroke="#454B29" stroke-width="9" stroke-linecap="round"/>
   </g>
 </svg>

@@ -16,7 +16,6 @@ import {
   Smartphone,
   ArrowLeft,
   CheckCircle2,
-  Leaf,
 } from 'lucide-react';
 import { supabase, isSupabaseConfigured } from '@/lib/supabase';
 import { getFirebaseAuth, isFirebaseConfigured } from '@/lib/firebase';
@@ -667,20 +666,21 @@ export default function LoginPage() {
   };
 
   if (checkingSession) {
-    return <TulsiGreenLoader message="Loading Tulsi Green..." />;
+    return <TulsiGreenLoader message="Loading Tulsi Greens..." />;
   }
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-4 sm:p-6">
       <div className="w-full max-w-md bg-white border border-slate-200 rounded-2xl shadow-sm p-6 sm:p-8 space-y-6">
         {/* Brand Header */}
-        <div className="text-center space-y-2">
-          <div className="w-12 h-12 rounded-xl bg-[#0F5132] text-emerald-100 flex items-center justify-center mx-auto shadow-xs">
-            <Leaf className="w-6 h-6" />
-          </div>
-          <h1 className="text-xl font-bold text-slate-900 tracking-tight">
-            Tulsi Green
-          </h1>
+        <div className="text-center space-y-2.5">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/assets/aistudio/1000392896-removebg-preview_e41dcb37.png"
+            alt="Tulsi Greens"
+            className="h-14 w-auto mx-auto object-contain"
+          />
+          <h1 className="sr-only">Tulsi Greens</h1>
           <p className="text-xs text-slate-500">
             Sign in quickly with a 6-digit SMS OTP on your registered mobile number
           </p>

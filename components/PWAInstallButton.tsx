@@ -131,7 +131,7 @@ export default function PWAInstallButton({ variant = 'compact' }: PWAInstallButt
               <div className="flex items-center gap-2">
                 <Smartphone className="w-4 h-4 text-[#0F5132]" />
                 <h3 id="pwa-install-guide-title" className="text-sm font-bold text-slate-900">
-                  {isIOS ? 'Install on iPhone / iPad' : 'Install Tulsi Green App'}
+                  {isIOS ? 'Install on iPhone / iPad' : 'Install Tulsi Greens App'}
                 </h3>
               </div>
               <button
@@ -175,11 +175,11 @@ export default function PWAInstallButton({ variant = 'compact' }: PWAInstallButt
                 <div className="space-y-2.5 text-xs text-slate-600 leading-relaxed">
                   <p>
                     Open your browser menu (or click the <strong>Install</strong> icon in the
-                    address bar) and select <strong>Install Tulsi Green</strong> or{' '}
+                    address bar) and select <strong>Install Tulsi Greens</strong> or{' '}
                     <strong>Add to Home Screen</strong>.
                   </p>
                   <p className="text-slate-500">
-                    Once installed, Tulsi Green launches full-screen directly to your Login screen.
+                    Once installed, Tulsi Greens launches full-screen directly to your Login screen.
                   </p>
                 </div>
               )}
