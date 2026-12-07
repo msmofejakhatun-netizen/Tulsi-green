@@ -13,9 +13,16 @@ import {
   ExternalLink,
   X,
 } from 'lucide-react';
-import { calculateWorkedHours, getTodayLocalDate } from '@/lib/payroll';
+import { getTodayLocalDate } from '@/lib/payroll';
 import { getGoogleMapsUrl } from '@/lib/geo';
 import { formatReadableDate, isDateWithinRange } from '@/lib/staff-helpers';
+import {
+  DEFAULT_ATTENDANCE_RULES,
+  evaluateAttendanceLog,
+  formatMinutesAsDuration,
+  type AttendanceRules,
+  type EvaluatedAttendance,
+} from '@/lib/attendance-rules';
 import type {
   Announcement,
   AttendanceLog,
@@ -28,6 +35,7 @@ interface StaffAttendanceTabProps {
   shifts: StaffShift[];
   leaveRequests: LeaveRequest[];
   announcements: Announcement[];
+  rules?: AttendanceRules;
   loading: boolean;
   onSelectDateOnHome?: (dateStr: string) => void;
 }
@@ -39,8 +47,7 @@ type DayCategory =
   | 'half_day'
   | 'week_off'
   | 'holiday'
-  | 'late'
-  | 'punch_error'
+  | 'invalid'
   | 'future'
   | 'none';
 
@@ -121,6 +128,7 @@ export default function StaffAttendanceTab({
   shifts,
   leaveRequests,
   announcements,
+  rules = DEFAULT_ATTENDANCE_RULES,
   loading,
   onSelectDateOnHome,
 }: StaffAttendanceTabProps) {
@@ -141,6 +149,14 @@ export default function StaffAttendanceTab({
     }
     return map;
   }, [logs]);
+
+  const evaluatedByDate = useMemo(() => {
+    const map = new Map<string, EvaluatedAttendance>();
+    for (const log of logs) {
+      map.set(log.date, evaluateAttendanceLog(log, shifts, rules, todayStr));
+    }
+    return map;
+  }, [logs, shifts, rules, todayStr]);
 
   const holidayDates = useMemo(() => {
     const map = new Map<string, Announcement>();
@@ -165,40 +181,42 @@ export default function StaffAttendanceTab({
     return set;
   }, [shifts]);
 
-  const classifyDay = (dateKey: string, dayOfWeekSun0: number): DayCategory => {
-    const log = logsByDate.get(dateKey);
+  const classifyDay = (
+    dateKey: string,
+    dayOfWeekSun0: number
+  ): { category: DayCategory; hasLateOrEarly: boolean } => {
+    const ev = evaluatedByDate.get(dateKey);
 
-    if (log) {
-      // Missing punch-out on a past date or rejected attendance -> Punch Error
-      if (
-        log.approval_status === 'rejected' ||
-        (log.punch_in_time && !log.punch_out_time && dateKey < todayStr)
-      ) {
-        return 'punch_error';
+    if (ev) {
+      if (ev.isInvalid) {
+        return { category: 'invalid', hasLateOrEarly: ev.isLate || ev.isEarly };
       }
-      if (log.status === 'late') return 'late';
-      if (log.status === 'half_day') return 'half_day';
-      if (log.status === 'absent') return 'absent';
-      if (log.status === 'present') return 'present';
+      if (ev.attendanceStatus === 'half_day') {
+        return { category: 'half_day', hasLateOrEarly: ev.isLate || ev.isEarly };
+      }
+      if (ev.attendanceStatus === 'absent') {
+        return { category: 'absent', hasLateOrEarly: false };
+      }
+      return { category: 'present', hasLateOrEarly: ev.isLate || ev.isEarly };
     }
 
-    if (holidayDates.has(dateKey)) return 'holiday';
+    if (holidayDates.has(dateKey)) return { category: 'holiday', hasLateOrEarly: false };
 
     const onLeave = approvedLeaves.some((req) =>
       isDateWithinRange(dateKey, req.start_date, req.end_date)
     );
-    if (onLeave) return 'on_leave';
+    if (onLeave) return { category: 'on_leave', hasLateOrEarly: false };
 
     // Sunday with no shift or punch -> Week Off
     if (dayOfWeekSun0 === 0 && !shiftsByDate.has(dateKey)) {
-      return 'week_off';
+      return { category: 'week_off', hasLateOrEarly: false };
     }
 
-    if (dateKey > todayStr) return 'future';
-    if (dateKey === todayStr) return 'none';
+    if (dateKey > todayStr) return { category: 'future', hasLateOrEarly: false };
+    if (dateKey === todayStr) return { category: 'none', hasLateOrEarly: false };
 
     // Past working day without a punch record
-    return 'absent';
+    return { category: 'absent', hasLateOrEarly: false };
   };
 
   // Build 7-column Mon–Sun calendar cells for viewed month
@@ -216,6 +234,7 @@ export default function StaffAttendanceTab({
           day: number;
           dateKey: string;
           category: DayCategory;
+          hasLateOrEarly: boolean;
           isToday: boolean;
         }
     > = [];
@@ -227,20 +246,21 @@ export default function StaffAttendanceTab({
     for (let day = 1; day <= daysInMonth; day += 1) {
       const dt = new Date(viewYear, viewMonth, day);
       const dateKey = buildDateKey(viewYear, viewMonth, day);
-      const category = classifyDay(dateKey, dt.getDay());
+      const { category, hasLateOrEarly } = classifyDay(dateKey, dt.getDay());
       cells.push({
         empty: false,
         key: dateKey,
         day,
         dateKey,
         category,
+        hasLateOrEarly,
         isToday: dateKey === todayStr,
       });
     }
 
     return cells;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [viewYear, viewMonth, logsByDate, holidayDates, approvedLeaves, shiftsByDate, todayStr]);
+  }, [viewYear, viewMonth, evaluatedByDate, holidayDates, approvedLeaves, shiftsByDate, todayStr]);
 
   const monthLogs = useMemo(
     () =>
@@ -251,14 +271,13 @@ export default function StaffAttendanceTab({
   );
 
   // Pending Regularization items for the viewed month:
-  // Any pending approval log or past date with missing punch-out (punch error)
+  // Any pending approval log or invalid/incomplete duty record
   const pendingRegularizations = useMemo(() => {
-    return monthLogs.filter(
-      (log) =>
-        log.approval_status === 'pending' ||
-        (Boolean(log.punch_in_time) && !log.punch_out_time && log.date < todayStr)
-    );
-  }, [monthLogs, todayStr]);
+    return monthLogs.filter((log) => {
+      const ev = evaluatedByDate.get(log.date);
+      return log.approval_status === 'pending' || Boolean(ev?.isInvalid);
+    });
+  }, [monthLogs, evaluatedByDate]);
 
   const handlePrevMonth = () => {
     if (viewMonth === 0) {
@@ -281,6 +300,7 @@ export default function StaffAttendanceTab({
   };
 
   const selectedLog = selectedDayKey ? logsByDate.get(selectedDayKey) || null : null;
+  const selectedEvaluated = selectedDayKey ? evaluatedByDate.get(selectedDayKey) || null : null;
   const selectedHoliday = selectedDayKey ? holidayDates.get(selectedDayKey) || null : null;
   const selectedLeave = selectedDayKey
     ? approvedLeaves.find((req) =>
@@ -291,7 +311,6 @@ export default function StaffAttendanceTab({
   const getTileStyle = (category: DayCategory): string => {
     switch (category) {
       case 'present':
-      case 'late':
         return 'bg-[#DCFCE7] text-[#15803D]';
       case 'absent':
         return 'bg-[#FEE2E2] text-[#DC2626]';
@@ -302,8 +321,9 @@ export default function StaffAttendanceTab({
       case 'holiday':
         return 'bg-[#EDE9FE] text-[#6D28D9]';
       case 'week_off':
-      case 'punch_error':
         return 'bg-[#E5E7EB] text-[#4B5563]';
+      case 'invalid':
+        return 'bg-[#F3F4F6] text-[#B91C1C] border border-rose-200/80';
       case 'future':
         return 'bg-slate-50 text-slate-400';
       default:
@@ -411,14 +431,16 @@ export default function StaffAttendanceTab({
 
                   const isSelected = selectedDayKey === cell.dateKey;
                   const showBottomStrip =
-                    cell.category === 'late' || cell.category === 'punch_error';
+                    cell.category === 'invalid' || cell.hasLateOrEarly;
 
                   return (
                     <button
                       key={cell.key}
                       type="button"
                       onClick={() => setSelectedDayKey(cell.dateKey)}
-                      aria-label={`${formatReadableDate(cell.dateKey)}, ${cell.category.replace('_', ' ')}`}
+                      aria-label={`${formatReadableDate(cell.dateKey)}, ${
+                        cell.category === 'invalid' ? 'invalid punch' : cell.category.replace('_', ' ')
+                      }${cell.hasLateOrEarly ? ', late or early punch' : ''}`}
                       className={`relative aspect-square rounded-lg font-semibold text-xs tabular-nums flex flex-col items-center justify-center overflow-hidden transition-transform active:scale-95 ${getTileStyle(
                         cell.category
                       )} ${
@@ -431,17 +453,15 @@ export default function StaffAttendanceTab({
                     >
                       <span className={showBottomStrip ? '-mt-2' : ''}>{cell.day}</span>
 
-                      {cell.category === 'late' && (
-                        <span className="absolute inset-x-0 bottom-0 h-3.5 bg-amber-100/95 flex items-center justify-center">
-                          <Clock className="w-2.5 h-2.5 text-[#EA580C]" />
-                        </span>
-                      )}
-
-                      {cell.category === 'punch_error' && (
+                      {cell.category === 'invalid' ? (
                         <span className="absolute inset-x-0 bottom-0 h-3.5 bg-amber-100/95 flex items-center justify-center">
                           <AlertTriangle className="w-2.5 h-2.5 text-[#D97706]" />
                         </span>
-                      )}
+                      ) : cell.hasLateOrEarly ? (
+                        <span className="absolute inset-x-0 bottom-0 h-3.5 bg-amber-100/95 flex items-center justify-center">
+                          <Clock className="w-2.5 h-2.5 text-[#EA580C]" />
+                        </span>
+                      ) : null}
                     </button>
                   );
                 })}
@@ -457,7 +477,7 @@ export default function StaffAttendanceTab({
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <span className="w-2.5 h-2.5 rounded-full bg-[#22C55E]" />
-                  <span>Present</span>
+                  <span>Full Day</span>
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <span className="w-2.5 h-2.5 rounded-full bg-[#EF4444]" />
@@ -484,11 +504,11 @@ export default function StaffAttendanceTab({
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <Clock className="w-3 h-3 text-[#EA580C]" />
-                  <span>Late</span>
+                  <span>Late / Early</span>
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <AlertTriangle className="w-3 h-3 text-[#D97706]" />
-                  <span>Punch Error</span>
+                  <span>Invalid / Error</span>
                 </span>
               </div>
             </div>
@@ -504,7 +524,7 @@ export default function StaffAttendanceTab({
                   </p>
                   <p className="text-[11px] text-slate-500 mt-0.5">
                     {selectedLog
-                      ? `${selectedLog.branches?.name || 'Assigned Branch'} · ${selectedLog.status.replace('_', ' ')}`
+                      ? `${selectedLog.branches?.name || 'Assigned Branch'} · ${selectedEvaluated?.displayLabel || selectedLog.status.replace('_', ' ')}`
                       : selectedHoliday
                         ? `Holiday · ${selectedHoliday.title}`
                         : selectedLeave
@@ -523,6 +543,31 @@ export default function StaffAttendanceTab({
                   </button>
                 )}
               </div>
+
+              {selectedEvaluated && (selectedEvaluated.isLate || selectedEvaluated.isEarly || selectedEvaluated.statusReason) && (
+                <div className="space-y-1.5">
+                  {(selectedEvaluated.isLate || selectedEvaluated.isEarly) && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {selectedEvaluated.isLate && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-orange-50 border border-orange-200 text-[10px] font-semibold text-orange-700">
+                          Late{selectedEvaluated.lateMinutes > 0 ? ` by ${selectedEvaluated.lateMinutes}m` : ''}
+                        </span>
+                      )}
+                      {selectedEvaluated.isEarly && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-[10px] font-semibold text-amber-700">
+                          Early{selectedEvaluated.earlyMinutes > 0 ? ` by ${selectedEvaluated.earlyMinutes}m` : ''}
+                        </span>
+                      )}
+                    </div>
+                  )}
+                  {selectedEvaluated.statusReason && (
+                    <p className="text-[11px] font-medium text-rose-600 flex items-center gap-1.5">
+                      <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                      <span>{selectedEvaluated.statusReason}</span>
+                    </p>
+                  )}
+                </div>
+              )}
 
               {selectedLog && (
                 <div className="grid grid-cols-3 gap-2 pt-2.5 border-t border-slate-100 text-xs">
@@ -543,18 +588,17 @@ export default function StaffAttendanceTab({
                     </p>
                   </div>
                   <div className="text-right">
-                    <p className="text-[11px] text-slate-400">Duration</p>
+                    <p className="text-[11px] text-slate-400">Net Worked</p>
                     <p className="font-mono tabular-nums font-semibold text-[#1577C7] mt-0.5">
-                      {calculateWorkedHours(
-                        selectedLog.punch_in_time,
-                        selectedLog.punch_out_time
-                      ) > 0
-                        ? `${calculateWorkedHours(
-                            selectedLog.punch_in_time,
-                            selectedLog.punch_out_time
-                          )}h`
+                      {selectedEvaluated && selectedEvaluated.workedMinutes > 0
+                        ? formatMinutesAsDuration(selectedEvaluated.workedMinutes)
                         : '—'}
                     </p>
+                    {selectedEvaluated && selectedEvaluated.breakMinutes > 0 && (
+                      <p className="text-[10px] text-slate-400">
+                        -{selectedEvaluated.breakMinutes}m break
+                      </p>
+                    )}
                   </div>
                 </div>
               )}
@@ -576,15 +620,14 @@ export default function StaffAttendanceTab({
             </div>
           ) : (
             monthLogs.map((log) => {
-              const hrs = calculateWorkedHours(log.punch_in_time, log.punch_out_time);
-              const isMissingOut = Boolean(log.punch_in_time) && !log.punch_out_time && log.date < todayStr;
-              const statusColor = isMissingOut
-                ? 'text-amber-700'
-                : log.status === 'present'
-                  ? 'text-[#15803D]'
-                  : log.status === 'late' || log.status === 'half_day'
+              const ev = evaluatedByDate.get(log.date);
+              const statusColor = ev?.isInvalid
+                ? 'text-rose-700'
+                : ev?.attendanceStatus === 'absent'
+                  ? 'text-[#DC2626]'
+                  : ev?.attendanceStatus === 'half_day'
                     ? 'text-[#B45309]'
-                    : 'text-[#DC2626]';
+                    : 'text-[#15803D]';
 
               return (
                 <article
@@ -601,14 +644,39 @@ export default function StaffAttendanceTab({
                       </p>
                     </div>
                     <div className="text-right text-xs">
-                      <p className={`font-semibold capitalize ${statusColor}`}>
-                        {isMissingOut ? 'Punch Error' : log.status.replace('_', ' ')}
+                      <p className={`font-semibold ${statusColor}`}>
+                        {ev?.displayLabel || log.status.replace('_', ' ')}
                       </p>
                       <p className="text-[11px] text-slate-400 capitalize mt-0.5">
                         {log.approval_status}
                       </p>
                     </div>
                   </div>
+
+                  {ev && (ev.isLate || ev.isEarly || ev.statusReason) && (
+                    <div className="space-y-1">
+                      {(ev.isLate || ev.isEarly) && (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {ev.isLate && (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-orange-50 border border-orange-200 text-[10px] font-semibold text-orange-700">
+                              Late{ev.lateMinutes > 0 ? ` by ${ev.lateMinutes}m` : ''}
+                            </span>
+                          )}
+                          {ev.isEarly && (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-[10px] font-semibold text-amber-700">
+                              Early{ev.earlyMinutes > 0 ? ` by ${ev.earlyMinutes}m` : ''}
+                            </span>
+                          )}
+                        </div>
+                      )}
+                      {ev.statusReason && (
+                        <p className="text-[11px] font-medium text-rose-600 flex items-center gap-1.5">
+                          <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                          <span>{ev.statusReason}</span>
+                        </p>
+                      )}
+                    </div>
+                  )}
 
                   <div className="grid grid-cols-3 gap-2 pt-2.5 border-t border-slate-100 text-xs">
                     <div>
@@ -628,9 +696,11 @@ export default function StaffAttendanceTab({
                       </p>
                     </div>
                     <div className="text-right">
-                      <p className="text-[11px] text-slate-400">Duration</p>
+                      <p className="text-[11px] text-slate-400">Net Worked</p>
                       <p className="font-mono tabular-nums font-semibold text-[#1577C7] mt-0.5">
-                        {hrs > 0 ? `${hrs}h` : '—'}
+                        {ev && ev.workedMinutes > 0
+                          ? formatMinutesAsDuration(ev.workedMinutes)
+                          : '—'}
                       </p>
                     </div>
                   </div>
@@ -714,8 +784,8 @@ export default function StaffAttendanceTab({
         ) : (
           <div className="space-y-2.5">
             {pendingRegularizations.map((log) => {
-              const isMissingPunchOut =
-                Boolean(log.punch_in_time) && !log.punch_out_time && log.date < todayStr;
+              const ev = evaluatedByDate.get(log.date);
+              const isInvalid = Boolean(ev?.isInvalid);
               return (
                 <article
                   key={log.id}
@@ -724,12 +794,12 @@ export default function StaffAttendanceTab({
                   <div className="flex items-start gap-3 min-w-0">
                     <div
                       className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                        isMissingPunchOut
+                        isInvalid
                           ? 'bg-amber-100 text-amber-700'
                           : 'bg-[#EBF4FC] text-[#1577C7]'
                       }`}
                     >
-                      {isMissingPunchOut ? (
+                      {isInvalid ? (
                         <AlertTriangle className="w-4 h-4" />
                       ) : (
                         <Clock className="w-4 h-4" />
@@ -740,16 +810,20 @@ export default function StaffAttendanceTab({
                         {formatReadableDate(log.date)}
                       </p>
                       <p className="text-[11px] text-slate-500 mt-0.5 truncate">
-                        {isMissingPunchOut
-                          ? `Missing Punch Out · In at ${formatClockTime(log.punch_in_time)}`
+                        {isInvalid && ev?.statusReason
+                          ? `${ev.statusReason} · In ${formatClockTime(log.punch_in_time)}`
                           : `In ${formatClockTime(log.punch_in_time)} · Out ${
                               log.punch_out_time ? formatClockTime(log.punch_out_time) : 'Active'
                             }`}
                       </p>
                     </div>
                   </div>
-                  <span className="text-[11px] font-semibold text-amber-700 shrink-0">
-                    {isMissingPunchOut ? 'Punch Error' : 'Awaiting Approval'}
+                  <span
+                    className={`text-[11px] font-semibold shrink-0 ${
+                      isInvalid ? 'text-rose-600' : 'text-amber-700'
+                    }`}
+                  >
+                    {isInvalid ? 'Invalid' : 'Awaiting Approval'}
                   </span>
                 </article>
               );

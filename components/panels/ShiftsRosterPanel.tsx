@@ -20,6 +20,8 @@ import {
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { getTodayLocalDate } from '@/lib/payroll';
+import { isShiftOpen } from '@/lib/attendance-rules';
+import AttendanceSettingsCard from '@/components/panels/AttendanceSettingsCard';
 import {
   addDaysToDateString,
   calculateDurationMinutesBetween,
@@ -42,13 +44,15 @@ interface ShiftsRosterPanelProps {
 }
 
 interface SlotConfig {
-  mode: string; // 'custom' or shift_template.id
+  mode: string; // 'custom' | 'open_shift' | shift_template.id
   name: string;
   startTime: string;
   endTime: string;
+  isOpenShift?: boolean;
 }
 
 const TEMPLATE_QUICK_FILLS = [
+  { label: 'Day Shift (9–6)', name: 'Day Shift', start: '09:00', end: '18:00' },
   { label: 'Morning / Afternoon', name: 'Morning / Afternoon', start: '10:30', end: '15:00' },
   { label: 'Evening Split', name: 'Evening Split', start: '18:30', end: '23:00' },
   { label: 'Afternoon – Closing', name: 'Afternoon – Closing', start: '14:30', end: '23:00' },
@@ -72,13 +76,15 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [showDutyRules, setShowDutyRules] = useState(false);
 
   // Step A: Template Create/Edit Modal
   const [templateModalOpen, setTemplateModalOpen] = useState(false);
   const [editingTemplate, setEditingTemplate] = useState<ShiftTemplate | null>(null);
   const [tplName, setTplName] = useState('');
-  const [tplStart, setTplStart] = useState('10:30');
-  const [tplEnd, setTplEnd] = useState('15:00');
+  const [tplStart, setTplStart] = useState('09:00');
+  const [tplEnd, setTplEnd] = useState('18:00');
+  const [tplIsOpenShift, setTplIsOpenShift] = useState(false);
   const [savingTemplate, setSavingTemplate] = useState(false);
   const [deletingTemplateId, setDeletingTemplateId] = useState<string | null>(null);
 
@@ -110,6 +116,7 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
     start_time: '09:00',
     end_time: '18:00',
     branch_id: '',
+    is_open_shift: false,
   });
   const [savingEditShift, setSavingEditShift] = useState(false);
   const [deletingShiftId, setDeletingShiftId] = useState<string | null>(null);
@@ -290,17 +297,29 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
     return count;
   }, [shiftsByUserDate]);
 
-  // Resolve slot details (either template or custom)
+  // Resolve slot details (either template, open shift, or custom)
   const resolveSlot = (slot: SlotConfig) => {
+    if (slot.mode === 'open_shift' || slot.isOpenShift) {
+      return {
+        template_id: null,
+        name: 'Open Shift',
+        startTime: '00:00',
+        endTime: '23:59',
+        durationMinutes: 480,
+        isOpenShift: true,
+      };
+    }
     if (slot.mode !== 'custom') {
       const tpl = templates.find((t) => t.id === slot.mode);
       if (tpl) {
+        const openFlag = Boolean(tpl.is_open_shift) || tpl.name.trim().toLowerCase() === 'open shift';
         return {
           template_id: tpl.id,
           name: tpl.name,
           startTime: tpl.start_time,
           endTime: tpl.end_time,
           durationMinutes: tpl.duration_minutes,
+          isOpenShift: openFlag,
         };
       }
     }
@@ -311,6 +330,7 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
       startTime: slot.startTime,
       endTime: slot.endTime,
       durationMinutes,
+      isOpenShift: slot.name.trim().toLowerCase() === 'open shift',
     };
   };
 
@@ -323,8 +343,9 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
   const openCreateTemplate = () => {
     setEditingTemplate(null);
     setTplName('');
-    setTplStart('10:30');
-    setTplEnd('15:00');
+    setTplStart('09:00');
+    setTplEnd('18:00');
+    setTplIsOpenShift(false);
     setTemplateModalOpen(true);
   };
 
@@ -333,18 +354,23 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
     setTplName(tpl.name);
     setTplStart(tpl.start_time);
     setTplEnd(tpl.end_time);
+    setTplIsOpenShift(Boolean(tpl.is_open_shift) || tpl.name.trim().toLowerCase() === 'open shift');
     setTemplateModalOpen(true);
   };
 
   const handleSaveTemplate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!canManageShifts) return;
-    const trimmed = tplName.trim();
+    const trimmed = tplIsOpenShift ? 'Open Shift' : tplName.trim();
     if (!trimmed) {
       setError('Enter a shift template name.');
       return;
     }
-    const durationMinutes = calculateDurationMinutesBetween(tplStart, tplEnd);
+    const startVal = tplIsOpenShift ? '00:00' : tplStart;
+    const endVal = tplIsOpenShift ? '23:59' : tplEnd;
+    const durationMinutes = tplIsOpenShift
+      ? 480
+      : calculateDurationMinutesBetween(startVal, endVal);
     if (durationMinutes <= 0) {
       setError('End time must produce a valid positive shift duration.');
       return;
@@ -359,21 +385,50 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
           .from('shift_templates')
           .update({
             name: trimmed,
-            start_time: tplStart,
-            end_time: tplEnd,
+            start_time: startVal,
+            end_time: endVal,
             duration_minutes: durationMinutes,
+            is_open_shift: tplIsOpenShift,
           })
           .eq('id', editingTemplate.id);
-        if (updateErr) throw updateErr;
+        if (updateErr) {
+          if (updateErr.message.includes('is_open_shift')) {
+            const { error: fallbackErr } = await supabase
+              .from('shift_templates')
+              .update({
+                name: trimmed,
+                start_time: startVal,
+                end_time: endVal,
+                duration_minutes: durationMinutes,
+              })
+              .eq('id', editingTemplate.id);
+            if (fallbackErr) throw fallbackErr;
+          } else {
+            throw updateErr;
+          }
+        }
         setFeedback(`Updated shift template "${trimmed}".`);
       } else {
         const { error: insertErr } = await supabase.from('shift_templates').insert({
           name: trimmed,
-          start_time: tplStart,
-          end_time: tplEnd,
+          start_time: startVal,
+          end_time: endVal,
           duration_minutes: durationMinutes,
+          is_open_shift: tplIsOpenShift,
         });
-        if (insertErr) throw insertErr;
+        if (insertErr) {
+          if (insertErr.message.includes('is_open_shift')) {
+            const { error: fallbackErr } = await supabase.from('shift_templates').insert({
+              name: trimmed,
+              start_time: startVal,
+              end_time: endVal,
+              duration_minutes: durationMinutes,
+            });
+            if (fallbackErr) throw fallbackErr;
+          } else {
+            throw insertErr;
+          }
+        }
         setFeedback(`Created shift template "${trimmed}".`);
       }
 
@@ -479,6 +534,7 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
       end_time: string;
       duration_minutes: number;
       shift_order: number;
+      is_open_shift: boolean;
     }> = [];
 
     for (const userId of selectedStaffIds) {
@@ -495,6 +551,7 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
             end_time: slot.endTime,
             duration_minutes: slot.durationMinutes,
             shift_order: idx + 1,
+            is_open_shift: Boolean(slot.isOpenShift),
           });
         });
       }
@@ -512,9 +569,24 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
         if (delErr) throw delErr;
       }
 
-      const { error: upsertErr } = await supabase
-        .from('staff_shifts')
-        .upsert(rowsToSave, { onConflict: 'user_id,shift_date,start_time,end_time' });
+      let upsertErr = (
+        await supabase
+          .from('staff_shifts')
+          .upsert(rowsToSave, { onConflict: 'user_id,shift_date,start_time,end_time' })
+      ).error;
+
+      if (upsertErr && upsertErr.message.includes('is_open_shift')) {
+        const compatRows = rowsToSave.map((row) => {
+          const { is_open_shift: _omit, ...rest } = row;
+          void _omit;
+          return rest;
+        });
+        upsertErr = (
+          await supabase
+            .from('staff_shifts')
+            .upsert(compatRows, { onConflict: 'user_id,shift_date,start_time,end_time' })
+        ).error;
+      }
 
       if (upsertErr) {
         if (upsertErr.message.includes('staff_shifts_user_id_shift_date_key')) {
@@ -555,6 +627,7 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
       start_time: shift.start_time,
       end_time: shift.end_time,
       branch_id: shift.branch_id || '',
+      is_open_shift: isShiftOpen(shift),
     });
   };
 
@@ -565,21 +638,45 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
     setError(null);
     setFeedback(null);
     try {
-      const durationMinutes = calculateDurationMinutesBetween(
-        editShiftForm.start_time,
-        editShiftForm.end_time
-      );
-      const { error: updateErr } = await supabase
-        .from('staff_shifts')
-        .update({
-          shift_name: editShiftForm.shift_name.trim() || 'Shift',
-          shift_date: editShiftForm.shift_date,
-          start_time: editShiftForm.start_time,
-          end_time: editShiftForm.end_time,
-          duration_minutes: durationMinutes,
-          branch_id: editShiftForm.branch_id || null,
-        })
-        .eq('id', editingShift.id);
+      const startVal = editShiftForm.is_open_shift ? '00:00' : editShiftForm.start_time;
+      const endVal = editShiftForm.is_open_shift ? '23:59' : editShiftForm.end_time;
+      const durationMinutes = editShiftForm.is_open_shift
+        ? 480
+        : calculateDurationMinutesBetween(startVal, endVal);
+      const shiftNameVal = editShiftForm.is_open_shift
+        ? 'Open Shift'
+        : editShiftForm.shift_name.trim() || 'Shift';
+
+      let updateErr = (
+        await supabase
+          .from('staff_shifts')
+          .update({
+            shift_name: shiftNameVal,
+            shift_date: editShiftForm.shift_date,
+            start_time: startVal,
+            end_time: endVal,
+            duration_minutes: durationMinutes,
+            branch_id: editShiftForm.branch_id || null,
+            is_open_shift: editShiftForm.is_open_shift,
+          })
+          .eq('id', editingShift.id)
+      ).error;
+
+      if (updateErr && updateErr.message.includes('is_open_shift')) {
+        updateErr = (
+          await supabase
+            .from('staff_shifts')
+            .update({
+              shift_name: shiftNameVal,
+              shift_date: editShiftForm.shift_date,
+              start_time: startVal,
+              end_time: endVal,
+              duration_minutes: durationMinutes,
+              branch_id: editShiftForm.branch_id || null,
+            })
+            .eq('id', editingShift.id)
+        ).error;
+      }
 
       if (updateErr) throw updateErr;
       setEditingShift(null);
@@ -617,8 +714,25 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
 
   const handleSlotModeChange = (slotNum: 1 | 2, value: string) => {
     const updater = slotNum === 1 ? setSlot1 : setSlot2;
+    if (value === 'open_shift') {
+      updater({
+        mode: 'open_shift',
+        name: 'Open Shift',
+        startTime: '00:00',
+        endTime: '23:59',
+        isOpenShift: true,
+      });
+      return;
+    }
     if (value === 'custom') {
-      updater((prev) => ({ ...prev, mode: 'custom' }));
+      updater((prev) => ({
+        ...prev,
+        mode: 'custom',
+        isOpenShift: false,
+        name: prev.name === 'Open Shift' ? 'Day Shift' : prev.name,
+        startTime: prev.startTime === '00:00' ? '09:00' : prev.startTime,
+        endTime: prev.endTime === '23:59' ? '18:00' : prev.endTime,
+      }));
       return;
     }
     const tpl = templates.find((t) => t.id === value);
@@ -628,6 +742,7 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
         name: tpl.name,
         startTime: tpl.start_time,
         endTime: tpl.end_time,
+        isOpenShift: Boolean(tpl.is_open_shift) || tpl.name.trim().toLowerCase() === 'open shift',
       });
     }
   };
@@ -768,20 +883,33 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
           </div>
         </div>
 
-        <div className="flex items-center gap-6 text-right shrink-0">
+        <div className="flex flex-wrap items-center gap-4 text-right shrink-0">
+          {canManageShifts && (
+            <button
+              type="button"
+              onClick={() => setShowDutyRules((prev) => !prev)}
+              className={`h-[34px] px-3 rounded-lg text-xs font-semibold border transition-colors whitespace-nowrap ${
+                showDutyRules
+                  ? 'bg-[#0F5132] text-white border-[#0F5132]'
+                  : 'bg-emerald-50 text-[#0F5132] border-emerald-200 hover:bg-emerald-100'
+              }`}
+            >
+              {showDutyRules ? 'Hide Duty Rules' : 'Duty Hour Rules'}
+            </button>
+          )}
           <div>
             <p className="text-[11px] text-slate-500">Templates</p>
             <p className="text-base font-bold font-mono tabular-nums text-slate-900">
               {templates.length}
             </p>
           </div>
-          <div className="pl-5 border-l border-slate-200">
+          <div className="pl-4 border-l border-slate-200">
             <p className="text-[11px] text-slate-500">Assigned Shifts</p>
             <p className="text-base font-bold font-mono tabular-nums text-[#0F5132]">
               {filteredShifts.length}
             </p>
           </div>
-          <div className="pl-5 border-l border-slate-200">
+          <div className="pl-4 border-l border-slate-200">
             <p className="text-[11px] text-slate-500">Split-Shift Days</p>
             <p className="text-base font-bold font-mono tabular-nums text-slate-900">
               {splitShiftDayCount}
@@ -789,6 +917,8 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
           </div>
         </div>
       </div>
+
+      {showDutyRules && <AttendanceSettingsCard canEdit={canManageShifts} />}
 
       {feedback && (
         <div className="flex items-center gap-2 p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800">
@@ -1072,8 +1202,9 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-bold text-slate-900">Shift 1 (Primary)</span>
                     <span className="text-xs font-mono tabular-nums font-semibold text-[#0F5132]">
-                      {formatTime12h(resolvedSlot1.startTime)} – {formatTime12h(resolvedSlot1.endTime)} ·{' '}
-                      {formatDurationCompact(resolvedSlot1.durationMinutes)}
+                      {resolvedSlot1.isOpenShift
+                        ? 'Open Shift · Flexible Timing'
+                        : `${formatTime12h(resolvedSlot1.startTime)} – ${formatTime12h(resolvedSlot1.endTime)} · ${formatDurationCompact(resolvedSlot1.durationMinutes)}`}
                     </span>
                   </div>
 
@@ -1085,11 +1216,17 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
                   >
                     {templates.map((tpl) => (
                       <option key={tpl.id} value={tpl.id}>
-                        {tpl.name} ({formatTime12h(tpl.start_time)} – {formatTime12h(tpl.end_time)} ·{' '}
-                        {formatDurationCompact(tpl.duration_minutes)})
+                        {tpl.name} (
+                        {tpl.is_open_shift || tpl.name.trim().toLowerCase() === 'open shift'
+                          ? 'Flexible Timing'
+                          : `${formatTime12h(tpl.start_time)} – ${formatTime12h(tpl.end_time)} · ${formatDurationCompact(tpl.duration_minutes)}`}
+                        )
                       </option>
                     ))}
-                    <option value="custom">Custom Time Slot...</option>
+                    <option value="open_shift">
+                      Open Shift (Flexible Timing — No Late/Early Marks)
+                    </option>
+                    <option value="custom">Custom Time Slot (Fixed Start &amp; End)...</option>
                   </select>
 
                   {slot1.mode === 'custom' && (
@@ -1373,8 +1510,9 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
                                       )}
                                     </div>
                                     <p className="text-[11px] font-mono tabular-nums text-slate-600">
-                                      {formatTime12h(shift.start_time)} –{' '}
-                                      {formatTime12h(shift.end_time)}
+                                      {isShiftOpen(shift)
+                                        ? 'Open Shift (Flexible)'
+                                        : `${formatTime12h(shift.start_time)} – ${formatTime12h(shift.end_time)}`}
                                     </p>
                                   </div>
                                 ))}
@@ -1532,57 +1670,77 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
                 </div>
               )}
 
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Shift Template Name
-                </label>
+              <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
                 <input
-                  type="text"
-                  required
-                  value={tplName}
-                  onChange={(e) => setTplName(e.target.value)}
-                  placeholder="e.g., Morning / Afternoon or Evening Split"
-                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-[#15803D]"
+                  type="checkbox"
+                  checked={tplIsOpenShift}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setTplIsOpenShift(checked);
+                    if (checked && !tplName.trim()) {
+                      setTplName('Open Shift');
+                    }
+                  }}
+                  className="w-4 h-4 rounded border-slate-300 text-[#0F5132] focus:ring-[#15803D]"
                 />
-              </div>
+                <span>Open Shift (Flexible timing — skips Late / Early shift checks)</span>
+              </label>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Start Time
-                  </label>
-                  <input
-                    type="time"
-                    required
-                    value={tplStart}
-                    onChange={(e) => setTplStart(e.target.value)}
-                    className="w-full px-3 py-2 text-sm font-mono tabular-nums border border-slate-200 rounded-xl"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    End Time
-                  </label>
-                  <input
-                    type="time"
-                    required
-                    value={tplEnd}
-                    onChange={(e) => setTplEnd(e.target.value)}
-                    className="w-full px-3 py-2 text-sm font-mono tabular-nums border border-slate-200 rounded-xl"
-                  />
-                </div>
-              </div>
+              {!tplIsOpenShift && (
+                <>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Shift Template Name
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={tplName}
+                      onChange={(e) => setTplName(e.target.value)}
+                      placeholder="e.g., Day Shift (09:00 AM – 06:00 PM)"
+                      className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-[#15803D]"
+                    />
+                  </div>
 
-              <div className="flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200/70 text-xs">
-                <span className="text-emerald-900 font-medium inline-flex items-center gap-1.5">
-                  <Clock className="w-3.5 h-3.5 text-[#15803D]" />
-                  Auto-Calculated Duration
-                </span>
-                <span className="font-mono tabular-nums font-bold text-[#0F5132]">
-                  {formatTime12h(tplStart)} – {formatTime12h(tplEnd)} (
-                  {formatDurationMinutes(tplPreviewDuration)})
-                </span>
-              </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                        Shift Start Time
+                      </label>
+                      <input
+                        type="time"
+                        required
+                        value={tplStart}
+                        onChange={(e) => setTplStart(e.target.value)}
+                        className="w-full px-3 py-2 text-sm font-mono tabular-nums border border-slate-200 rounded-xl"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                        Shift End Time
+                      </label>
+                      <input
+                        type="time"
+                        required
+                        value={tplEnd}
+                        onChange={(e) => setTplEnd(e.target.value)}
+                        className="w-full px-3 py-2 text-sm font-mono tabular-nums border border-slate-200 rounded-xl"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200/70 text-xs">
+                    <span className="text-emerald-900 font-medium inline-flex items-center gap-1.5">
+                      <Clock className="w-3.5 h-3.5 text-[#15803D]" />
+                      Auto-Calculated Duration
+                    </span>
+                    <span className="font-mono tabular-nums font-bold text-[#0F5132]">
+                      {formatTime12h(tplStart)} – {formatTime12h(tplEnd)} (
+                      {formatDurationMinutes(tplPreviewDuration)})
+                    </span>
+                  </div>
+                </>
+              )}
 
               <div className="flex items-center gap-2.5 pt-1">
                 <button
@@ -1682,48 +1840,68 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Start Time
-                  </label>
-                  <input
-                    type="time"
-                    required
-                    value={editShiftForm.start_time}
-                    onChange={(e) =>
-                      setEditShiftForm((prev) => ({ ...prev, start_time: e.target.value }))
-                    }
-                    className="w-full px-3 py-2 text-sm font-mono border border-slate-200 rounded-xl"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    End Time
-                  </label>
-                  <input
-                    type="time"
-                    required
-                    value={editShiftForm.end_time}
-                    onChange={(e) =>
-                      setEditShiftForm((prev) => ({ ...prev, end_time: e.target.value }))
-                    }
-                    className="w-full px-3 py-2 text-sm font-mono border border-slate-200 rounded-xl"
-                  />
-                </div>
-              </div>
+              <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={editShiftForm.is_open_shift}
+                  onChange={(e) =>
+                    setEditShiftForm((prev) => ({
+                      ...prev,
+                      is_open_shift: e.target.checked,
+                      shift_name: e.target.checked ? 'Open Shift' : prev.shift_name,
+                    }))
+                  }
+                  className="w-4 h-4 rounded border-slate-300 text-[#0F5132] focus:ring-[#15803D]"
+                />
+                <span>Open Shift (Flexible timing — skip Late / Early checks)</span>
+              </label>
 
-              <div className="flex items-center justify-between px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs">
-                <span className="text-slate-600">Updated Duration</span>
-                <span className="font-mono tabular-nums font-bold text-[#0F5132]">
-                  {formatDurationMinutes(
-                    calculateDurationMinutesBetween(
-                      editShiftForm.start_time,
-                      editShiftForm.end_time
-                    )
-                  )}
-                </span>
-              </div>
+              {!editShiftForm.is_open_shift && (
+                <>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                        Start Time
+                      </label>
+                      <input
+                        type="time"
+                        required
+                        value={editShiftForm.start_time}
+                        onChange={(e) =>
+                          setEditShiftForm((prev) => ({ ...prev, start_time: e.target.value }))
+                        }
+                        className="w-full px-3 py-2 text-sm font-mono border border-slate-200 rounded-xl"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                        End Time
+                      </label>
+                      <input
+                        type="time"
+                        required
+                        value={editShiftForm.end_time}
+                        onChange={(e) =>
+                          setEditShiftForm((prev) => ({ ...prev, end_time: e.target.value }))
+                        }
+                        className="w-full px-3 py-2 text-sm font-mono border border-slate-200 rounded-xl"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+                    <span className="text-slate-600">Updated Duration</span>
+                    <span className="font-mono tabular-nums font-bold text-[#0F5132]">
+                      {formatDurationMinutes(
+                        calculateDurationMinutesBetween(
+                          editShiftForm.start_time,
+                          editShiftForm.end_time
+                        )
+                      )}
+                    </span>
+                  </div>
+                </>
+              )}
 
               <div className="flex items-center gap-2.5 pt-1">
                 <button

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import {
   Users,
   CheckCircle2,
@@ -12,8 +12,15 @@ import {
   Smartphone,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
-import { getTodayLocalDate, calculateWorkedHours } from '@/lib/payroll';
-import type { AttendanceLog, Branch, UserProfile } from '@/types/database';
+import { getTodayLocalDate } from '@/lib/payroll';
+import {
+  DEFAULT_ATTENDANCE_RULES,
+  evaluateAttendanceLog,
+  formatMinutesAsDuration,
+  normalizeAttendanceRules,
+  type AttendanceRules,
+} from '@/lib/attendance-rules';
+import type { AttendanceLog, Branch, StaffShift, UserProfile } from '@/types/database';
 
 interface OverviewPanelProps {
   profile: UserProfile;
@@ -39,7 +46,11 @@ export default function OverviewPanel({
   const [staffCount, setStaffCount] = useState(0);
   const [branchCount, setBranchCount] = useState(0);
   const [todayLogs, setTodayLogs] = useState<AttendanceLog[]>([]);
+  const [todayShifts, setTodayShifts] = useState<StaffShift[]>([]);
+  const [rules, setRules] = useState<AttendanceRules>(DEFAULT_ATTENDANCE_RULES);
   const [pendingApprovals, setPendingApprovals] = useState(0);
+
+  const todayStr = getTodayLocalDate();
 
   const fetchOverview = useCallback(async () => {
     await Promise.resolve();
@@ -48,7 +59,7 @@ export default function OverviewPanel({
     const today = getTodayLocalDate();
 
     try {
-      const [usersRes, branchesRes, logsRes, pendingRes] = await Promise.all([
+      const [usersRes, branchesRes, logsRes, pendingRes, settingsRes, shiftsRes] = await Promise.all([
         supabase.from('users').select('id', { count: 'exact', head: true }).eq('is_active', true),
         supabase.from('branches').select('id', { count: 'exact', head: true }),
         supabase
@@ -60,6 +71,8 @@ export default function OverviewPanel({
           .from('attendance_logs')
           .select('id', { count: 'exact', head: true })
           .eq('approval_status', 'pending'),
+        supabase.from('app_settings').select('*').eq('id', 1).maybeSingle(),
+        supabase.from('staff_shifts').select('*').eq('shift_date', today),
       ]);
 
       if (usersRes.error) throw usersRes.error;
@@ -71,6 +84,12 @@ export default function OverviewPanel({
       setBranchCount(branchesRes.count ?? 0);
       setTodayLogs((logsRes.data as AttendanceLog[]) ?? []);
       setPendingApprovals(pendingRes.count ?? 0);
+      if (!settingsRes.error && settingsRes.data) {
+        setRules(normalizeAttendanceRules(settingsRes.data));
+      }
+      if (!shiftsRes.error) {
+        setTodayShifts((shiftsRes.data as StaffShift[]) ?? []);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load workspace overview.');
     } finally {
@@ -88,8 +107,18 @@ export default function OverviewPanel({
     };
   }, [fetchOverview]);
 
-  const presentToday = todayLogs.filter(
-    (l) => l.status === 'present' || l.status === 'late' || l.status === 'half_day'
+  const evaluatedTodayLogs = useMemo(
+    () =>
+      todayLogs.map((log) => ({
+        log,
+        evaluated: evaluateAttendanceLog(log, todayShifts, rules, todayStr),
+      })),
+    [todayLogs, todayShifts, rules, todayStr]
+  );
+
+  const presentToday = evaluatedTodayLogs.filter(
+    ({ evaluated }) =>
+      evaluated.attendanceStatus === 'present' || evaluated.attendanceStatus === 'half_day'
   ).length;
 
   return (
@@ -281,8 +310,15 @@ export default function OverviewPanel({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
-                {todayLogs.slice(0, 10).map((log) => {
-                  const worked = calculateWorkedHours(log.punch_in_time, log.punch_out_time);
+                {evaluatedTodayLogs.slice(0, 10).map(({ log, evaluated }) => {
+                  const statusTone = evaluated.isInvalid
+                    ? 'text-red-700'
+                    : evaluated.attendanceStatus === 'absent'
+                      ? 'text-red-700'
+                      : evaluated.attendanceStatus === 'half_day'
+                        ? 'text-amber-700'
+                        : 'text-emerald-700';
+
                   return (
                     <tr key={log.id} className="hover:bg-slate-50/80 transition-colors">
                       <td className="px-5 py-3">
@@ -313,22 +349,31 @@ export default function OverviewPanel({
                           : 'Active Shift'}
                       </td>
                       <td className="px-5 py-3 text-right font-mono tabular-nums text-xs text-slate-700">
-                        {worked > 0 ? `${worked}h` : '—'}
+                        {evaluated.workedMinutes > 0
+                          ? formatMinutesAsDuration(evaluated.workedMinutes)
+                          : '—'}
                       </td>
-                      <td className="px-5 py-3 text-xs font-medium capitalize">
-                        <span
-                          className={
-                            log.status === 'present'
-                              ? 'text-emerald-700'
-                              : log.status === 'late' || log.status === 'half_day'
-                                ? 'text-amber-700'
-                                : 'text-red-700'
-                          }
-                        >
-                          {log.status.replace('_', ' ')}
-                        </span>
-                        <span className="text-slate-300 mx-1.5">·</span>
-                        <span className="text-slate-500">{log.approval_status}</span>
+                      <td className="px-5 py-3 text-xs font-medium">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className={statusTone}>{evaluated.displayLabel}</span>
+                          {evaluated.isLate && (
+                            <span className="px-1.5 py-0.5 rounded bg-orange-50 text-orange-700 border border-orange-200 text-[10px] font-semibold">
+                              Late{evaluated.lateMinutes > 0 ? ` ${evaluated.lateMinutes}m` : ''}
+                            </span>
+                          )}
+                          {evaluated.isEarly && (
+                            <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-semibold">
+                              Early{evaluated.earlyMinutes > 0 ? ` ${evaluated.earlyMinutes}m` : ''}
+                            </span>
+                          )}
+                          <span className="text-slate-300">·</span>
+                          <span className="text-slate-500 capitalize">{log.approval_status}</span>
+                        </div>
+                        {evaluated.statusReason && (
+                          <p className="text-[11px] text-rose-600 font-normal mt-0.5">
+                            {evaluated.statusReason}
+                          </p>
+                        )}
                       </td>
                     </tr>
                   );

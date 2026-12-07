@@ -130,7 +130,7 @@ function AdminWorkspace({
       { id: 'hr_letters', label: 'HR Letters', icon: FileBadge },
       { id: 'branches', label: 'Branches & Geofencing', icon: MapPin },
       { id: 'permissions', label: 'Manager Permissions', icon: ShieldCheck },
-      { id: 'company_plan', label: 'Company & Letterhead', icon: Building2 },
+      { id: 'company_plan', label: 'Settings & Company', icon: Building2 },
     ],
     [pendingDeviceCount, pendingAdvancesCount]
   );

@@ -19,6 +19,7 @@ import {
   ExternalLink,
   CheckCircle2,
   Megaphone,
+  AlertTriangle,
   X,
 } from 'lucide-react';
 import { getGoogleMapsUrl } from '@/lib/geo';
@@ -28,8 +29,16 @@ import {
   formatTime12h,
   parseLocalDate,
   sortShiftsChronologically,
-  timeStringToMinutes,
 } from '@/lib/staff-helpers';
+import {
+  DEFAULT_ATTENDANCE_RULES,
+  calculateSpannedBreakMinutes,
+  evaluateAttendanceLog,
+  formatHoursCompact,
+  formatMinutesAsDuration,
+  isShiftOpen,
+  type AttendanceRules,
+} from '@/lib/attendance-rules';
 import type {
   Announcement,
   AttendanceLog,
@@ -47,6 +56,7 @@ interface StaffHomeTabProps {
   allLogs: AttendanceLog[];
   shifts: StaffShift[];
   announcements: Announcement[];
+  rules?: AttendanceRules;
   loading: boolean;
   busyAction: boolean;
   onPunchAction: (action: 'Punch In' | 'Punch Out') => void;
@@ -137,6 +147,7 @@ export default function StaffHomeTab({
   allLogs,
   shifts,
   announcements,
+  rules = DEFAULT_ATTENDANCE_RULES,
   loading,
   busyAction,
   onPunchAction,
@@ -158,50 +169,71 @@ export default function StaffHomeTab({
     [shifts, selectedDate]
   );
 
+  const evaluatedLog = useMemo(() => {
+    if (!selectedLog) return null;
+    return evaluateAttendanceLog(selectedLog, shifts, rules, todayStr);
+  }, [selectedLog, shifts, rules, todayStr]);
+
   const hasPunchedIn = Boolean(selectedLog?.punch_in_time);
   const hasPunchedOut = Boolean(selectedLog?.punch_out_time);
   const isSplitShift = selectedDayShifts.length > 1;
   const isLiveSession = isSelectedToday && hasPunchedIn && !hasPunchedOut;
 
-  // Compute live or historical working duration in seconds
-  const workedDuration = useMemo(() => {
-    if (!selectedLog?.punch_in_time) {
-      return splitDurationSeconds(0);
+  // Compute break time deducted during punch span (or from evaluated log when punched out)
+  const breakMinutes = useMemo(() => {
+    if (evaluatedLog && selectedLog?.punch_out_time) {
+      return evaluatedLog.breakMinutes;
     }
+    const fixedShifts = selectedDayShifts.filter((s) => !isShiftOpen(s));
+    if (selectedLog?.punch_in_time && isSelectedToday && fixedShifts.length >= 2) {
+      return calculateSpannedBreakMinutes(
+        new Date(selectedLog.punch_in_time).getTime(),
+        now.getTime(),
+        fixedShifts
+      );
+    }
+    return 0;
+  }, [evaluatedLog, selectedLog, selectedDayShifts, isSelectedToday, now]);
+
+  // Compute live or historical net working duration in seconds (gross minus break)
+  const workedSeconds = useMemo(() => {
+    if (!selectedLog?.punch_in_time) return 0;
     const startMs = new Date(selectedLog.punch_in_time).getTime();
     if (selectedLog.punch_out_time) {
       const endMs = new Date(selectedLog.punch_out_time).getTime();
-      return splitDurationSeconds(Math.max(0, (endMs - startMs) / 1000));
+      return Math.max(0, (endMs - startMs) / 1000 - breakMinutes * 60);
     }
     if (isSelectedToday) {
-      return splitDurationSeconds(Math.max(0, (now.getTime() - startMs) / 1000));
+      return Math.max(0, (now.getTime() - startMs) / 1000 - breakMinutes * 60);
     }
-    return splitDurationSeconds(0);
-  }, [selectedLog, isSelectedToday, now]);
+    return 0;
+  }, [selectedLog, isSelectedToday, now, breakMinutes]);
 
-  // Compute break time from split shift gaps when applicable, otherwise 00h 00m
-  const breakMinutes = useMemo(() => {
-    if (selectedDayShifts.length < 2) return 0;
-    let totalGap = 0;
-    for (let i = 1; i < selectedDayShifts.length; i += 1) {
-      const prevEnd = timeStringToMinutes(selectedDayShifts[i - 1].end_time);
-      const nextStart = timeStringToMinutes(selectedDayShifts[i].start_time);
-      if (nextStart > prevEnd) {
-        totalGap += nextStart - prevEnd;
-      }
-    }
-    return totalGap;
-  }, [selectedDayShifts]);
+  const workedDuration = useMemo(() => splitDurationSeconds(workedSeconds), [workedSeconds]);
+
+  const workedMinutesFloat = workedSeconds / 60;
+  const fullDayMinutesTarget = Math.max(1, Math.round(rules.full_day_hours * 60));
+  const halfDayMinutesTarget = Math.max(1, Math.round(rules.half_day_hours * 60));
+  const targetProgressPercent = Math.min(
+    100,
+    Math.round((workedMinutesFloat / fullDayMinutesTarget) * 100)
+  );
+  const halfDayMarkerPercent = Math.min(
+    96,
+    Math.max(4, Math.round((halfDayMinutesTarget / fullDayMinutesTarget) * 100))
+  );
 
   const shiftTimingLabel = useMemo(() => {
     if (selectedDayShifts.length === 0) return 'Open Shift';
-    if (selectedDayShifts.length === 1) {
-      const s = selectedDayShifts[0];
+    if (selectedDayShifts.every((s) => isShiftOpen(s))) return 'Open Shift (Flexible)';
+    const fixed = selectedDayShifts.filter((s) => !isShiftOpen(s));
+    if (fixed.length === 1) {
+      const s = fixed[0];
       return `${formatTime12h(s.start_time)} – ${formatTime12h(s.end_time)}`;
     }
-    const first = selectedDayShifts[0];
-    const last = selectedDayShifts[selectedDayShifts.length - 1];
-    return `${formatTime12h(first.start_time)} – ${formatTime12h(last.end_time)} (${selectedDayShifts.length} Shifts)`;
+    const first = fixed[0];
+    const last = fixed[fixed.length - 1];
+    return `${formatTime12h(first.start_time)} – ${formatTime12h(last.end_time)} (${fixed.length} Shifts)`;
   }, [selectedDayShifts]);
 
   const latestNotice = announcements[0] || null;
@@ -369,6 +401,43 @@ export default function StaffHomeTab({
             </div>
           </div>
 
+          {/* Configured Duty Hours Progress Bar */}
+          <div className="relative space-y-1.5">
+            <div className="flex items-center justify-between text-[11px] text-white/90">
+              <span className="font-medium tabular-nums">
+                Target: {formatHoursCompact(rules.half_day_hours)} Half ·{' '}
+                {formatHoursCompact(rules.full_day_hours)} Full
+              </span>
+              <span className="font-semibold text-white tabular-nums">
+                {hasPunchedIn
+                  ? workedMinutesFloat >= fullDayMinutesTarget
+                    ? 'Full Day Met'
+                    : workedMinutesFloat >= halfDayMinutesTarget
+                      ? 'Half Day Met'
+                      : `${targetProgressPercent}%`
+                  : '0%'}
+              </span>
+            </div>
+            <div className="relative h-2 rounded-full bg-white/20 overflow-hidden">
+              <div
+                className={`h-full rounded-full transition-all duration-500 ${
+                  workedMinutesFloat >= fullDayMinutesTarget
+                    ? 'bg-emerald-300'
+                    : workedMinutesFloat >= halfDayMinutesTarget
+                      ? 'bg-amber-300'
+                      : 'bg-white'
+                }`}
+                style={{ width: `${hasPunchedIn ? targetProgressPercent : 0}%` }}
+              />
+              <span
+                aria-hidden="true"
+                title={`Half Day (${formatHoursCompact(rules.half_day_hours)})`}
+                className="absolute top-0 bottom-0 w-0.5 bg-white/70"
+                style={{ left: `${halfDayMarkerPercent}%` }}
+              />
+            </div>
+          </div>
+
           {/* Frosted Metric Rows */}
           <div className="relative space-y-2.5 pt-3 border-t border-white/15">
             <div className="flex items-center justify-between gap-3">
@@ -500,6 +569,58 @@ export default function StaffHomeTab({
 
           {selectedLog && selectedLog.punch_in_time ? (
             <div className="space-y-3">
+              {/* Evaluated Status & Late/Early Marker Badges */}
+              {evaluatedLog && (
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span
+                      className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                        evaluatedLog.isInvalid || evaluatedLog.attendanceStatus === 'absent'
+                          ? 'bg-rose-100 text-rose-700'
+                          : evaluatedLog.attendanceStatus === 'half_day'
+                            ? 'bg-amber-100 text-amber-800'
+                            : evaluatedLog.isActiveShift
+                              ? 'bg-sky-100 text-[#0E68B3]'
+                              : 'bg-emerald-100 text-emerald-800'
+                      }`}
+                    >
+                      {evaluatedLog.displayLabel}
+                    </span>
+
+                    {evaluatedLog.isLate && (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-orange-100 text-orange-800 text-[11px] font-semibold">
+                        <Clock className="w-3 h-3" />
+                        <span>
+                          Late
+                          {evaluatedLog.lateMinutes > 0
+                            ? ` by ${evaluatedLog.lateMinutes}m`
+                            : ''}
+                        </span>
+                      </span>
+                    )}
+
+                    {evaluatedLog.isEarly && (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[11px] font-semibold">
+                        <Clock className="w-3 h-3" />
+                        <span>
+                          Early
+                          {evaluatedLog.earlyMinutes > 0
+                            ? ` by ${evaluatedLog.earlyMinutes}m`
+                            : ''}
+                        </span>
+                      </span>
+                    )}
+                  </div>
+
+                  {evaluatedLog.statusReason && (
+                    <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-rose-50 border border-rose-200/80 text-[11px] font-medium text-rose-700">
+                      <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-rose-600" />
+                      <span>{evaluatedLog.statusReason}</span>
+                    </div>
+                  )}
+                </div>
+              )}
+
               {/* Punch Timeline */}
               <div className="divide-y divide-slate-100">
                 <div className="py-2.5 first:pt-0 flex items-center justify-between gap-3">
@@ -512,7 +633,9 @@ export default function StaffHomeTab({
                       <p className="text-[11px] text-slate-500 truncate">
                         {selectedLog.branches?.name || profile.branches?.name || 'Assigned Branch'}
                         {' · '}
-                        <span className="capitalize">{selectedLog.status.replace('_', ' ')}</span>
+                        {evaluatedLog?.isLate
+                          ? `Late${evaluatedLog.lateMinutes > 0 ? ` (${evaluatedLog.lateMinutes}m)` : ''}`
+                          : 'On Time'}
                       </p>
                     </div>
                   </div>
@@ -530,6 +653,9 @@ export default function StaffHomeTab({
                       <div className="min-w-0">
                         <p className="text-xs font-bold text-slate-900">Punch Out</p>
                         <p className="text-[11px] text-slate-500 capitalize">
+                          {evaluatedLog && evaluatedLog.workedMinutes > 0
+                            ? `Net ${formatMinutesAsDuration(evaluatedLog.workedMinutes)} · `
+                            : ''}
                           Approval: {selectedLog.approval_status}
                         </p>
                       </div>

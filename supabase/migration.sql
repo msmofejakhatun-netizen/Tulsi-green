@@ -2716,5 +2716,95 @@ CREATE POLICY "advance_proofs_storage_delete"
     )
   );
 
-NOTIFY pgrst, 'reload schema';
+-- =============================================================================
+-- 19. CONFIGURABLE DUTY-HOUR RULES, LATE/EARLY MARKERS & INVALIDATION ENGINE
+-- =============================================================================
+ALTER TABLE public.app_settings
+  ADD COLUMN IF NOT EXISTS full_day_hours numeric(5, 2) NOT NULL DEFAULT 8,
+  ADD COLUMN IF NOT EXISTS half_day_hours numeric(5, 2) NOT NULL DEFAULT 4,
+  ADD COLUMN IF NOT EXISTS grace_minutes int4 NOT NULL DEFAULT 10;
 
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conname = 'app_settings_duty_hours_check'
+      AND conrelid = 'public.app_settings'::regclass
+  ) THEN
+    ALTER TABLE public.app_settings
+      ADD CONSTRAINT app_settings_duty_hours_check
+      CHECK (
+        full_day_hours > 0
+        AND half_day_hours > 0
+        AND half_day_hours < full_day_hours
+        AND grace_minutes >= 0
+      );
+  END IF;
+END $$;
+
+INSERT INTO public.app_settings (id, leaves_enabled, full_day_hours, half_day_hours, grace_minutes)
+VALUES (1, true, 8, 4, 10)
+ON CONFLICT (id) DO UPDATE
+SET
+  full_day_hours = COALESCE(public.app_settings.full_day_hours, 8),
+  half_day_hours = COALESCE(public.app_settings.half_day_hours, 4),
+  grace_minutes = COALESCE(public.app_settings.grace_minutes, 10);
+
+ALTER TABLE public.shift_templates
+  ADD COLUMN IF NOT EXISTS is_open_shift boolean NOT NULL DEFAULT false;
+
+ALTER TABLE public.staff_shifts
+  ADD COLUMN IF NOT EXISTS is_open_shift boolean NOT NULL DEFAULT false;
+
+-- Expand attendance_logs.status check constraint to allow 'invalid' and 'punch_error'
+DO $$
+DECLARE
+  c_rec record;
+BEGIN
+  FOR c_rec IN
+    SELECT con.conname
+    FROM pg_constraint con
+    JOIN pg_class rel ON rel.oid = con.conrelid
+    JOIN pg_namespace nsp ON nsp.oid = rel.relnamespace
+    WHERE nsp.nspname = 'public'
+      AND rel.relname = 'attendance_logs'
+      AND con.contype = 'c'
+      AND pg_get_constraintdef(con.oid) LIKE '%status%'
+      AND pg_get_constraintdef(con.oid) NOT LIKE '%approval_status%'
+      AND pg_get_constraintdef(con.oid) NOT LIKE '%attendance_status%'
+  LOOP
+    EXECUTE format('ALTER TABLE public.attendance_logs DROP CONSTRAINT IF EXISTS %I', c_rec.conname);
+  END LOOP;
+
+  ALTER TABLE public.attendance_logs
+    ADD CONSTRAINT attendance_logs_status_check
+    CHECK (status IN ('present', 'half_day', 'late', 'absent', 'invalid', 'punch_error'));
+EXCEPTION WHEN OTHERS THEN
+  NULL;
+END $$;
+
+ALTER TABLE public.attendance_logs
+  ADD COLUMN IF NOT EXISTS attendance_status text NOT NULL DEFAULT 'present'
+    CHECK (attendance_status IN ('present', 'half_day', 'invalid', 'absent')),
+  ADD COLUMN IF NOT EXISTS is_late boolean NOT NULL DEFAULT false,
+  ADD COLUMN IF NOT EXISTS late_minutes int4 NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS is_early boolean NOT NULL DEFAULT false,
+  ADD COLUMN IF NOT EXISTS early_minutes int4 NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS worked_minutes int4 NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS break_minutes int4 NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS status_reason text NOT NULL DEFAULT '';
+
+-- Backfill canonical attendance_status and is_late on legacy logs
+UPDATE public.attendance_logs
+SET
+  attendance_status = CASE
+    WHEN status = 'half_day' THEN 'half_day'
+    WHEN status = 'absent' THEN 'absent'
+    WHEN status IN ('invalid', 'punch_error') THEN 'invalid'
+    ELSE 'present'
+  END,
+  is_late = CASE WHEN status = 'late' THEN true ELSE is_late END
+WHERE attendance_status IS NULL
+   OR (status = 'late' AND is_late = false);
+
+NOTIFY pgrst, 'reload schema';

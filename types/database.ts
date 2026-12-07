@@ -1,7 +1,14 @@
 export type UserRole = 'admin' | 'manager' | 'staff';
 export type SalaryType = 'monthly' | 'hourly';
 export type AttendanceMode = 'selfie_only' | 'location_only' | 'both';
-export type AttendanceStatus = 'present' | 'half_day' | 'late' | 'absent';
+export type AttendanceStatus =
+  | 'present'
+  | 'half_day'
+  | 'late'
+  | 'absent'
+  | 'invalid'
+  | 'punch_error';
+export type CanonicalAttendanceStatus = 'present' | 'half_day' | 'invalid' | 'absent';
 export type ApprovalStatus = 'approved' | 'pending' | 'rejected';
 export type PaymentStatus = 'paid' | 'pending';
 export type OtpChannel = 'sms' | 'whatsapp';
@@ -164,6 +171,14 @@ export interface AttendanceLog {
   punch_in_selfie_url: string | null;
   punch_out_selfie_url: string | null;
   status: AttendanceStatus;
+  attendance_status?: CanonicalAttendanceStatus | null;
+  is_late?: boolean | null;
+  late_minutes?: number | null;
+  is_early?: boolean | null;
+  early_minutes?: number | null;
+  worked_minutes?: number | null;
+  break_minutes?: number | null;
+  status_reason?: string | null;
   approval_status: ApprovalStatus;
   created_at?: string;
   users?: Pick<UserProfile, 'id' | 'full_name' | 'email' | 'phone' | 'role' | 'branch_id'> | null;
@@ -192,6 +207,7 @@ export interface ShiftTemplate {
   start_time: string; // 'HH:MM' 24h
   end_time: string; // 'HH:MM' 24h
   duration_minutes: number;
+  is_open_shift?: boolean | null;
   created_at: string;
 }
 
@@ -207,6 +223,7 @@ export interface StaffShift {
   end_time: string; // '18:00'
   duration_minutes: number;
   shift_order?: number;
+  is_open_shift?: boolean | null;
   created_at: string;
   branches?: Pick<Branch, 'id' | 'name'> | null;
   users?: (Pick<UserProfile, 'id' | 'full_name' | 'email' | 'role' | 'branch_id'> & {
@@ -254,6 +271,9 @@ export interface Announcement {
 export interface AppSettings {
   id: number;
   leaves_enabled: boolean;
+  full_day_hours: number;
+  half_day_hours: number;
+  grace_minutes: number;
   updated_at?: string;
 }
 

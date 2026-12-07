@@ -16,12 +16,18 @@ import {
   formatMonthLabel,
   getCurrentMonthYear,
 } from '@/lib/payroll';
+import {
+  DEFAULT_ATTENDANCE_RULES,
+  normalizeAttendanceRules,
+  type AttendanceRules,
+} from '@/lib/attendance-rules';
 import SalarySlipModal, { type SalarySlipData } from '@/components/SalarySlipModal';
 import type {
   AttendanceLog,
   Branch,
   PayrollRecord,
   StaffAdvance,
+  StaffShift,
   UserProfile,
 } from '@/types/database';
 
@@ -36,6 +42,8 @@ export default function PayrollPanel({ canGenerate }: PayrollPanelProps) {
   const [users, setUsers] = useState<UserProfile[]>([]);
   const [branches, setBranches] = useState<Branch[]>([]);
   const [logs, setLogs] = useState<AttendanceLog[]>([]);
+  const [shifts, setShifts] = useState<StaffShift[]>([]);
+  const [rules, setRules] = useState<AttendanceRules>(DEFAULT_ATTENDANCE_RULES);
   const [savedPayrolls, setSavedPayrolls] = useState<PayrollRecord[]>([]);
   const [monthAdvances, setMonthAdvances] = useState<StaffAdvance[]>([]);
   const [deductionOverrides, setDeductionOverrides] = useState<Record<string, number>>({});
@@ -56,22 +64,29 @@ export default function PayrollPanel({ canGenerate }: PayrollPanelProps) {
       const startDate = `${monthYear}-01`;
       const endDate = `${monthYear}-${String(lastDay).padStart(2, '0')}`;
 
-      const [usersRes, branchesRes, logsRes, payrollsRes, advancesRes] = await Promise.all([
-        supabase.from('users').select('*, branches(*)').eq('is_active', true).order('full_name'),
-        supabase.from('branches').select('*').order('name'),
-        supabase
-          .from('attendance_logs')
-          .select('*')
-          .gte('date', startDate)
-          .lte('date', endDate),
-        supabase.from('payrolls').select('*').eq('month_year', monthYear),
-        supabase
-          .from('staff_advances')
-          .select('*')
-          .eq('deduct_month', monthYear)
-          .in('status', ['approved', 'deducted'])
-          .order('advance_date', { ascending: true }),
-      ]);
+      const [usersRes, branchesRes, logsRes, payrollsRes, advancesRes, settingsRes, shiftsRes] =
+        await Promise.all([
+          supabase.from('users').select('*, branches(*)').eq('is_active', true).order('full_name'),
+          supabase.from('branches').select('*').order('name'),
+          supabase
+            .from('attendance_logs')
+            .select('*')
+            .gte('date', startDate)
+            .lte('date', endDate),
+          supabase.from('payrolls').select('*').eq('month_year', monthYear),
+          supabase
+            .from('staff_advances')
+            .select('*')
+            .eq('deduct_month', monthYear)
+            .in('status', ['approved', 'deducted'])
+            .order('advance_date', { ascending: true }),
+          supabase.from('app_settings').select('*').eq('id', 1).maybeSingle(),
+          supabase
+            .from('staff_shifts')
+            .select('*')
+            .gte('shift_date', startDate)
+            .lte('shift_date', endDate),
+        ]);
 
       if (usersRes.error) throw usersRes.error;
       if (branchesRes.error) throw branchesRes.error;
@@ -87,6 +102,10 @@ export default function PayrollPanel({ canGenerate }: PayrollPanelProps) {
       setUsers(loadedUsers);
       setBranches((branchesRes.data as Branch[]) ?? []);
       setLogs((logsRes.data as AttendanceLog[]) ?? []);
+      setShifts(!shiftsRes.error ? ((shiftsRes.data as StaffShift[]) ?? []) : []);
+      if (!settingsRes.error && settingsRes.data) {
+        setRules(normalizeAttendanceRules(settingsRes.data as Partial<AttendanceRules>));
+      }
       setSavedPayrolls(loadedPayrolls);
       setMonthAdvances(loadedAdvances);
 
@@ -143,7 +162,11 @@ export default function PayrollPanel({ canGenerate }: PayrollPanelProps) {
     const deductions =
       deductionOverrides[user.id] ??
       (existing ? Number(existing.deductions || 0) : pendingAdvanceTotal);
-    const summary = computeEmployeePayroll(user, logs, monthYear, { deductions });
+    const summary = computeEmployeePayroll(user, logs, monthYear, {
+      deductions,
+      rules,
+      shifts,
+    });
     return { user, summary, existing, userAdvances, totalMonthAdvance };
   });
 

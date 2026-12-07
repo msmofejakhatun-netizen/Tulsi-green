@@ -10,6 +10,8 @@ import {
   X,
   CheckCircle2,
   Smartphone,
+  Loader2,
+  ArrowRight,
 } from 'lucide-react';
 import { usePWAInstall } from '@/hooks/usePWAInstall';
 
@@ -19,31 +21,36 @@ interface PWAInstallGateProps {
 
 export default function PWAInstallGate({ onContinueWeb }: PWAInstallGateProps) {
   const prefersReducedMotion = useReducedMotion();
-  const { isInstallable, isIOS, install } = usePWAInstall();
+  const { isInstallable, isStandalone, installState, isIOS, install, openApp } = usePWAInstall();
 
   const [guideOpen, setGuideOpen] = useState(false);
-  const [installing, setInstalling] = useState(false);
-  const [installSuccess, setInstallSuccess] = useState(false);
+
+  // Never show install gate when already running inside standalone PWA
+  if (isStandalone) return null;
 
   const handleInstallClick = async () => {
-    if (isInstallable) {
-      setInstalling(true);
-      try {
-        const result = await install();
-        if (result === 'accepted') {
-          setInstallSuccess(true);
-          setTimeout(() => {
-            onContinueWeb();
-          }, 900);
-        }
-      } finally {
-        setInstalling(false);
-      }
+    if (installState === 'installing') return;
+    if (installState === 'installed') {
+      handleOpenInstalledApp();
       return;
     }
 
-    // iOS Safari or browser without native beforeinstallprompt: open visual 2-step guide
+    if (isInstallable) {
+      await install();
+      return;
+    }
+
+    // iOS Safari or browser without native beforeinstallprompt: open local 2-step guide
     setGuideOpen(true);
+  };
+
+  const handleOpenInstalledApp = () => {
+    try {
+      window.sessionStorage.setItem('tg_continue_web', '1');
+    } catch {
+      // Ignore storage restrictions
+    }
+    openApp();
   };
 
   return (
@@ -60,43 +67,59 @@ export default function PWAInstallGate({ onContinueWeb }: PWAInstallGateProps) {
             <Leaf className="w-10 h-10 stroke-[2]" />
           </div>
           <div className="space-y-1">
-            <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-              Tulsi Green
-            </h1>
-            <p className="text-sm text-slate-500">
-              Smart Workforce Attendance &amp; Payroll
-            </p>
+            <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Tulsi Green</h1>
+            <p className="text-sm text-slate-500">Smart Workforce Attendance &amp; Payroll</p>
           </div>
         </div>
 
-        {/* Primary CTA + Subtle Secondary Link */}
+        {/* Install State Machine CTA: idle -> installing -> installed */}
         <div className="space-y-3.5">
-          {installSuccess ? (
-            <div className="min-h-[52px] px-5 py-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-[#0F5132] text-sm font-semibold inline-flex items-center justify-center gap-2 w-full">
-              <CheckCircle2 className="w-5 h-5 text-emerald-600" />
-              <span>Installing Tulsi Green...</span>
+          {installState === 'installing' ? (
+            <button
+              type="button"
+              disabled
+              className="w-full min-h-[52px] px-5 py-3.5 rounded-2xl bg-[#0F5132]/85 text-white text-sm font-semibold inline-flex items-center justify-center gap-2.5 shadow-sm opacity-90 cursor-not-allowed whitespace-nowrap"
+            >
+              <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+              <span>Installing...</span>
+            </button>
+          ) : installState === 'installed' ? (
+            <div className="space-y-3">
+              <div className="px-4 py-2.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold inline-flex items-center justify-center gap-2 w-full">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span>App installed successfully</span>
+              </div>
+              <button
+                type="button"
+                onClick={handleOpenInstalledApp}
+                className="w-full min-h-[52px] px-5 py-3.5 rounded-2xl bg-[#0F5132] hover:bg-[#15803D] active:scale-[0.99] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 shadow-sm transition-all whitespace-nowrap"
+              >
+                <span>Open App</span>
+                <ArrowRight className="w-4 h-4 shrink-0" />
+              </button>
             </div>
           ) : (
             <button
               type="button"
-              disabled={installing}
               onClick={handleInstallClick}
-              className="w-full min-h-[52px] px-5 py-3.5 rounded-2xl bg-[#0F5132] hover:bg-[#15803D] active:scale-[0.99] disabled:opacity-70 text-white text-sm font-semibold inline-flex items-center justify-center gap-2.5 shadow-sm transition-all whitespace-nowrap"
+              className="w-full min-h-[52px] px-5 py-3.5 rounded-2xl bg-[#0F5132] hover:bg-[#15803D] active:scale-[0.99] text-white text-sm font-semibold inline-flex items-center justify-center gap-2.5 shadow-sm transition-all whitespace-nowrap"
             >
               <Download className="w-4 h-4 shrink-0" />
-              <span>{installing ? 'Opening Install Prompt...' : 'Install App'}</span>
+              <span>Install App</span>
             </button>
           )}
 
-          <div>
-            <button
-              type="button"
-              onClick={onContinueWeb}
-              className="min-h-[40px] px-3 py-1.5 text-xs font-medium text-slate-500 hover:text-slate-800 hover:underline underline-offset-4 transition-colors"
-            >
-              Continue with Web
-            </button>
-          </div>
+          {installState !== 'installed' && (
+            <div>
+              <button
+                type="button"
+                onClick={onContinueWeb}
+                className="min-h-[40px] px-3 py-1.5 text-xs font-medium text-slate-500 hover:text-slate-800 hover:underline underline-offset-4 transition-colors"
+              >
+                Continue with Web
+              </button>
+            </div>
+          )}
         </div>
       </motion.div>
 
@@ -136,9 +159,7 @@ export default function PWAInstallGate({ onContinueWeb }: PWAInstallGateProps) {
                       <Share className="w-4 h-4" />
                     </div>
                     <div>
-                      <p className="text-sm font-semibold text-slate-900">
-                        Step 1: Tap Share
-                      </p>
+                      <p className="text-sm font-semibold text-slate-900">Step 1: Tap Share</p>
                       <p className="mt-0.5 leading-relaxed">
                         Tap the <strong>Share</strong> icon in your Safari toolbar at the bottom of
                         the screen.

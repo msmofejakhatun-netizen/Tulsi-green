@@ -1,4 +1,9 @@
-import type { AttendanceLog, UserProfile } from '@/types/database';
+import {
+  DEFAULT_ATTENDANCE_RULES,
+  evaluateAttendanceLog,
+  type AttendanceRules,
+} from '@/lib/attendance-rules';
+import type { AttendanceLog, StaffShift, UserProfile } from '@/types/database';
 
 export interface ComputedPayrollSummary {
   user: UserProfile;
@@ -8,6 +13,7 @@ export interface ComputedPayrollSummary {
   halfDayCount: number;
   lateCount: number;
   absentCount: number;
+  invalidCount: number;
   effectivePresentDays: number;
   workedHours: number;
   overtimeHours: number;
@@ -75,12 +81,20 @@ export function computeEmployeePayroll(
     deductions?: number;
     overtimeMultiplier?: number;
     standardShiftHours?: number;
+    rules?: AttendanceRules;
+    shifts?: StaffShift[];
   }
 ): ComputedPayrollSummary {
   const totalDaysInMonth = getDaysInMonth(monthYear);
-  const standardShiftHours = options?.standardShiftHours ?? 8;
+  const rules = options?.rules ?? {
+    ...DEFAULT_ATTENDANCE_RULES,
+    full_day_hours: options?.standardShiftHours ?? DEFAULT_ATTENDANCE_RULES.full_day_hours,
+  };
+  const standardShiftHours = options?.standardShiftHours ?? rules.full_day_hours;
   const overtimeMultiplier = options?.overtimeMultiplier ?? 1.5;
   const deductions = Math.max(0, Number(options?.deductions ?? 0));
+  const todayStr = getTodayLocalDate();
+  const allShifts = options?.shifts ?? [];
 
   // Count logs that are not rejected
   const validLogs = logs.filter(
@@ -91,31 +105,42 @@ export function computeEmployeePayroll(
   let halfDayCount = 0;
   let lateCount = 0;
   let absentCount = 0;
+  let invalidCount = 0;
   let workedHours = 0;
   let overtimeHours = 0;
 
   for (const log of validLogs) {
-    if (log.status === 'present') {
-      presentCount += 1;
-    } else if (log.status === 'late') {
+    const evaluated = evaluateAttendanceLog(log, allShifts, rules, todayStr);
+    if (evaluated.isLate) {
       lateCount += 1;
-      presentCount += 1; // Late mark still counts as a worked day unless marked half_day
-    } else if (log.status === 'half_day') {
-      halfDayCount += 1;
-    } else if (log.status === 'absent') {
-      absentCount += 1;
     }
 
-    const hrs = calculateWorkedHours(log.punch_in_time, log.punch_out_time);
+    if (evaluated.attendanceStatus === 'present') {
+      presentCount += 1;
+    } else if (evaluated.attendanceStatus === 'half_day') {
+      halfDayCount += 1;
+    } else if (evaluated.attendanceStatus === 'invalid') {
+      invalidCount += 1;
+      continue; // Incomplete / invalid duty does not accrue payable attendance or overtime
+    } else if (evaluated.attendanceStatus === 'absent') {
+      absentCount += 1;
+      continue;
+    }
+
+    const hrs =
+      evaluated.workedMinutes > 0
+        ? Number((evaluated.workedMinutes / 60).toFixed(2))
+        : calculateWorkedHours(log.punch_in_time, log.punch_out_time);
+
     if (hrs > 0) {
       workedHours += hrs;
       if (hrs > standardShiftHours) {
         overtimeHours += hrs - standardShiftHours;
       }
-    } else if (log.status === 'present' || log.status === 'late') {
+    } else if (evaluated.attendanceStatus === 'present') {
       workedHours += standardShiftHours;
-    } else if (log.status === 'half_day') {
-      workedHours += standardShiftHours / 2;
+    } else if (evaluated.attendanceStatus === 'half_day') {
+      workedHours += rules.half_day_hours;
     }
   }
 
@@ -135,7 +160,7 @@ export function computeEmployeePayroll(
   } else {
     // Monthly formula: (Base Salary / Total Days in Month) * Effective Present Days
     const perDayPay = totalDaysInMonth > 0 ? baseSalary / totalDaysInMonth : 0;
-    hourlyRate = perDayPay / standardShiftHours;
+    hourlyRate = standardShiftHours > 0 ? perDayPay / standardShiftHours : 0;
     baseEarnedPay = perDayPay * effectivePresentDays;
   }
 
@@ -155,6 +180,7 @@ export function computeEmployeePayroll(
     halfDayCount,
     lateCount,
     absentCount,
+    invalidCount,
     effectivePresentDays,
     workedHours,
     overtimeHours,

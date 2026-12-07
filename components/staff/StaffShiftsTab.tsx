@@ -10,7 +10,7 @@ import {
   CalendarOff,
   MapPin,
 } from 'lucide-react';
-import { calculateWorkedHours, getTodayLocalDate } from '@/lib/payroll';
+import { getTodayLocalDate } from '@/lib/payroll';
 import {
   formatDurationCompact,
   formatDurationMinutes,
@@ -21,12 +21,20 @@ import {
   sortShiftsChronologically,
   toLocalDateString,
 } from '@/lib/staff-helpers';
+import {
+  DEFAULT_ATTENDANCE_RULES,
+  evaluateAttendanceLog,
+  formatMinutesAsDuration,
+  isShiftOpen,
+  type AttendanceRules,
+} from '@/lib/attendance-rules';
 import type { AttendanceLog, LeaveRequest, StaffShift } from '@/types/database';
 
 interface StaffShiftsTabProps {
   shifts: StaffShift[];
   attendanceLogs: AttendanceLog[];
   leaveRequests: LeaveRequest[];
+  rules?: AttendanceRules;
   refreshing: boolean;
   onRefresh: () => void;
 }
@@ -37,6 +45,7 @@ export default function StaffShiftsTab({
   shifts,
   attendanceLogs,
   leaveRequests,
+  rules = DEFAULT_ATTENDANCE_RULES,
   refreshing,
   onRefresh,
 }: StaffShiftsTabProps) {
@@ -103,17 +112,19 @@ export default function StaffShiftsTab({
 
     const log = logsByDate.get(dateStr);
     if (log) {
-      if (log.status === 'absent' || log.approval_status === 'rejected') {
-        return { color: 'bg-red-500', label: 'Absent' };
+      const ev = evaluateAttendanceLog(log, shifts, rules, todayStr);
+      if (ev.attendanceStatus === 'absent' || ev.isInvalid) {
+        return { color: 'bg-red-500', label: ev.displayLabel };
       }
       if (
-        log.status === 'late' ||
-        log.status === 'half_day' ||
+        ev.attendanceStatus === 'half_day' ||
+        ev.isLate ||
+        ev.isEarly ||
         log.approval_status === 'pending'
       ) {
-        return { color: 'bg-amber-500', label: 'Pending / Late' };
+        return { color: 'bg-amber-500', label: 'Pending / Late / Half-Day' };
       }
-      return { color: 'bg-emerald-500', label: 'Approved / Present' };
+      return { color: 'bg-emerald-500', label: 'Approved / Full Day' };
     }
 
     const dayShifts = shiftsByDate.get(dateStr);
@@ -139,6 +150,9 @@ export default function StaffShiftsTab({
     [selectedShifts]
   );
   const selectedLog = logsByDate.get(selectedDate) ?? null;
+  const selectedEvaluated = selectedLog
+    ? evaluateAttendanceLog(selectedLog, shifts, rules, todayStr)
+    : null;
   const selectedLeave = activeLeaveForDate(selectedDate) ?? null;
 
   // Group upcoming shifts by date in chronological order
@@ -339,7 +353,9 @@ export default function StaffShiftsTab({
                           {shift.shift_name}
                         </p>
                         <p className="text-xs font-mono tabular-nums text-slate-700 mt-0.5">
-                          {formatTime12h(shift.start_time)} – {formatTime12h(shift.end_time)}
+                          {isShiftOpen(shift)
+                            ? 'Open Shift (Flexible Timing)'
+                            : `${formatTime12h(shift.start_time)} – ${formatTime12h(shift.end_time)}`}
                         </p>
                         {shift.branches?.name && (
                           <p className="text-[11px] text-slate-400 mt-0.5 inline-flex items-center gap-1">
@@ -350,7 +366,9 @@ export default function StaffShiftsTab({
                       </div>
                     </div>
                     <span className="text-xs font-mono tabular-nums font-bold text-[#0F5132] shrink-0">
-                      {formatDurationCompact(shift.duration_minutes)}
+                      {isShiftOpen(shift)
+                        ? 'Flexible'
+                        : formatDurationCompact(shift.duration_minutes)}
                     </span>
                   </div>
                 ))}
@@ -374,7 +392,7 @@ export default function StaffShiftsTab({
               </div>
             )}
 
-            {selectedLog && (
+            {selectedLog && selectedEvaluated && (
               <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2 text-xs">
                 <div>
                   <p className="text-[11px] text-slate-400">Attendance Punch</p>
@@ -393,23 +411,26 @@ export default function StaffShiftsTab({
                           minute: '2-digit',
                           hour12: true,
                         })
-                      : 'In Shift'}
-                    {calculateWorkedHours(selectedLog.punch_in_time, selectedLog.punch_out_time) > 0
-                      ? ` · ${calculateWorkedHours(selectedLog.punch_in_time, selectedLog.punch_out_time)}h`
+                      : selectedEvaluated.isMissingPunchOut
+                        ? 'Missing'
+                        : 'In Shift'}
+                    {selectedEvaluated.workedMinutes > 0
+                      ? ` · ${formatMinutesAsDuration(selectedEvaluated.workedMinutes)}`
                       : ''}
                   </p>
                 </div>
                 <div className="text-right">
                   <p
-                    className={`font-semibold capitalize ${
-                      selectedLog.status === 'present'
+                    className={`font-semibold ${
+                      selectedEvaluated.attendanceStatus === 'present'
                         ? 'text-emerald-700'
-                        : selectedLog.status === 'absent'
+                        : selectedEvaluated.attendanceStatus === 'absent' ||
+                            selectedEvaluated.isInvalid
                           ? 'text-red-600'
                           : 'text-amber-700'
                     }`}
                   >
-                    {selectedLog.status.replace('_', ' ')}
+                    {selectedEvaluated.displayLabel}
                   </p>
                   <p className="text-[11px] text-slate-400 capitalize">
                     {selectedLog.approval_status}
@@ -466,12 +487,16 @@ export default function StaffShiftsTab({
                             {shift.shift_name}
                           </p>
                           <p className="font-mono tabular-nums text-slate-500 text-[11px]">
-                            {formatTime12h(shift.start_time)} – {formatTime12h(shift.end_time)}
+                            {isShiftOpen(shift)
+                              ? 'Open Shift (Flexible)'
+                              : `${formatTime12h(shift.start_time)} – ${formatTime12h(shift.end_time)}`}
                             {shift.branches?.name ? ` · ${shift.branches.name}` : ''}
                           </p>
                         </div>
                         <span className="text-[11px] font-mono tabular-nums font-semibold text-slate-600 shrink-0">
-                          {formatDurationCompact(shift.duration_minutes)}
+                          {isShiftOpen(shift)
+                            ? 'Flexible'
+                            : formatDurationCompact(shift.duration_minutes)}
                         </span>
                       </div>
                     ))}

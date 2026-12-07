@@ -24,6 +24,7 @@ import {
   isSafeHttpUrl,
   validateUploadFile,
 } from '@/lib/hr-letters';
+import AttendanceSettingsCard from '@/components/panels/AttendanceSettingsCard';
 import type { CompanySettings, Organization, UserProfile } from '@/types/database';
 
 interface CompanyPlanPanelProps {
@@ -283,11 +284,14 @@ export default function CompanyPlanPanel({ profile }: CompanyPlanPanelProps) {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-xl font-bold text-slate-900">Company &amp; Letterhead Settings</h1>
+        <h1 className="text-xl font-bold text-slate-900">Admin Settings &amp; Company</h1>
         <p className="text-xs text-slate-500 mt-0.5">
-          Configure official HR letterhead branding, authorized digital signature, GST/CIN, and employee onboarding links
+          Configure global attendance duty-hour rules, official HR letterhead branding, authorized digital signature, and onboarding links
         </p>
       </div>
+
+      {/* Global Attendance & Duty Hours Settings */}
+      <AttendanceSettingsCard canEdit />
 
       {feedback && (
         <div className="flex items-center gap-2 p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800">

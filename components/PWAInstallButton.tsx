@@ -1,7 +1,16 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Download, Share, PlusSquare, X, Smartphone } from 'lucide-react';
+import {
+  Download,
+  Share,
+  PlusSquare,
+  X,
+  Smartphone,
+  Loader2,
+  CheckCircle2,
+  ArrowRight,
+} from 'lucide-react';
 import { usePWAInstall } from '@/hooks/usePWAInstall';
 
 interface PWAInstallButtonProps {
@@ -9,34 +18,99 @@ interface PWAInstallButtonProps {
 }
 
 export default function PWAInstallButton({ variant = 'compact' }: PWAInstallButtonProps) {
-  const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
+  const { isInstallable, isStandalone, installState, isIOS, install, openApp } = usePWAInstall();
   const [guideOpen, setGuideOpen] = useState(false);
 
-  if (isInstalled) return null;
+  // Hide completely when already running inside installed standalone PWA
+  if (isStandalone) return null;
 
-  const handleClick = async () => {
+  const handleInstallClick = async () => {
+    if (installState === 'installing') return;
+    if (installState === 'installed') {
+      openApp();
+      return;
+    }
+
     if (isInstallable) {
       await install();
       return;
     }
+
+    // Browsers without beforeinstallprompt (e.g. iOS Safari) show local Add to Home Screen steps
     setGuideOpen(true);
   };
+
+  if (installState === 'installing') {
+    return variant === 'full' ? (
+      <button
+        type="button"
+        disabled
+        className="w-full min-h-[48px] px-4 py-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-[#0F5132] text-sm font-semibold inline-flex items-center justify-center gap-2 opacity-85 cursor-not-allowed"
+      >
+        <Loader2 className="w-4 h-4 animate-spin" />
+        <span>Installing...</span>
+      </button>
+    ) : (
+      <button
+        type="button"
+        disabled
+        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#0F5132]/80 text-white text-xs font-semibold opacity-85 cursor-not-allowed whitespace-nowrap shrink-0"
+      >
+        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+        <span>Installing...</span>
+      </button>
+    );
+  }
+
+  if (installState === 'installed') {
+    return variant === 'full' ? (
+      <div className="w-full rounded-2xl bg-emerald-50 border border-emerald-200 p-3.5 space-y-2.5">
+        <div className="flex items-center justify-center gap-1.5 text-xs font-semibold text-emerald-800">
+          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+          <span>App installed successfully</span>
+        </div>
+        <button
+          type="button"
+          onClick={openApp}
+          className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#0F5132] hover:bg-[#15803D] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
+        >
+          <span>Open App</span>
+          <ArrowRight className="w-4 h-4" />
+        </button>
+      </div>
+    ) : (
+      <div className="inline-flex items-center gap-2 shrink-0">
+        <span className="hidden md:inline-flex items-center gap-1 px-2 py-1 rounded-md bg-emerald-50 border border-emerald-200 text-[11px] font-semibold text-emerald-700 whitespace-nowrap">
+          <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+          <span>App installed successfully</span>
+        </span>
+        <button
+          type="button"
+          onClick={openApp}
+          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#0F5132] hover:bg-[#15803D] text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
+        >
+          <span>Open App</span>
+          <ArrowRight className="w-3.5 h-3.5" />
+        </button>
+      </div>
+    );
+  }
 
   return (
     <>
       {variant === 'full' ? (
         <button
           type="button"
-          onClick={handleClick}
+          onClick={handleInstallClick}
           className="w-full min-h-[48px] px-4 py-3 rounded-2xl bg-[#ECFDF5] border border-emerald-200 text-[#0F5132] hover:bg-emerald-100/70 text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
         >
           <Download className="w-4 h-4" />
-          <span>Install Tulsi Green App</span>
+          <span>Install App</span>
         </button>
       ) : (
         <button
           type="button"
-          onClick={handleClick}
+          onClick={handleInstallClick}
           className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#0F5132] hover:bg-[#15803D] text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
         >
           <Download className="w-3.5 h-3.5" />

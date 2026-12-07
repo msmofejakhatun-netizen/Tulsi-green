@@ -31,15 +31,21 @@ import StaffAdvancesModal from '@/components/staff/StaffAdvancesModal';
 import HRLetterModal from '@/components/HRLetterModal';
 import { supabase } from '@/lib/supabase';
 import { calculateHaversineDistanceMeters, getCurrentBrowserPosition } from '@/lib/geo';
-import { calculateWorkedHours, getTodayLocalDate } from '@/lib/payroll';
+import { getTodayLocalDate } from '@/lib/payroll';
+import { sortShiftsChronologically } from '@/lib/staff-helpers';
 import {
-  getTotalShiftMinutes,
-  isPunchInLateForShifts,
-  sortShiftsChronologically,
-} from '@/lib/staff-helpers';
+  DEFAULT_ATTENDANCE_RULES,
+  computePunchInLateCheck,
+  computePunchOutEvaluation,
+  formatMinutesAsDuration,
+  normalizeAttendanceRules,
+  type AttendanceRules,
+} from '@/lib/attendance-rules';
 import type {
   Announcement,
+  AppSettings,
   AttendanceLog,
+  AttendanceStatus,
   CompanySettings,
   EmployeeDocument,
   GeneratedLetter,
@@ -91,6 +97,9 @@ export default function StaffWorkspace({
   const [advances, setAdvances] = useState<StaffAdvance[]>([]);
   const [companySettings, setCompanySettings] = useState<CompanySettings | null>(null);
   const [leavesEnabled, setLeavesEnabled] = useState<boolean>(true);
+  const [attendanceRules, setAttendanceRules] = useState<AttendanceRules>(
+    DEFAULT_ATTENDANCE_RULES
+  );
 
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -174,11 +183,7 @@ export default function StaffWorkspace({
             .select('*')
             .order('created_at', { ascending: false })
             .limit(50),
-          supabase
-            .from('app_settings')
-            .select('leaves_enabled')
-            .eq('id', 1)
-            .maybeSingle(),
+          supabase.from('app_settings').select('*').eq('id', 1).maybeSingle(),
           supabase
             .from('employee_documents')
             .select('*')
@@ -208,6 +213,7 @@ export default function StaffWorkspace({
 
         if (!appSettingsRes.error && appSettingsRes.data) {
           setLeavesEnabled(Boolean(appSettingsRes.data.leaves_enabled));
+          setAttendanceRules(normalizeAttendanceRules(appSettingsRes.data as Partial<AppSettings>));
         }
         if (!docsRes.error) {
           setDocuments((docsRes.data as EmployeeDocument[]) ?? []);
@@ -276,12 +282,15 @@ export default function StaffWorkspace({
         'postgres_changes',
         { event: '*', schema: 'public', table: 'app_settings', filter: 'id=eq.1' },
         (payload) => {
-          const nextRow = payload.new as { leaves_enabled?: boolean } | null;
-          if (nextRow && typeof nextRow.leaves_enabled === 'boolean') {
-            setLeavesEnabled(nextRow.leaves_enabled);
-            if (!nextRow.leaves_enabled) {
-              setApplyLeaveOpen(false);
+          const nextRow = payload.new as Partial<AppSettings> | null;
+          if (nextRow) {
+            if (typeof nextRow.leaves_enabled === 'boolean') {
+              setLeavesEnabled(nextRow.leaves_enabled);
+              if (!nextRow.leaves_enabled) {
+                setApplyLeaveOpen(false);
+              }
             }
+            setAttendanceRules(normalizeAttendanceRules(nextRow));
           }
         }
       )
@@ -336,13 +345,28 @@ export default function StaffWorkspace({
   ) => {
     const today = getTodayLocalDate();
     const nowIso = new Date().toISOString();
+    const todaysScheduledShifts = sortShiftsChronologically(
+      shifts.filter((s) => s.shift_date === today)
+    );
+
+    const isMissingColumnOrConstraint = (errMsg: string) => {
+      const m = errMsg.toLowerCase();
+      return (
+        m.includes('column') ||
+        m.includes('schema cache') ||
+        m.includes('attendance_logs_status_check')
+      );
+    };
 
     if (action === 'Punch In') {
       const current = new Date();
-      const todaysScheduledShifts = sortShiftsChronologically(
-        shifts.filter((s) => s.shift_date === today)
+      const lateCheck = computePunchInLateCheck(
+        current,
+        todaysScheduledShifts,
+        attendanceRules.grace_minutes,
+        today
       );
-      const isLate = isPunchInLateForShifts(current, todaysScheduledShifts);
+      const legacyStatus: AttendanceStatus = lateCheck.isLate ? 'late' : 'present';
 
       const { error: insertErr } = await supabase.from('attendance_logs').upsert(
         {
@@ -353,53 +377,126 @@ export default function StaffWorkspace({
           punch_in_lat: coords?.latitude ?? null,
           punch_in_lng: coords?.longitude ?? null,
           punch_in_selfie_url: selfieUrl,
-          status: isLate ? 'late' : 'present',
+          status: legacyStatus,
+          attendance_status: 'present',
+          is_late: lateCheck.isLate,
+          late_minutes: lateCheck.lateMinutes,
+          is_early: false,
+          early_minutes: 0,
+          worked_minutes: 0,
+          break_minutes: 0,
+          status_reason: null,
           approval_status: 'pending',
         },
         { onConflict: 'user_id,date' }
       );
 
-      if (insertErr) throw insertErr;
-      setFeedback('Punch In recorded successfully.');
+      if (insertErr) {
+        if (isMissingColumnOrConstraint(insertErr.message)) {
+          const { error: fallbackErr } = await supabase.from('attendance_logs').upsert(
+            {
+              user_id: profile.id,
+              branch_id: profile.branch_id,
+              date: today,
+              punch_in_time: nowIso,
+              punch_in_lat: coords?.latitude ?? null,
+              punch_in_lng: coords?.longitude ?? null,
+              punch_in_selfie_url: selfieUrl,
+              status: legacyStatus,
+              approval_status: 'pending',
+            },
+            { onConflict: 'user_id,date' }
+          );
+          if (fallbackErr) throw fallbackErr;
+        } else {
+          throw insertErr;
+        }
+      }
+
+      setFeedback(
+        lateCheck.isLate
+          ? `Punch In recorded (Late by ${lateCheck.lateMinutes}m).`
+          : 'Punch In recorded successfully.'
+      );
     } else {
       if (!todayLog) {
         throw new Error('Cannot punch out because no Punch In log was found for today.');
       }
 
-      const worked = calculateWorkedHours(todayLog.punch_in_time, nowIso);
-      const todaysScheduledShifts = sortShiftsChronologically(
-        shifts.filter((s) => s.shift_date === today)
-      );
-      const scheduledHours = getTotalShiftMinutes(todaysScheduledShifts) / 60;
-      const halfDayThreshold =
-        scheduledHours > 0 ? Math.min(4.5, Number((scheduledHours * 0.5).toFixed(2))) : 4.5;
+      const evaluation = computePunchOutEvaluation({
+        punchInIso: todayLog.punch_in_time || nowIso,
+        punchOutIso: nowIso,
+        dateStr: today,
+        dayShifts: todaysScheduledShifts,
+        rules: attendanceRules,
+      });
 
-      let nextStatus = todayLog.status;
-      if (worked > 0 && worked < halfDayThreshold) {
-        nextStatus = 'half_day';
-      } else if (todayLog.status === 'half_day' && worked >= halfDayThreshold) {
-        const originalPunchIn = todayLog.punch_in_time ? new Date(todayLog.punch_in_time) : null;
-        nextStatus =
-          originalPunchIn && isPunchInLateForShifts(originalPunchIn, todaysScheduledShifts)
-            ? 'late'
-            : 'present';
-      }
+      const primaryLegacyStatus: AttendanceStatus =
+        evaluation.attendanceStatus === 'invalid'
+          ? 'invalid'
+          : evaluation.attendanceStatus === 'half_day'
+            ? 'half_day'
+            : evaluation.isLate
+              ? 'late'
+              : 'present';
 
       const { error: updateErr } = await supabase
         .from('attendance_logs')
         .update({
           punch_out_time: nowIso,
           punch_out_selfie_url: selfieUrl ?? todayLog.punch_out_selfie_url,
-          status: nextStatus,
+          status: primaryLegacyStatus,
+          attendance_status: evaluation.attendanceStatus,
+          is_late: evaluation.isLate,
+          late_minutes: evaluation.lateMinutes,
+          is_early: evaluation.isEarly,
+          early_minutes: evaluation.earlyMinutes,
+          worked_minutes: evaluation.workedMinutes,
+          break_minutes: evaluation.breakMinutes,
+          status_reason: evaluation.statusReason || null,
         })
         .eq('id', todayLog.id);
 
-      if (updateErr) throw updateErr;
-      setFeedback(
-        todayLog.punch_out_time
-          ? `Punch Out updated for split shift (${worked}h total logged today).`
-          : `Punch Out recorded (${worked}h logged today).`
-      );
+      if (updateErr) {
+        if (isMissingColumnOrConstraint(updateErr.message)) {
+          const compatibleStatus: AttendanceStatus =
+            evaluation.attendanceStatus === 'half_day'
+              ? 'half_day'
+              : evaluation.isLate
+                ? 'late'
+                : 'present';
+          const { error: fallbackErr } = await supabase
+            .from('attendance_logs')
+            .update({
+              punch_out_time: nowIso,
+              punch_out_selfie_url: selfieUrl ?? todayLog.punch_out_selfie_url,
+              status: compatibleStatus,
+            })
+            .eq('id', todayLog.id);
+          if (fallbackErr) throw fallbackErr;
+        } else {
+          throw updateErr;
+        }
+      }
+
+      const workedText = formatMinutesAsDuration(evaluation.workedMinutes);
+      if (evaluation.attendanceStatus === 'invalid') {
+        setFeedback(
+          `Punch Out recorded (${workedText}) — Marked Invalid: ${evaluation.statusReason}.`
+        );
+      } else if (evaluation.attendanceStatus === 'half_day') {
+        setFeedback(
+          `Punch Out recorded (${workedText}) — Half Day${
+            evaluation.isEarly ? ` · Early by ${evaluation.earlyMinutes}m` : ''
+          }.`
+        );
+      } else {
+        setFeedback(
+          `Punch Out recorded (${workedText}) — Full Day${
+            evaluation.isEarly ? ` · Early by ${evaluation.earlyMinutes}m` : ''
+          }.`
+        );
+      }
     }
 
     await loadStaffData(true);
@@ -538,6 +635,7 @@ export default function StaffWorkspace({
                 shifts={shifts}
                 attendanceLogs={recentLogs}
                 leaveRequests={leavesEnabled ? leaveRequests : []}
+                rules={attendanceRules}
                 refreshing={refreshing}
                 onRefresh={() => void loadStaffData(true)}
               />
@@ -553,6 +651,7 @@ export default function StaffWorkspace({
                   allLogs={recentLogs}
                   shifts={shifts}
                   announcements={announcements}
+                  rules={attendanceRules}
                   loading={loading}
                   busyAction={busyAction}
                   onPunchAction={handlePunchClick}
@@ -569,6 +668,7 @@ export default function StaffWorkspace({
                   shifts={shifts}
                   leaveRequests={leavesEnabled ? leaveRequests : []}
                   announcements={announcements}
+                  rules={attendanceRules}
                   loading={loading}
                   onSelectDateOnHome={(dateKey) => {
                     setSelectedDate(dateKey);

@@ -7,12 +7,39 @@ export interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
 }
 
-// Module-level store so beforeinstallprompt captured early is shared across all components
-let capturedPrompt: BeforeInstallPromptEvent | null = null;
-const promptListeners = new Set<() => void>();
+export type PWAInstallState = 'idle' | 'installing' | 'installed';
 
-function notifyPromptListeners() {
-  promptListeners.forEach((fn) => fn());
+interface PWAStoreSnapshot {
+  deferredPrompt: BeforeInstallPromptEvent | null;
+  installState: PWAInstallState;
+}
+
+// Module-level store so beforeinstallprompt, installing, and appinstalled stay synced across all components
+let storeSnapshot: PWAStoreSnapshot = {
+  deferredPrompt: null,
+  installState: 'idle',
+};
+
+let fallbackInstalledTimer: ReturnType<typeof setTimeout> | null = null;
+const storeListeners = new Set<() => void>();
+
+function notifyStoreListeners() {
+  storeListeners.forEach((fn) => fn());
+}
+
+function updateStore(partial: Partial<PWAStoreSnapshot>) {
+  storeSnapshot = {
+    ...storeSnapshot,
+    ...partial,
+  };
+  notifyStoreListeners();
+}
+
+function clearFallbackTimer() {
+  if (fallbackInstalledTimer !== null) {
+    clearTimeout(fallbackInstalledTimer);
+    fallbackInstalledTimer = null;
+  }
 }
 
 let globalBound = false;
@@ -22,30 +49,41 @@ function bindGlobalInstallListeners() {
 
   window.addEventListener('beforeinstallprompt', (e: Event) => {
     e.preventDefault();
-    capturedPrompt = e as BeforeInstallPromptEvent;
-    notifyPromptListeners();
+    clearFallbackTimer();
+    updateStore({
+      deferredPrompt: e as BeforeInstallPromptEvent,
+      installState: storeSnapshot.installState === 'installed' ? 'installed' : 'idle',
+    });
   });
 
   window.addEventListener('appinstalled', () => {
-    capturedPrompt = null;
-    notifyPromptListeners();
+    clearFallbackTimer();
+    updateStore({
+      deferredPrompt: null,
+      installState: 'installed',
+    });
   });
 }
 
-function subscribePrompt(callback: () => void) {
+function subscribeStore(callback: () => void) {
   bindGlobalInstallListeners();
-  promptListeners.add(callback);
+  storeListeners.add(callback);
   return () => {
-    promptListeners.delete(callback);
+    storeListeners.delete(callback);
   };
 }
 
-function getPromptSnapshot() {
-  return capturedPrompt;
+function getStoreSnapshot(): PWAStoreSnapshot {
+  return storeSnapshot;
 }
 
-function getServerPromptSnapshot() {
-  return null;
+const SERVER_SNAPSHOT: PWAStoreSnapshot = {
+  deferredPrompt: null,
+  installState: 'idle',
+};
+
+function getServerStoreSnapshot(): PWAStoreSnapshot {
+  return SERVER_SNAPSHOT;
 }
 
 export function detectStandaloneMode(): boolean {
@@ -63,61 +101,106 @@ export function detectIOSDevice(): boolean {
 }
 
 export function usePWAInstall() {
-  const deferredPrompt = useSyncExternalStore(
-    subscribePrompt,
-    getPromptSnapshot,
-    getServerPromptSnapshot
+  const { deferredPrompt, installState } = useSyncExternalStore(
+    subscribeStore,
+    getStoreSnapshot,
+    getServerStoreSnapshot
   );
 
-  const [isInstalled, setIsInstalled] = useState(false);
+  const [isStandalone, setIsStandalone] = useState(false);
   const [isIOS, setIsIOS] = useState(false);
 
   useEffect(() => {
     bindGlobalInstallListeners();
 
     const syncEnv = () => {
-      setIsInstalled(detectStandaloneMode());
+      const standalone = detectStandaloneMode();
+      setIsStandalone(standalone);
       setIsIOS(detectIOSDevice());
+      if (standalone && storeSnapshot.installState !== 'installed') {
+        updateStore({ deferredPrompt: null, installState: 'installed' });
+      }
     };
 
     const raf = window.requestAnimationFrame(syncEnv);
 
     const mediaQuery = window.matchMedia('(display-mode: standalone)');
-    const handleDisplayChange = () => setIsInstalled(detectStandaloneMode());
-    const handleInstalled = () => {
-      setIsInstalled(true);
-      capturedPrompt = null;
-      notifyPromptListeners();
+    const handleDisplayChange = () => {
+      const standalone = detectStandaloneMode();
+      setIsStandalone(standalone);
+      if (standalone) {
+        clearFallbackTimer();
+        updateStore({ deferredPrompt: null, installState: 'installed' });
+      }
     };
 
     mediaQuery.addEventListener('change', handleDisplayChange);
-    window.addEventListener('appinstalled', handleInstalled);
 
     return () => {
       window.cancelAnimationFrame(raf);
       mediaQuery.removeEventListener('change', handleDisplayChange);
-      window.removeEventListener('appinstalled', handleInstalled);
     };
   }, []);
 
   const install = async (): Promise<'accepted' | 'dismissed' | 'unavailable'> => {
-    if (!deferredPrompt) return 'unavailable';
-    await deferredPrompt.prompt();
-    const { outcome } = await deferredPrompt.userChoice;
-    if (outcome === 'accepted') {
-      capturedPrompt = null;
-      notifyPromptListeners();
-      setIsInstalled(true);
-      return 'accepted';
+    const activePrompt = storeSnapshot.deferredPrompt;
+    if (!activePrompt || storeSnapshot.installState !== 'idle') {
+      return 'unavailable';
     }
-    return 'dismissed';
+
+    try {
+      await activePrompt.prompt();
+      const { outcome } = await activePrompt.userChoice;
+
+      if (outcome === 'accepted') {
+        updateStore({
+          deferredPrompt: null,
+          installState: 'installing',
+        });
+
+        // Fallback in case the browser delays or omits the appinstalled event
+        clearFallbackTimer();
+        fallbackInstalledTimer = setTimeout(() => {
+          fallbackInstalledTimer = null;
+          if (storeSnapshot.installState === 'installing') {
+            updateStore({
+              deferredPrompt: null,
+              installState: 'installed',
+            });
+          }
+        }, 4500);
+
+        return 'accepted';
+      }
+
+      // Prompt was dismissed by the user; reset to idle and clear consumed prompt
+      updateStore({
+        deferredPrompt: null,
+        installState: 'idle',
+      });
+      return 'dismissed';
+    } catch {
+      updateStore({
+        deferredPrompt: null,
+        installState: 'idle',
+      });
+      return 'unavailable';
+    }
+  };
+
+  const openApp = () => {
+    if (typeof window === 'undefined') return;
+    window.open('/', '_self');
   };
 
   return {
     isInstallable: Boolean(deferredPrompt),
-    isInstalled,
+    isInstalled: isStandalone || installState === 'installed',
+    isStandalone,
+    installState,
     isIOS,
     install,
+    openApp,
   };
 }
 

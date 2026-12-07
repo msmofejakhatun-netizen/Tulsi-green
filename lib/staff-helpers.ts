@@ -235,18 +235,24 @@ export function addDaysToDateString(dateStr: string, offsetDays: number): string
 }
 
 /**
- * Checks if a punch-in time is late relative to the earliest scheduled shift for today
- * (with a 15-minute grace window), or falls back to 09:30 AM if no shift is scheduled.
+ * Checks if a punch-in time is late relative to the earliest scheduled fixed shift for today
+ * (using the configured grace buffer, default 10 minutes). Skips Open Shifts.
  */
 export function isPunchInLateForShifts(
   punchDate: Date,
-  todayShifts: Array<{ start_time: string; shift_order?: number }>
+  todayShifts: Array<{ start_time: string; shift_order?: number; shift_name?: string; is_open_shift?: boolean | null }>,
+  graceMinutes = 10
 ): boolean {
-  const punchMinutes = punchDate.getHours() * 60 + punchDate.getMinutes();
-  if (todayShifts.length > 0) {
-    const earliest = sortShiftsChronologically(todayShifts)[0];
-    const cutoffMinutes = timeStringToMinutes(earliest.start_time) + 15;
-    return punchMinutes > cutoffMinutes;
+  const fixedShifts = sortShiftsChronologically(
+    todayShifts.filter(
+      (s) => !s.is_open_shift && (s.shift_name || '').trim().toLowerCase() !== 'open shift'
+    )
+  );
+  if (fixedShifts.length === 0) {
+    return false;
   }
-  return punchMinutes > 9 * 60 + 30;
+  const punchMinutes = punchDate.getHours() * 60 + punchDate.getMinutes();
+  const earliest = fixedShifts[0];
+  const cutoffMinutes = timeStringToMinutes(earliest.start_time) + Math.max(0, graceMinutes);
+  return punchMinutes > cutoffMinutes;
 }

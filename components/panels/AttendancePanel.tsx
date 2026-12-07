@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import {
   Search,
   MapPin,
@@ -12,15 +12,26 @@ import {
   CheckCircle2,
   Plus,
   Loader2,
+  Clock,
+  AlertTriangle,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { getGoogleMapsUrl } from '@/lib/geo';
-import { calculateWorkedHours, getTodayLocalDate, getCurrentMonthYear } from '@/lib/payroll';
+import { getTodayLocalDate, getCurrentMonthYear } from '@/lib/payroll';
+import {
+  DEFAULT_ATTENDANCE_RULES,
+  evaluateAttendanceLog,
+  formatHoursCompact,
+  formatMinutesAsDuration,
+  normalizeAttendanceRules,
+  type AttendanceRules,
+} from '@/lib/attendance-rules';
 import type {
   ApprovalStatus,
   AttendanceLog,
   AttendanceStatus,
   Branch,
+  StaffShift,
   UserProfile,
 } from '@/types/database';
 
@@ -30,6 +41,8 @@ interface AttendancePanelProps {
 
 export default function AttendancePanel({ canApprove }: AttendancePanelProps) {
   const [logs, setLogs] = useState<AttendanceLog[]>([]);
+  const [shifts, setShifts] = useState<StaffShift[]>([]);
+  const [rules, setRules] = useState<AttendanceRules>(DEFAULT_ATTENDANCE_RULES);
   const [branches, setBranches] = useState<Branch[]>([]);
   const [users, setUsers] = useState<UserProfile[]>([]);
   const [loading, setLoading] = useState(true);
@@ -51,6 +64,8 @@ export default function AttendancePanel({ canApprove }: AttendancePanelProps) {
   const [manualStatus, setManualStatus] = useState<AttendanceStatus>('absent');
   const [savingManual, setSavingManual] = useState(false);
 
+  const todayStr = getTodayLocalDate();
+
   const loadAttendance = useCallback(async () => {
     await Promise.resolve();
     setLoading(true);
@@ -62,20 +77,31 @@ export default function AttendancePanel({ canApprove }: AttendancePanelProps) {
         .order('date', { ascending: false })
         .order('punch_in_time', { ascending: false });
 
+      let rangeStart = selectedDate;
+      let rangeEnd = selectedDate;
+
       if (filterMode === 'date' && selectedDate) {
         query = query.eq('date', selectedDate);
+        rangeStart = selectedDate;
+        rangeEnd = selectedDate;
       } else if (filterMode === 'month' && selectedMonth) {
         const [y, m] = selectedMonth.split('-').map(Number);
         const lastDay = new Date(y, m, 0).getDate();
-        const startDate = `${selectedMonth}-01`;
-        const endDate = `${selectedMonth}-${String(lastDay).padStart(2, '0')}`;
-        query = query.gte('date', startDate).lte('date', endDate);
+        rangeStart = `${selectedMonth}-01`;
+        rangeEnd = `${selectedMonth}-${String(lastDay).padStart(2, '0')}`;
+        query = query.gte('date', rangeStart).lte('date', rangeEnd);
       }
 
-      const [logsRes, branchesRes, usersRes] = await Promise.all([
+      const [logsRes, branchesRes, usersRes, settingsRes, shiftsRes] = await Promise.all([
         query,
         supabase.from('branches').select('*').order('name'),
         supabase.from('users').select('*').eq('is_active', true).order('full_name'),
+        supabase.from('app_settings').select('*').eq('id', 1).maybeSingle(),
+        supabase
+          .from('staff_shifts')
+          .select('*')
+          .gte('shift_date', rangeStart)
+          .lte('shift_date', rangeEnd),
       ]);
 
       if (logsRes.error) throw logsRes.error;
@@ -84,6 +110,13 @@ export default function AttendancePanel({ canApprove }: AttendancePanelProps) {
 
       setLogs((logsRes.data as AttendanceLog[]) ?? []);
       setBranches((branchesRes.data as Branch[]) ?? []);
+      if (!settingsRes.error && settingsRes.data) {
+        setRules(normalizeAttendanceRules(settingsRes.data));
+      }
+      if (!shiftsRes.error) {
+        setShifts((shiftsRes.data as StaffShift[]) ?? []);
+      }
+
       const fetchedUsers = (usersRes.data as UserProfile[]) ?? [];
       setUsers(fetchedUsers);
       if (fetchedUsers.length > 0 && !manualUserId) {
@@ -129,13 +162,59 @@ export default function AttendancePanel({ canApprove }: AttendancePanelProps) {
   const handleStatusUpdate = async (logId: string, nextStatus: AttendanceStatus) => {
     if (!canApprove) return;
     setError(null);
+    const canonical =
+      nextStatus === 'invalid' || nextStatus === 'punch_error'
+        ? 'invalid'
+        : nextStatus === 'half_day'
+          ? 'half_day'
+          : nextStatus === 'absent'
+            ? 'absent'
+            : 'present';
+
     try {
       const { error: updateErr } = await supabase
         .from('attendance_logs')
-        .update({ status: nextStatus })
+        .update({
+          status: nextStatus,
+          attendance_status: canonical,
+          status_reason: 'Updated by Admin',
+        })
         .eq('id', logId);
-      if (updateErr) throw updateErr;
-      setLogs((prev) => prev.map((l) => (l.id === logId ? { ...l, status: nextStatus } : l)));
+
+      if (updateErr) {
+        const msg = updateErr.message.toLowerCase();
+        if (
+          msg.includes('column') ||
+          msg.includes('schema cache') ||
+          msg.includes('attendance_logs_status_check')
+        ) {
+          const fallbackStatus: AttendanceStatus =
+            nextStatus === 'invalid' || nextStatus === 'punch_error' ? 'absent' : nextStatus;
+          const { error: fallbackErr } = await supabase
+            .from('attendance_logs')
+            .update({ status: fallbackStatus })
+            .eq('id', logId);
+          if (fallbackErr) throw fallbackErr;
+          setLogs((prev) =>
+            prev.map((l) => (l.id === logId ? { ...l, status: fallbackStatus } : l))
+          );
+          return;
+        }
+        throw updateErr;
+      }
+
+      setLogs((prev) =>
+        prev.map((l) =>
+          l.id === logId
+            ? {
+                ...l,
+                status: nextStatus,
+                attendance_status: canonical,
+                status_reason: 'Updated by Admin',
+              }
+            : l
+        )
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to update attendance status.');
     }
@@ -153,28 +232,81 @@ export default function AttendancePanel({ canApprove }: AttendancePanelProps) {
       const nowIso = new Date(`${manualDate}T09:00:00`).toISOString();
       const outIso =
         manualStatus === 'present' || manualStatus === 'late'
-          ? new Date(`${manualDate}T17:30:00`).toISOString()
+          ? new Date(
+              new Date(`${manualDate}T09:00:00`).getTime() + rules.full_day_hours * 3600000
+            ).toISOString()
           : manualStatus === 'half_day'
-            ? new Date(`${manualDate}T13:00:00`).toISOString()
+            ? new Date(
+                new Date(`${manualDate}T09:00:00`).getTime() + rules.half_day_hours * 3600000
+              ).toISOString()
             : null;
+
+      const canonical =
+        manualStatus === 'invalid' || manualStatus === 'punch_error'
+          ? 'invalid'
+          : manualStatus === 'half_day'
+            ? 'half_day'
+            : manualStatus === 'absent'
+              ? 'absent'
+              : 'present';
+
+      const workedMins =
+        manualStatus === 'present' || manualStatus === 'late'
+          ? Math.round(rules.full_day_hours * 60)
+          : manualStatus === 'half_day'
+            ? Math.round(rules.half_day_hours * 60)
+            : 0;
 
       const { error: upsertErr } = await supabase.from('attendance_logs').upsert(
         {
           user_id: manualUserId,
           branch_id: targetUser?.branch_id || null,
           date: manualDate,
-          punch_in_time: manualStatus === 'absent' ? null : nowIso,
+          punch_in_time: manualStatus === 'absent' || manualStatus === 'invalid' ? null : nowIso,
           punch_out_time: outIso,
           status: manualStatus,
-          approval_status: 'approved',
+          attendance_status: canonical,
+          is_late: manualStatus === 'late',
+          worked_minutes: workedMins,
+          break_minutes: 0,
+          status_reason: 'Updated by Admin',
+          approval_status: manualStatus === 'invalid' ? 'rejected' : 'approved',
         },
         { onConflict: 'user_id,date' }
       );
 
-      if (upsertErr) throw upsertErr;
+      if (upsertErr) {
+        const msg = upsertErr.message.toLowerCase();
+        if (
+          msg.includes('column') ||
+          msg.includes('schema cache') ||
+          msg.includes('attendance_logs_status_check')
+        ) {
+          const fallbackStatus: AttendanceStatus =
+            manualStatus === 'invalid' || manualStatus === 'punch_error' ? 'absent' : manualStatus;
+          const { error: fallbackErr } = await supabase.from('attendance_logs').upsert(
+            {
+              user_id: manualUserId,
+              branch_id: targetUser?.branch_id || null,
+              date: manualDate,
+              punch_in_time:
+                manualStatus === 'absent' || manualStatus === 'invalid' ? null : nowIso,
+              punch_out_time: outIso,
+              status: fallbackStatus,
+              approval_status: manualStatus === 'invalid' ? 'rejected' : 'approved',
+            },
+            { onConflict: 'user_id,date' }
+          );
+          if (fallbackErr) throw fallbackErr;
+        } else {
+          throw upsertErr;
+        }
+      }
 
       setManualModalOpen(false);
-      setFeedback(`Recorded ${manualStatus.replace('_', ' ')} log for ${targetUser?.full_name || 'employee'}.`);
+      setFeedback(
+        `Recorded ${manualStatus.replace('_', ' ')} log for ${targetUser?.full_name || 'employee'}.`
+      );
       await loadAttendance();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to save manual attendance log.');
@@ -183,18 +315,38 @@ export default function AttendancePanel({ canApprove }: AttendancePanelProps) {
     }
   };
 
-  const filteredLogs = logs.filter((log) => {
-    const matchesBranch = branchFilter === 'all' || log.branch_id === branchFilter;
-    const matchesStatus = statusFilter === 'all' || log.status === statusFilter;
-    const matchesApproval =
-      approvalFilter === 'all' || log.approval_status === approvalFilter;
-    const q = search.trim().toLowerCase();
-    const matchesSearch =
-      !q ||
-      (log.users?.full_name || '').toLowerCase().includes(q) ||
-      (log.users?.email || '').toLowerCase().includes(q);
-    return matchesBranch && matchesStatus && matchesApproval && matchesSearch;
-  });
+  const evaluatedLogs = useMemo(
+    () =>
+      logs.map((log) => ({
+        log,
+        evaluated: evaluateAttendanceLog(log, shifts, rules, todayStr),
+      })),
+    [logs, shifts, rules, todayStr]
+  );
+
+  const filteredLogs = useMemo(
+    () =>
+      evaluatedLogs.filter(({ log, evaluated }) => {
+        const matchesBranch = branchFilter === 'all' || log.branch_id === branchFilter;
+        const matchesStatus =
+          statusFilter === 'all'
+            ? true
+            : statusFilter === 'late'
+              ? evaluated.isLate
+              : statusFilter === 'invalid' || statusFilter === 'punch_error'
+                ? evaluated.isInvalid
+                : evaluated.attendanceStatus === statusFilter;
+        const matchesApproval =
+          approvalFilter === 'all' || log.approval_status === approvalFilter;
+        const q = search.trim().toLowerCase();
+        const matchesSearch =
+          !q ||
+          (log.users?.full_name || '').toLowerCase().includes(q) ||
+          (log.users?.email || '').toLowerCase().includes(q);
+        return matchesBranch && matchesStatus && matchesApproval && matchesSearch;
+      }),
+    [evaluatedLogs, branchFilter, statusFilter, approvalFilter, search]
+  );
 
   return (
     <div className="space-y-6">
@@ -203,6 +355,13 @@ export default function AttendancePanel({ canApprove }: AttendancePanelProps) {
           <h2 className="text-xl font-bold text-slate-900">Attendance Verification Logs</h2>
           <p className="text-sm text-slate-500 mt-0.5">
             Inspect live GPS punch coordinates, WebRTC selfies, and approve daily shifts
+          </p>
+          <p className="text-xs text-slate-500 mt-1 font-mono tabular-nums inline-flex items-center gap-1.5">
+            <Clock className="w-3.5 h-3.5 text-[#0F5132]" />
+            <span>
+              Active Rules: Full ≥ {formatHoursCompact(rules.full_day_hours)} · Half ≥{' '}
+              {formatHoursCompact(rules.half_day_hours)} · Grace {rules.grace_minutes}m
+            </span>
           </p>
         </div>
 
@@ -290,9 +449,10 @@ export default function AttendancePanel({ canApprove }: AttendancePanelProps) {
           className="px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white"
         >
           <option value="all">All Statuses</option>
-          <option value="present">Present</option>
-          <option value="late">Late</option>
+          <option value="present">Full Day (Present)</option>
           <option value="half_day">Half-Day</option>
+          <option value="late">Late Marker</option>
+          <option value="invalid">Invalid / Incomplete</option>
           <option value="absent">Absent</option>
         </select>
 
@@ -341,11 +501,15 @@ export default function AttendancePanel({ canApprove }: AttendancePanelProps) {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
-                {filteredLogs.map((log) => {
-                  const hours = calculateWorkedHours(log.punch_in_time, log.punch_out_time);
+                {filteredLogs.map(({ log, evaluated }) => {
                   const hasSelfie = Boolean(log.punch_in_selfie_url || log.punch_out_selfie_url);
                   const hasCoords =
                     log.punch_in_lat !== null && log.punch_in_lng !== null;
+                  const selectValue: AttendanceStatus = evaluated.isInvalid
+                    ? 'invalid'
+                    : log.status === 'late' && evaluated.attendanceStatus === 'present'
+                      ? 'late'
+                      : evaluated.attendanceStatus;
 
                   return (
                     <tr key={log.id} className="hover:bg-slate-50/80 transition-colors">
@@ -374,10 +538,17 @@ export default function AttendancePanel({ canApprove }: AttendancePanelProps) {
                                 hour: '2-digit',
                                 minute: '2-digit',
                               })
-                            : 'Active'}
+                            : evaluated.isMissingPunchOut
+                              ? 'Missing'
+                              : 'Active'}
                         </div>
-                        {hours > 0 && (
-                          <div className="text-[11px] text-slate-400 mt-0.5">{hours} hrs</div>
+                        {evaluated.workedMinutes > 0 && (
+                          <div className="text-[11px] text-slate-500 mt-0.5">
+                            {formatMinutesAsDuration(evaluated.workedMinutes)}
+                            {evaluated.breakMinutes > 0
+                              ? ` (−${evaluated.breakMinutes}m break)`
+                              : ''}
+                          </div>
                         )}
                       </td>
                       <td className="px-4 py-3">
@@ -422,24 +593,67 @@ export default function AttendancePanel({ canApprove }: AttendancePanelProps) {
                         </div>
                       </td>
                       <td className="px-4 py-3 text-xs">
-                        {canApprove ? (
-                          <select
-                            value={log.status}
-                            onChange={(e) =>
-                              handleStatusUpdate(log.id, e.target.value as AttendanceStatus)
-                            }
-                            className="px-2 py-1 text-xs font-medium border border-slate-200 rounded-md bg-white capitalize"
-                          >
-                            <option value="present">Present</option>
-                            <option value="late">Late</option>
-                            <option value="half_day">Half-Day</option>
-                            <option value="absent">Absent</option>
-                          </select>
-                        ) : (
-                          <span className="font-medium capitalize text-slate-800">
-                            {log.status.replace('_', ' ')}
-                          </span>
-                        )}
+                        <div className="space-y-1">
+                          {canApprove ? (
+                            <select
+                              value={selectValue}
+                              onChange={(e) =>
+                                handleStatusUpdate(log.id, e.target.value as AttendanceStatus)
+                              }
+                              className={`px-2 py-1 text-xs font-medium border rounded-md bg-white ${
+                                evaluated.isInvalid
+                                  ? 'border-rose-300 text-rose-700'
+                                  : evaluated.attendanceStatus === 'half_day'
+                                    ? 'border-amber-300 text-amber-800'
+                                    : evaluated.attendanceStatus === 'absent'
+                                      ? 'border-red-200 text-red-700'
+                                      : 'border-slate-200 text-slate-800'
+                              }`}
+                            >
+                              <option value="present">Full Day (Present)</option>
+                              <option value="half_day">Half-Day</option>
+                              <option value="invalid">Invalid / Incomplete</option>
+                              <option value="absent">Absent</option>
+                              {selectValue === 'late' && <option value="late">Full Day (Late)</option>}
+                            </select>
+                          ) : (
+                            <span
+                              className={`font-semibold ${
+                                evaluated.isInvalid
+                                  ? 'text-rose-700'
+                                  : evaluated.attendanceStatus === 'half_day'
+                                    ? 'text-amber-700'
+                                    : evaluated.attendanceStatus === 'absent'
+                                      ? 'text-red-700'
+                                      : 'text-emerald-700'
+                              }`}
+                            >
+                              {evaluated.displayLabel}
+                            </span>
+                          )}
+
+                          {(evaluated.isLate || evaluated.isEarly) && (
+                            <div className="flex flex-wrap items-center gap-1">
+                              {evaluated.isLate && (
+                                <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-orange-50 border border-orange-200 text-[10px] font-semibold text-orange-700">
+                                  Late{evaluated.lateMinutes > 0 ? ` (${evaluated.lateMinutes}m)` : ''}
+                                </span>
+                              )}
+                              {evaluated.isEarly && (
+                                <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-[10px] font-semibold text-amber-700">
+                                  Early{evaluated.earlyMinutes > 0 ? ` (${evaluated.earlyMinutes}m)` : ''}
+                                </span>
+                              )}
+                            </div>
+                          )}
+
+                          {evaluated.statusReason && (
+                            <p className="inline-flex items-center gap-1 text-[11px] text-rose-600">
+                              <AlertTriangle className="w-3 h-3 shrink-0" />
+                              <span>{evaluated.statusReason}</span>
+                            </p>
+                          )}
+                        </div>
                       </td>
                       <td className="px-4 py-3 text-xs font-medium capitalize">
                         <span
@@ -615,6 +829,7 @@ export default function AttendancePanel({ canApprove }: AttendancePanelProps) {
                   <option value="present">Present (Full Day)</option>
                   <option value="half_day">Half-Day</option>
                   <option value="late">Late</option>
+                  <option value="invalid">Invalid / Incomplete</option>
                 </select>
               </div>
               <div className="pt-3 border-t border-slate-200 flex justify-end gap-3">
