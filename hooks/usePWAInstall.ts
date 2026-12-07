@@ -190,7 +190,13 @@ export function usePWAInstall() {
 
   const openApp = () => {
     if (typeof window === 'undefined') return;
-    window.open('/', '_self');
+    try {
+      window.sessionStorage.setItem('tg_continue_web', '1');
+      window.sessionStorage.setItem('tg_pwa_open_toast', '1');
+    } catch {
+      // Ignore storage restrictions
+    }
+    window.location.href = '/?source=pwa';
   };
 
   return {

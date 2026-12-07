@@ -1,6 +1,7 @@
-const CACHE_NAME = 'tulsi-green-shell-v1';
+const CACHE_NAME = 'tulsi-green-shell-v2';
 const APP_SHELL_ASSETS = [
   '/',
+  '/?source=pwa',
   '/manifest.webmanifest',
   '/icon.svg',
   '/pwa-192x192.png',
@@ -37,7 +38,12 @@ const OFFLINE_FALLBACK_HTML = `<!doctype html>
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL_ASSETS)).catch(() => undefined)
+    caches
+      .open(CACHE_NAME)
+      .then((cache) =>
+        Promise.all(APP_SHELL_ASSETS.map((asset) => cache.add(asset).catch(() => undefined)))
+      )
+      .catch(() => undefined)
   );
   self.skipWaiting();
 });
@@ -81,7 +87,10 @@ self.addEventListener('fetch', (event) => {
           return response;
         })
         .catch(async () => {
-          const cached = await caches.match(request);
+          const cached =
+            (await caches.match(request)) ||
+            (await caches.match('/?source=pwa')) ||
+            (await caches.match('/'));
           if (cached) return cached;
           return new Response(OFFLINE_FALLBACK_HTML, {
             status: 503,

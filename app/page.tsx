@@ -74,8 +74,9 @@ export default function RootEntryPage() {
 
       if (!active) return;
 
-      // 2. If running in installed standalone PWA mode OR user chose Continue with Web, skip install gate
+      // 2. If running in installed standalone PWA mode, launched via ?source=pwa, or user chose Continue with Web, skip install gate
       const isStandalone = detectStandaloneMode();
+      const isPwaSource = new URLSearchParams(window.location.search).get('source') === 'pwa';
       let continuedWeb = false;
       try {
         continuedWeb = window.sessionStorage.getItem(CONTINUE_WEB_KEY) === '1';
@@ -83,7 +84,7 @@ export default function RootEntryPage() {
         continuedWeb = false;
       }
 
-      if (isStandalone || continuedWeb) {
+      if (isStandalone || isPwaSource || continuedWeb) {
         router.replace('/login');
         return;
       }

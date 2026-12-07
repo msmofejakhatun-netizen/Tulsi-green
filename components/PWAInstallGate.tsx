@@ -31,7 +31,7 @@ export default function PWAInstallGate({ onContinueWeb }: PWAInstallGateProps) {
   const handleInstallClick = async () => {
     if (installState === 'installing') return;
     if (installState === 'installed') {
-      handleOpenInstalledApp();
+      openApp();
       return;
     }
 
@@ -45,11 +45,6 @@ export default function PWAInstallGate({ onContinueWeb }: PWAInstallGateProps) {
   };
 
   const handleOpenInstalledApp = () => {
-    try {
-      window.sessionStorage.setItem('tg_continue_web', '1');
-    } catch {
-      // Ignore storage restrictions
-    }
     openApp();
   };
 
