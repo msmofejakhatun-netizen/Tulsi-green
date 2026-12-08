@@ -26,6 +26,40 @@ function isMobileTouchDevice(): boolean {
   return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 }
 
+function extractErrorMessage(err: unknown, fallback: string): string {
+  if (err instanceof Error && err.message) return err.message;
+  if (typeof err === 'string' && err.trim()) return err.trim();
+  if (err && typeof err === 'object') {
+    const obj = err as { message?: unknown; details?: unknown; hint?: unknown; error?: unknown };
+    const base =
+      typeof obj.message === 'string' && obj.message.trim()
+        ? obj.message.trim()
+        : typeof obj.error === 'string' && obj.error.trim()
+          ? obj.error.trim()
+          : '';
+    const details =
+      typeof obj.details === 'string' && obj.details.trim() ? ` (${obj.details.trim()})` : '';
+    const hint = typeof obj.hint === 'string' && obj.hint.trim() ? ` — ${obj.hint.trim()}` : '';
+    if (base) return `${base}${details}${hint}`;
+  }
+  return fallback;
+}
+
+function dataUrlToJpegBlob(dataUrl: string): Blob | null {
+  try {
+    const parts = dataUrl.split(',');
+    if (parts.length < 2) return null;
+    const binary = atob(parts[1]);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return new Blob([bytes], { type: 'image/jpeg' });
+  } catch {
+    return null;
+  }
+}
+
 export default function SelfieCameraModal({
   open,
   modeLabel,
@@ -136,18 +170,31 @@ export default function SelfieCameraModal({
         maxTextWidth
       );
 
-      canvas.toBlob(
-        (blob) => {
-          if (!blob) return;
-          setCapturedBlob(blob);
-          const objectUrl = URL.createObjectURL(blob);
-          setCapturedPreviewUrl(objectUrl);
-          stopTracks();
-          setCameraReady(false);
-        },
-        'image/jpeg',
-        0.88
-      );
+      const finalizeBlob = (blob: Blob | null) => {
+        const resolvedBlob =
+          blob && blob.size > 0
+            ? blob.type === 'image/jpeg'
+              ? blob
+              : new Blob([blob], { type: 'image/jpeg' })
+            : dataUrlToJpegBlob(canvas.toDataURL('image/jpeg', 0.85));
+
+        if (!resolvedBlob || resolvedBlob.size === 0) {
+          setCameraError('Could not encode captured selfie image as JPEG. Please retake.');
+          return;
+        }
+
+        setCapturedBlob(resolvedBlob);
+        const objectUrl = URL.createObjectURL(resolvedBlob);
+        setCapturedPreviewUrl(objectUrl);
+        stopTracks();
+        setCameraReady(false);
+      };
+
+      if (typeof canvas.toBlob === 'function') {
+        canvas.toBlob((blob) => finalizeBlob(blob), 'image/jpeg', 0.85);
+      } else {
+        finalizeBlob(null);
+      }
     },
     [branchName, coords, employeeName, modeLabel, stopTracks]
   );
@@ -276,26 +323,50 @@ export default function SelfieCameraModal({
   };
 
   const handleConfirmUpload = async () => {
-    if (!capturedBlob) return;
+    if (!capturedBlob || capturedBlob.size === 0) {
+      setCameraError('No selfie image captured. Please capture a live photo first.');
+      return;
+    }
     setUploading(true);
     setCameraError(null);
 
     try {
+      // 1. Verify an active authenticated Supabase session exists before Storage upload
+      const {
+        data: { user: authUser },
+        error: authError,
+      } = await supabase.auth.getUser();
+
+      if (authError) {
+        throw new Error(`Authentication check failed: ${authError.message}`);
+      }
+      if (!authUser) {
+        throw new Error(
+          'Your login session has expired. Please sign in again before marking attendance.'
+        );
+      }
+
+      // 2. Ensure JPEG Blob and upload to 'attendance-selfies' under authenticated auth.uid() folder
+      const jpegBlob =
+        capturedBlob.type === 'image/jpeg'
+          ? capturedBlob
+          : new Blob([capturedBlob], { type: 'image/jpeg' });
+
       const today = new Date().toISOString().slice(0, 10);
       const actionSlug = modeLabel === 'Punch In' ? 'in' : 'out';
-      const filePath = `${userId}/${today}_${actionSlug}_${Date.now()}.jpg`;
+      const ownerFolder = authUser.id || userId;
+      const filePath = `${ownerFolder}/${today}_${actionSlug}_${Date.now()}.jpg`;
 
       const { error: uploadError } = await supabase.storage
         .from('attendance-selfies')
-        .upload(filePath, capturedBlob, {
+        .upload(filePath, jpegBlob, {
           contentType: 'image/jpeg',
           upsert: true,
         });
 
       if (uploadError) {
-        throw new Error(
-          `Selfie upload failed: ${uploadError.message}. Verify the 'attendance-selfies' bucket exists and is public.`
-        );
+        console.error('[SelfieCameraModal] Storage upload error:', uploadError);
+        throw new Error(`Selfie upload failed: ${uploadError.message}`);
       }
 
       const { data: urlData } = supabase.storage
@@ -309,9 +380,8 @@ export default function SelfieCameraModal({
       stopTracks();
       setCameraReady(false);
     } catch (err) {
-      setCameraError(
-        err instanceof Error ? err.message : 'Unable to upload attendance selfie.'
-      );
+      console.error('[SelfieCameraModal] Punch confirmation failed:', err);
+      setCameraError(extractErrorMessage(err, 'Unable to upload attendance selfie.'));
     } finally {
       setUploading(false);
     }

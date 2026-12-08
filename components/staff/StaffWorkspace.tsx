@@ -369,6 +369,13 @@ export default function StaffWorkspace({
       shifts.filter((s) => s.shift_date === today)
     );
 
+    const toReadableError = (prefix: string, err: { message?: string; details?: string | null; hint?: string | null }) => {
+      const msg = err.message || 'Unknown database error';
+      const details = err.details ? ` (${err.details})` : '';
+      const hint = err.hint ? ` — ${err.hint}` : '';
+      return new Error(`${prefix}: ${msg}${details}${hint}`);
+    };
+
     const isMissingColumnOrConstraint = (errMsg: string) => {
       const m = errMsg.toLowerCase();
       return (
@@ -408,7 +415,7 @@ export default function StaffWorkspace({
           early_minutes: 0,
           worked_minutes: 0,
           break_minutes: 0,
-          status_reason: null,
+          status_reason: '',
           approval_status: 'pending',
         },
         { onConflict: 'user_id,date' }
@@ -430,9 +437,13 @@ export default function StaffWorkspace({
             },
             { onConflict: 'user_id,date' }
           );
-          if (fallbackErr) throw fallbackErr;
+          if (fallbackErr) {
+            console.error('[StaffWorkspace] Punch In fallback error:', fallbackErr);
+            throw toReadableError('Attendance Punch-In failed', fallbackErr);
+          }
         } else {
-          throw insertErr;
+          console.error('[StaffWorkspace] Punch In error:', insertErr);
+          throw toReadableError('Attendance Punch-In failed', insertErr);
         }
       }
 
@@ -497,7 +508,7 @@ export default function StaffWorkspace({
           early_minutes: evaluation.earlyMinutes,
           worked_minutes: evaluation.workedMinutes,
           break_minutes: evaluation.breakMinutes,
-          status_reason: evaluation.statusReason || null,
+          status_reason: evaluation.statusReason || '',
         })
         .eq('id', todayLog.id);
 
@@ -517,9 +528,13 @@ export default function StaffWorkspace({
               status: compatibleStatus,
             })
             .eq('id', todayLog.id);
-          if (fallbackErr) throw fallbackErr;
+          if (fallbackErr) {
+            console.error('[StaffWorkspace] Punch Out fallback error:', fallbackErr);
+            throw toReadableError('Attendance Punch-Out failed', fallbackErr);
+          }
         } else {
-          throw updateErr;
+          console.error('[StaffWorkspace] Punch Out error:', updateErr);
+          throw toReadableError('Attendance Punch-Out failed', updateErr);
         }
       }
 
