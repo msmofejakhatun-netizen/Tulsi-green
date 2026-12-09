@@ -2819,4 +2819,8 @@ CREATE INDEX IF NOT EXISTS idx_attendance_logs_suspicious
   ON public.attendance_logs (is_location_suspicious, date DESC)
   WHERE is_location_suspicious = true;
 
+ALTER TABLE public.attendance_logs
+  ADD COLUMN IF NOT EXISTS punch_out_lat float8,
+  ADD COLUMN IF NOT EXISTS punch_out_lng float8;
+
 NOTIFY pgrst, 'reload schema';

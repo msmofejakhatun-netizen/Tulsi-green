@@ -231,8 +231,8 @@ export default function DeviceRequestsPanel({
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl font-bold text-slate-900">Device Lock &amp; Change Requests</h2>
-          <p className="text-sm text-slate-500 mt-0.5">
+          <h2 className="font-serif text-xl font-bold text-[#F5F5F0]">Device Lock &amp; Change Requests</h2>
+          <p className="text-sm text-[#9CA3AF] mt-0.5">
             Review employee device switch approvals and manage single-device attendance bindings.
           </p>
         </div>
@@ -240,7 +240,7 @@ export default function DeviceRequestsPanel({
           type="button"
           onClick={() => void loadData()}
           disabled={loading}
-          className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium transition-colors self-start sm:self-auto whitespace-nowrap"
+          className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-white/[0.08] bg-white/[0.05] hover:bg-white/[0.1] text-[#D1D5DB] text-xs font-medium transition-colors self-start sm:self-auto whitespace-nowrap"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
           <span>Refresh</span>
@@ -250,39 +250,41 @@ export default function DeviceRequestsPanel({
       {/* KPI Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div
-          className={`rounded-xl border p-4 bg-white ${
-            pendingCount > 0 ? 'border-amber-300 bg-amber-50/40' : 'border-slate-200'
+          className={`rounded-xl border p-4 shadow-[0_10px_28px_rgba(0,0,0,0.4)] ${
+            pendingCount > 0
+              ? 'border-amber-500/40 bg-amber-950/35'
+              : 'border-white/[0.08] bg-[#171717]'
           }`}
         >
           <div className="flex items-center justify-between">
-            <p className="text-xs font-medium text-slate-500">Pending Approvals</p>
+            <p className="text-xs font-medium text-[#9CA3AF]">Pending Approvals</p>
             <Clock
-              className={`w-4 h-4 ${pendingCount > 0 ? 'text-amber-600' : 'text-slate-400'}`}
+              className={`w-4 h-4 ${pendingCount > 0 ? 'text-amber-300' : 'text-[#6B7280]'}`}
             />
           </div>
-          <p className="text-2xl font-bold font-mono tabular-nums text-slate-900 mt-1.5">
+          <p className="text-2xl font-bold font-mono tabular-nums text-[#F5F5F0] mt-1.5">
             {pendingCount}
           </p>
         </div>
 
-        <div className="rounded-xl border border-slate-200 p-4 bg-white">
+        <div className="rounded-xl border border-white/[0.08] p-4 bg-[#171717] shadow-[0_10px_28px_rgba(0,0,0,0.4)]">
           <div className="flex items-center justify-between">
-            <p className="text-xs font-medium text-slate-500">Approved Switches</p>
-            <ShieldCheck className="w-4 h-4 text-[#0F5132]" />
+            <p className="text-xs font-medium text-[#9CA3AF]">Approved Switches</p>
+            <ShieldCheck className="w-4 h-4 text-[#6EE7B7]" />
           </div>
-          <p className="text-2xl font-bold font-mono tabular-nums text-slate-900 mt-1.5">
+          <p className="text-2xl font-bold font-mono tabular-nums text-[#F5F5F0] mt-1.5">
             {approvedCount}
           </p>
         </div>
 
-        <div className="rounded-xl border border-slate-200 p-4 bg-white">
+        <div className="rounded-xl border border-white/[0.08] p-4 bg-[#171717] shadow-[0_10px_28px_rgba(0,0,0,0.4)]">
           <div className="flex items-center justify-between">
-            <p className="text-xs font-medium text-slate-500">Locked Staff Devices</p>
-            <Smartphone className="w-4 h-4 text-slate-500" />
+            <p className="text-xs font-medium text-[#9CA3AF]">Locked Staff Devices</p>
+            <Smartphone className="w-4 h-4 text-[#9CA3AF]" />
           </div>
-          <p className="text-2xl font-bold font-mono tabular-nums text-slate-900 mt-1.5">
+          <p className="text-2xl font-bold font-mono tabular-nums text-[#F5F5F0] mt-1.5">
             {boundDeviceCount}
-            <span className="text-xs font-sans font-normal text-slate-400 ml-1.5">
+            <span className="text-xs font-sans font-normal text-[#6B7280] ml-1.5">
               / {trackedStaff.length} staff
             </span>
           </p>
@@ -291,30 +293,30 @@ export default function DeviceRequestsPanel({
 
       {/* Alerts */}
       {error && (
-        <div className="flex items-start gap-2.5 p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700">
+        <div className="flex items-start gap-2.5 p-3.5 rounded-xl bg-[#A31C1B]/20 border border-[#A31C1B]/45 text-xs text-[#FCA5A5]">
           <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
           <span>{error}</span>
         </div>
       )}
 
       {feedback && (
-        <div className="flex items-start gap-2.5 p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800">
-          <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600" />
+        <div className="flex items-start gap-2.5 p-3.5 rounded-xl bg-[#0F3322] border border-[#4D7C3E]/40 text-xs text-[#86EFAC]">
+          <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-[#6EE7B7]" />
           <span>{feedback}</span>
         </div>
       )}
 
       {/* View Switcher & Search */}
-      <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-4">
+      <div className="bg-[#171717] border border-white/[0.08] rounded-xl p-4 space-y-4 shadow-[0_10px_28px_rgba(0,0,0,0.4)]">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-          <div className="inline-flex p-1 bg-slate-100 rounded-lg self-start">
+          <div className="inline-flex p-1 bg-[#0D1410] border border-white/[0.06] rounded-lg self-start">
             <button
               type="button"
               onClick={() => setView('requests')}
               className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap ${
                 view === 'requests'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-[#A31C1B] text-[#F5F5F0] shadow-xs'
+                  : 'text-[#9CA3AF] hover:text-[#F5F5F0]'
               }`}
             >
               Change Requests ({pendingCount} pending)
@@ -324,8 +326,8 @@ export default function DeviceRequestsPanel({
               onClick={() => setView('devices')}
               className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap ${
                 view === 'devices'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-[#A31C1B] text-[#F5F5F0] shadow-xs'
+                  : 'text-[#9CA3AF] hover:text-[#F5F5F0]'
               }`}
             >
               Registered Devices ({trackedStaff.length})
@@ -334,7 +336,7 @@ export default function DeviceRequestsPanel({
 
           <div className="flex flex-wrap items-center gap-2">
             {view === 'requests' && (
-              <div className="inline-flex items-center gap-1 bg-slate-100 p-1 rounded-lg">
+              <div className="inline-flex items-center gap-1 bg-[#0D1410] border border-white/[0.06] p-1 rounded-lg">
                 {(['pending', 'approved', 'rejected', 'all'] as const).map((status) => (
                   <button
                     key={status}
@@ -342,8 +344,8 @@ export default function DeviceRequestsPanel({
                     onClick={() => setStatusFilter(status)}
                     className={`px-2.5 py-1 rounded-md text-xs font-medium capitalize transition-colors ${
                       statusFilter === status
-                        ? 'bg-white text-[#0F5132] font-semibold shadow-xs'
-                        : 'text-slate-600 hover:text-slate-900'
+                        ? 'bg-[#A31C1B] text-[#F5F5F0] font-semibold shadow-xs'
+                        : 'text-[#9CA3AF] hover:text-[#F5F5F0]'
                     }`}
                   >
                     {status}
@@ -353,13 +355,13 @@ export default function DeviceRequestsPanel({
             )}
 
             <div className="relative min-w-[220px] flex-1 sm:flex-initial">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <Search className="w-3.5 h-3.5 text-[#6B7280] absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search employee or device..."
-                className="w-full pl-8 pr-3 py-1.5 text-xs border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-[#15803D]"
+                className="w-full pl-8 pr-3 py-1.5 text-xs bg-[#0D1410] border border-[#F5F5F0]/14 text-[#F5F5F0] placeholder:text-[#6B7280] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#4D7C3E]/30 focus:border-[#4D7C3E]"
               />
             </div>
           </div>
@@ -367,24 +369,24 @@ export default function DeviceRequestsPanel({
 
         {/* Content */}
         {loading ? (
-          <div className="py-12 flex items-center justify-center gap-2 text-xs text-slate-500">
-            <Loader2 className="w-4 h-4 animate-spin text-[#0F5132]" />
+          <div className="py-12 flex items-center justify-center gap-2 text-xs text-[#9CA3AF]">
+            <Loader2 className="w-4 h-4 animate-spin text-[#6EE7B7]" />
             <span>Loading device records...</span>
           </div>
         ) : view === 'requests' ? (
           filteredRequests.length === 0 ? (
-            <div className="py-12 text-center border border-dashed border-slate-200 rounded-xl space-y-1.5">
-              <Smartphone className="w-8 h-8 text-slate-300 mx-auto" />
-              <p className="text-sm font-semibold text-slate-700">
+            <div className="py-12 text-center border border-dashed border-white/[0.12] rounded-xl space-y-1.5 bg-[#0D1410]/40">
+              <Smartphone className="w-8 h-8 text-[#6B7280] mx-auto" />
+              <p className="text-sm font-semibold text-[#F5F5F0]">
                 No {statusFilter === 'all' ? '' : statusFilter} device change requests
               </p>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-[#9CA3AF]">
                 When an employee attempts to sign in on a new phone or browser, their request will
                 appear here for approval.
               </p>
             </div>
           ) : (
-            <div className="divide-y divide-slate-200 border border-slate-200 rounded-xl overflow-hidden">
+            <div className="divide-y divide-white/[0.06] border border-white/[0.08] rounded-xl overflow-hidden">
               {filteredRequests.map((req) => {
                 const emp = userMap.get(req.user_id);
                 const reviewer = req.reviewed_by ? userMap.get(req.reviewed_by) : null;
@@ -393,52 +395,52 @@ export default function DeviceRequestsPanel({
                 return (
                   <div
                     key={req.id}
-                    className="p-4 bg-white flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+                    className="p-4 bg-[#171717] hover:bg-white/[0.02] transition-colors flex flex-col lg:flex-row lg:items-center justify-between gap-4"
                   >
                     <div className="space-y-1.5 min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <p className="text-sm font-bold text-slate-900">
+                        <p className="text-sm font-bold text-[#F5F5F0]">
                           {emp?.full_name || 'Unknown Employee'}
                         </p>
                         {emp?.role && (
-                          <span className="text-[11px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded bg-slate-100 text-slate-600">
+                          <span className="text-[11px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded bg-[#242424] text-[#D1D5DB] border border-white/[0.08]">
                             {emp.role}
                           </span>
                         )}
                         <span
-                          className={`text-[11px] font-semibold capitalize px-2 py-0.5 rounded ${
+                          className={`text-[11px] font-semibold capitalize px-2 py-0.5 rounded border ${
                             req.status === 'pending'
-                              ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                              ? 'bg-amber-950/75 text-amber-300 border-amber-500/35'
                               : req.status === 'approved'
-                                ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-                                : 'bg-red-50 text-red-700 border border-red-200'
+                                ? 'bg-[#0F3322] text-[#6EE7B7] border-[#4D7C3E]/40'
+                                : 'bg-[#A31C1B]/25 text-[#FCA5A5] border-[#A31C1B]/45'
                           }`}
                         >
                           {req.status}
                         </span>
                       </div>
 
-                      <p className="text-xs text-slate-500">
+                      <p className="text-xs text-[#9CA3AF]">
                         {emp?.email || '—'}
                         {emp?.phone ? ` · ${emp.phone}` : ''}
                         {emp?.branches?.name ? ` · ${emp.branches.name}` : ''}
                       </p>
 
                       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs pt-0.5">
-                        <span className="text-slate-600">
-                          <strong className="text-slate-800">Requested Device:</strong>{' '}
+                        <span className="text-[#D1D5DB]">
+                          <strong className="text-[#F5F5F0]">Requested Device:</strong>{' '}
                           {req.requested_device_label || 'New Device'}{' '}
-                          <span className="font-mono text-[11px] text-slate-400">
+                          <span className="font-mono text-[11px] text-[#6B7280]">
                             ({shortenDeviceId(req.requested_device_id)})
                           </span>
                         </span>
-                        <span className="text-slate-500">
+                        <span className="text-[#9CA3AF]">
                           Submitted {formatDateTime(req.created_at)}
                         </span>
                       </div>
 
                       {req.status !== 'pending' && (
-                        <p className="text-[11px] text-slate-500">
+                        <p className="text-[11px] text-[#9CA3AF]">
                           {req.status === 'approved' ? 'Approved' : 'Rejected'}
                           {reviewer ? ` by ${reviewer.full_name}` : ''}
                           {req.reviewed_at ? ` on ${formatDateTime(req.reviewed_at)}` : ''}
@@ -452,7 +454,7 @@ export default function DeviceRequestsPanel({
                           type="button"
                           disabled={isBusy}
                           onClick={() => void handleResolveRequest(req, true)}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0F5132] hover:bg-[#15803D] disabled:bg-slate-400 text-white text-xs font-semibold transition-colors whitespace-nowrap"
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#1F5E3B] hover:bg-[#277349] disabled:opacity-50 text-[#F5F5F0] text-xs font-semibold transition-colors whitespace-nowrap"
                         >
                           {isBusy ? (
                             <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -465,7 +467,7 @@ export default function DeviceRequestsPanel({
                           type="button"
                           disabled={isBusy}
                           onClick={() => void handleResolveRequest(req, false)}
-                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-red-200 bg-white hover:bg-red-50 disabled:opacity-50 text-red-700 text-xs font-semibold transition-colors whitespace-nowrap"
+                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[#A31C1B]/45 bg-[#A31C1B]/15 hover:bg-[#A31C1B]/25 disabled:opacity-50 text-[#FCA5A5] text-xs font-semibold transition-colors whitespace-nowrap"
                         >
                           <XCircle className="w-3.5 h-3.5" />
                           <span>Reject</span>
@@ -478,13 +480,13 @@ export default function DeviceRequestsPanel({
             </div>
           )
         ) : filteredDevices.length === 0 ? (
-          <div className="py-12 text-center border border-dashed border-slate-200 rounded-xl text-xs text-slate-500">
+          <div className="py-12 text-center border border-dashed border-white/[0.12] rounded-xl text-xs text-[#9CA3AF] bg-[#0D1410]/40">
             No matching employees found.
           </div>
         ) : (
-          <div className="overflow-x-auto border border-slate-200 rounded-xl">
+          <div className="overflow-x-auto border border-white/[0.08] rounded-xl">
             <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
+              <thead className="bg-[#0D1410] border-b border-white/[0.08] text-[#9CA3AF]">
                 <tr>
                   <th className="px-4 py-3 font-semibold">Employee</th>
                   <th className="px-4 py-3 font-semibold">Branch</th>
@@ -495,30 +497,30 @@ export default function DeviceRequestsPanel({
                   )}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200 bg-white">
+              <tbody className="divide-y divide-white/[0.06] bg-[#171717]">
                 {filteredDevices.map((emp) => {
                   const isBound = Boolean(normalizeStoredDeviceId(emp.registered_device_id));
                   const isResetting = resettingUserId === emp.id;
                   return (
-                    <tr key={emp.id} className="hover:bg-slate-50/70">
+                    <tr key={emp.id} className="hover:bg-white/[0.03] transition-colors">
                       <td className="px-4 py-3">
-                        <p className="font-semibold text-slate-900">{emp.full_name}</p>
-                        <p className="text-[11px] text-slate-500">
+                        <p className="font-semibold text-[#F5F5F0]">{emp.full_name}</p>
+                        <p className="text-[11px] text-[#9CA3AF]">
                           {emp.email}
                           {emp.phone ? ` · ${emp.phone}` : ''}
                         </p>
                       </td>
-                      <td className="px-4 py-3 text-slate-600">
+                      <td className="px-4 py-3 text-[#D1D5DB]">
                         {emp.branches?.name || 'Unassigned'}
                       </td>
                       <td className="px-4 py-3">
                         {isBound ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 font-semibold">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#0F3322] text-[#6EE7B7] border border-[#4D7C3E]/40 font-semibold">
                             <Lock className="w-3 h-3" />
                             <span>Locked</span>
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-100 text-slate-600 font-medium">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#242424] text-[#D1D5DB] border border-white/[0.08] font-medium">
                             <Unlock className="w-3 h-3" />
                             <span>Unbound</span>
                           </span>
@@ -527,15 +529,15 @@ export default function DeviceRequestsPanel({
                       <td className="px-4 py-3">
                         {isBound ? (
                           <div>
-                            <p className="font-medium text-slate-800">
+                            <p className="font-medium text-[#F5F5F0]">
                               {emp.registered_device_label?.trim() || 'Registered Device'}
                             </p>
-                            <p className="text-[11px] font-mono text-slate-400">
+                            <p className="text-[11px] font-mono text-[#6B7280]">
                               {shortenDeviceId(emp.registered_device_id)}
                             </p>
                           </div>
                         ) : (
-                          <span className="text-slate-400">Binds automatically on first login</span>
+                          <span className="text-[#6B7280]">Binds automatically on first login</span>
                         )}
                       </td>
                       {canResetDevices && (
@@ -545,7 +547,7 @@ export default function DeviceRequestsPanel({
                               type="button"
                               disabled={isResetting}
                               onClick={() => void handleResetDevice(emp)}
-                              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-50 text-slate-700 font-semibold transition-colors whitespace-nowrap"
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-white/[0.08] bg-white/[0.05] hover:bg-white/[0.1] disabled:opacity-50 text-[#D1D5DB] font-semibold transition-colors whitespace-nowrap"
                             >
                               {isResetting ? (
                                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -555,7 +557,7 @@ export default function DeviceRequestsPanel({
                               <span>Reset Device</span>
                             </button>
                           ) : (
-                            <span className="text-slate-400">—</span>
+                            <span className="text-[#6B7280]">—</span>
                           )}
                         </td>
                       )}

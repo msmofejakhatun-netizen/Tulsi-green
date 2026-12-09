@@ -91,20 +91,20 @@ export default function ApplyLeaveModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/55 backdrop-blur-sm sm:p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#06110C]/80 backdrop-blur-sm sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="apply-leave-title"
     >
-      <div className="bg-white w-full max-w-md rounded-t-3xl sm:rounded-2xl border border-slate-200 shadow-xl overflow-hidden">
-        <div className="w-10 h-1 bg-slate-200 rounded-full mx-auto mt-3 sm:hidden" />
+      <div className="bg-[#171717] w-full max-w-md rounded-t-3xl sm:rounded-2xl border border-white/[0.08] shadow-[0_12px_36px_rgba(0,0,0,0.6)] overflow-hidden">
+        <div className="w-10 h-1 bg-white/15 rounded-full mx-auto mt-3 sm:hidden" />
 
-        <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+        <div className="px-5 py-4 border-b border-white/[0.08] flex items-center justify-between">
           <div>
-            <h2 id="apply-leave-title" className="text-base font-bold text-slate-900">
+            <h2 id="apply-leave-title" className="font-serif text-base font-bold text-[#F5F5F0]">
               Apply for Leave
             </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <p className="text-xs text-[#9CA3AF] mt-0.5">
               Sent directly to your Admin / Manager for approval
             </p>
           </div>
@@ -112,7 +112,7 @@ export default function ApplyLeaveModal({
             type="button"
             onClick={onClose}
             aria-label="Close leave form"
-            className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 hover:text-slate-900 transition-colors"
+            className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-[#9CA3AF] hover:bg-white/[0.06] hover:text-[#F5F5F0] transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
@@ -122,9 +122,9 @@ export default function ApplyLeaveModal({
           {error && (
             <div
               role="alert"
-              className="flex items-start gap-2.5 p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700"
+              className="flex items-start gap-2.5 p-3 rounded-xl bg-[#A31C1B]/15 border border-[#A31C1B]/45 text-xs text-[#FCA5A5]"
             >
-              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-[#FCA5A5]" />
               <span>{error}</span>
             </div>
           )}
@@ -132,7 +132,7 @@ export default function ApplyLeaveModal({
           <div>
             <label
               htmlFor="leave-type-select"
-              className="block text-xs font-semibold text-slate-700 mb-1.5"
+              className="block text-xs font-semibold text-[#D1D5DB] mb-1.5"
             >
               Leave Type
             </label>
@@ -140,10 +140,10 @@ export default function ApplyLeaveModal({
               id="leave-type-select"
               value={leaveType}
               onChange={(e) => setLeaveType(e.target.value as LeaveType)}
-              className="w-full min-h-[44px] px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-[#15803D]"
+              className="w-full min-h-[44px] px-3.5 py-2.5 text-sm border border-[#F5F5F0]/14 rounded-xl bg-[#0D1410] text-[#F5F5F0] focus:outline-none focus:ring-2 focus:ring-[#4D7C3E]/30 focus:border-[#4D7C3E]"
             >
               {LEAVE_TYPES.map((lt) => (
-                <option key={lt.value} value={lt.value}>
+                <option key={lt.value} value={lt.value} className="bg-[#171717] text-[#F5F5F0]">
                   {lt.label}
                 </option>
               ))}
@@ -154,7 +154,7 @@ export default function ApplyLeaveModal({
             <div>
               <label
                 htmlFor="leave-start-date"
-                className="block text-xs font-semibold text-slate-700 mb-1.5"
+                className="block text-xs font-semibold text-[#D1D5DB] mb-1.5"
               >
                 Start Date
               </label>
@@ -169,14 +169,14 @@ export default function ApplyLeaveModal({
                     setEndDate(e.target.value);
                   }
                 }}
-                className="w-full min-h-[44px] px-3 py-2 text-sm font-mono tabular-nums border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-[#15803D]"
+                className="w-full min-h-[44px] px-3 py-2 text-sm font-mono tabular-nums bg-[#0D1410] text-[#F5F5F0] border border-[#F5F5F0]/14 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#4D7C3E]/30 focus:border-[#4D7C3E]"
               />
             </div>
 
             <div>
               <label
                 htmlFor="leave-end-date"
-                className="block text-xs font-semibold text-slate-700 mb-1.5"
+                className="block text-xs font-semibold text-[#D1D5DB] mb-1.5"
               >
                 End Date
               </label>
@@ -187,17 +187,17 @@ export default function ApplyLeaveModal({
                 min={startDate}
                 value={endDate}
                 onChange={(e) => setEndDate(e.target.value)}
-                className="w-full min-h-[44px] px-3 py-2 text-sm font-mono tabular-nums border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-[#15803D]"
+                className="w-full min-h-[44px] px-3 py-2 text-sm font-mono tabular-nums bg-[#0D1410] text-[#F5F5F0] border border-[#F5F5F0]/14 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#4D7C3E]/30 focus:border-[#4D7C3E]"
               />
             </div>
           </div>
 
-          <div className="flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-emerald-50/80 border border-emerald-200/70 text-xs">
-            <span className="text-emerald-900 font-medium flex items-center gap-1.5">
-              <CalendarDays className="w-3.5 h-3.5 text-[#15803D]" />
+          <div className="flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-[#0F3322]/75 border border-[#4D7C3E]/35 text-xs">
+            <span className="text-[#D1D5DB] font-medium flex items-center gap-1.5">
+              <CalendarDays className="w-3.5 h-3.5 text-[#86EFAC]" />
               Requested Duration
             </span>
-            <span className="font-mono tabular-nums font-bold text-[#0F5132]">
+            <span className="font-mono tabular-nums font-bold text-[#6EE7B7]">
               {daysCount > 0 ? `${daysCount} ${daysCount === 1 ? 'day' : 'days'}` : 'Invalid range'}
             </span>
           </div>
@@ -205,7 +205,7 @@ export default function ApplyLeaveModal({
           <div>
             <label
               htmlFor="leave-reason"
-              className="block text-xs font-semibold text-slate-700 mb-1.5"
+              className="block text-xs font-semibold text-[#D1D5DB] mb-1.5"
             >
               Reason
             </label>
@@ -216,7 +216,7 @@ export default function ApplyLeaveModal({
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               placeholder="Briefly describe the reason for leave..."
-              className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl resize-none focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-[#15803D]"
+              className="w-full px-3.5 py-2.5 text-sm bg-[#0D1410] text-[#F5F5F0] placeholder:text-[#6B7280] border border-[#F5F5F0]/14 rounded-xl resize-none focus:outline-none focus:ring-2 focus:ring-[#4D7C3E]/30 focus:border-[#4D7C3E]"
             />
           </div>
 
@@ -224,14 +224,14 @@ export default function ApplyLeaveModal({
             <button
               type="button"
               onClick={onClose}
-              className="flex-1 min-h-[46px] px-4 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+              className="flex-1 min-h-[46px] px-4 py-2.5 rounded-xl border border-white/[0.08] bg-white/[0.04] text-sm font-semibold text-[#D1D5DB] hover:bg-white/[0.08] transition-colors"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={submitting || daysCount <= 0}
-              className="flex-1 min-h-[46px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#0F5132] hover:bg-[#15803D] disabled:bg-slate-400 text-white text-sm font-semibold transition-colors"
+              className="flex-1 min-h-[46px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#A31C1B] hover:bg-[#B92423] disabled:bg-white/10 disabled:text-[#6B7280] text-[#F5F5F0] text-sm font-semibold transition-colors"
             >
               {submitting ? (
                 <>

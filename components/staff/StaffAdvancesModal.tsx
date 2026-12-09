@@ -162,16 +162,16 @@ export default function StaffAdvancesModal({
   return (
     <>
       <div
-        className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/55 backdrop-blur-sm sm:p-4"
+        className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#06110C]/80 backdrop-blur-sm sm:p-4"
         role="dialog"
         aria-modal="true"
         aria-labelledby="staff-advances-title"
       >
-        <div className="bg-white w-full max-w-md max-h-[88vh] rounded-t-3xl sm:rounded-2xl border border-slate-200 shadow-xl flex flex-col overflow-hidden">
-          <div className="w-10 h-1 bg-slate-200 rounded-full mx-auto mt-3 sm:hidden" />
+        <div className="bg-[#171717] w-full max-w-md max-h-[88vh] rounded-t-3xl sm:rounded-2xl border border-white/[0.08] shadow-[0_12px_36px_rgba(0,0,0,0.6)] flex flex-col overflow-hidden">
+          <div className="w-10 h-1 bg-white/15 rounded-full mx-auto mt-3 sm:hidden" />
 
           {/* Modal Header */}
-          <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-3 shrink-0">
+          <div className="px-5 py-4 border-b border-white/[0.08] flex items-center justify-between gap-3 shrink-0">
             <div className="flex items-center gap-2 min-w-0">
               {viewMode === 'request' && (
                 <button
@@ -181,16 +181,16 @@ export default function StaffAdvancesModal({
                     setViewMode('list');
                   }}
                   aria-label="Back to advances list"
-                  className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100"
+                  className="p-1.5 rounded-lg text-[#9CA3AF] hover:bg-white/[0.06] hover:text-[#F5F5F0]"
                 >
                   <ChevronLeft className="w-4 h-4" />
                 </button>
               )}
               <div className="min-w-0">
-                <h2 id="staff-advances-title" className="text-base font-bold text-slate-900 truncate">
+                <h2 id="staff-advances-title" className="font-serif text-base font-bold text-[#F5F5F0] truncate">
                   {viewMode === 'request' ? 'Request Salary Advance' : 'My Salary Advances'}
                 </h2>
-                <p className="text-xs text-slate-500 mt-0.5 truncate">
+                <p className="text-xs text-[#9CA3AF] mt-0.5 truncate">
                   {viewMode === 'request'
                     ? 'Submit an advance request for Admin approval'
                     : 'Current month total, proof photos & payroll deduction status'}
@@ -202,7 +202,7 @@ export default function StaffAdvancesModal({
               type="button"
               onClick={onClose}
               aria-label="Close advances modal"
-              className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 hover:text-slate-900 transition-colors shrink-0"
+              className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl text-[#9CA3AF] hover:bg-white/[0.06] hover:text-[#F5F5F0] transition-colors shrink-0"
             >
               <X className="w-5 h-5" />
             </button>
@@ -210,14 +210,14 @@ export default function StaffAdvancesModal({
 
           <div className="overflow-y-auto flex-1 p-5 space-y-4">
             {successMessage && (
-              <div className="flex items-center gap-2 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800">
-                <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
+              <div className="flex items-center gap-2 p-3 rounded-xl bg-[#0F3322] border border-[#4D7C3E]/40 text-xs text-[#6EE7B7]">
+                <CheckCircle2 className="w-4 h-4 shrink-0 text-[#86EFAC]" />
                 <span>{successMessage}</span>
               </div>
             )}
 
             {error && (
-              <div className="flex items-center gap-2 p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700">
+              <div className="flex items-center gap-2 p-3 rounded-xl bg-[#A31C1B]/15 border border-[#A31C1B]/45 text-xs text-[#FCA5A5]">
                 <AlertCircle className="w-4 h-4 shrink-0" />
                 <span>{error}</span>
               </div>
@@ -227,19 +227,19 @@ export default function StaffAdvancesModal({
               <>
                 {/* Monthly Summary Cards */}
                 <div className="grid grid-cols-2 gap-3">
-                  <div className="rounded-2xl bg-[#ECFDF5] border border-emerald-200/80 p-3.5">
-                    <p className="text-[11px] font-medium text-[#0F5132]">
+                  <div className="rounded-2xl bg-[#0F3322]/70 border border-[#4D7C3E]/35 p-3.5">
+                    <p className="text-[11px] font-medium text-[#86EFAC]">
                       Taken ({formatMonthLabel(currentMonth)})
                     </p>
-                    <p className="text-lg font-bold font-mono tabular-nums text-[#0F5132] mt-1">
+                    <p className="text-lg font-bold font-mono tabular-nums text-[#F5F5F0] mt-1">
                       {formatCurrency(summary.totalGivenThisMonth)}
                     </p>
                   </div>
-                  <div className="rounded-2xl bg-slate-50 border border-slate-200 p-3.5">
-                    <p className="text-[11px] font-medium text-slate-500">
+                  <div className="rounded-2xl bg-[#0D1410] border border-white/[0.08] p-3.5">
+                    <p className="text-[11px] font-medium text-[#9CA3AF]">
                       Pending Deduction
                     </p>
-                    <p className="text-lg font-bold font-mono tabular-nums text-slate-900 mt-1">
+                    <p className="text-lg font-bold font-mono tabular-nums text-[#F5F5F0] mt-1">
                       {formatCurrency(summary.pendingDeduction)}
                     </p>
                   </div>
@@ -253,7 +253,7 @@ export default function StaffAdvancesModal({
                     setSuccessMessage(null);
                     setViewMode('request');
                   }}
-                  className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#0F5132] hover:bg-[#15803D] text-white text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors"
+                  className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#A31C1B] hover:bg-[#B92423] text-[#F5F5F0] text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors"
                 >
                   <Plus className="w-4 h-4" />
                   <span>Request Advance</span>
@@ -261,10 +261,10 @@ export default function StaffAdvancesModal({
 
                 {/* Past Advances List */}
                 {advances.length === 0 ? (
-                  <div className="py-10 text-center space-y-2 border border-dashed border-slate-200 rounded-2xl">
-                    <Banknote className="w-8 h-8 text-slate-300 mx-auto" />
-                    <p className="text-sm font-semibold text-slate-700">No advance history yet</p>
-                    <p className="text-xs text-slate-500 px-6 leading-relaxed">
+                  <div className="py-10 text-center space-y-2 border border-dashed border-white/[0.12] rounded-2xl bg-[#0D1410]/60">
+                    <Banknote className="w-8 h-8 text-[#6B7280] mx-auto" />
+                    <p className="text-sm font-semibold text-[#F5F5F0]">No advance history yet</p>
+                    <p className="text-xs text-[#9CA3AF] px-6 leading-relaxed">
                       Advances given by your manager or requested here will show up with photo
                       proof and payroll deduction tracking.
                     </p>
@@ -279,14 +279,14 @@ export default function StaffAdvancesModal({
                       return (
                         <div
                           key={adv.id}
-                          className="rounded-2xl border border-slate-200 bg-white p-3.5 space-y-2.5"
+                          className="rounded-2xl border border-white/[0.08] bg-[#0D1410] p-3.5 space-y-2.5"
                         >
                           <div className="flex items-start justify-between gap-2">
                             <div>
-                              <p className="text-base font-bold font-mono tabular-nums text-slate-900">
+                              <p className="text-base font-bold font-mono tabular-nums text-[#F5F5F0]">
                                 {formatCurrency(Number(adv.amount || 0))}
                               </p>
-                              <p className="text-[11px] font-mono text-slate-500 mt-0.5">
+                              <p className="text-[11px] font-mono text-[#9CA3AF] mt-0.5">
                                 {formatAdvanceDate(adv.advance_date)} · Deduct:{' '}
                                 {formatMonthLabel(adv.deduct_month)}
                               </p>
@@ -299,10 +299,10 @@ export default function StaffAdvancesModal({
                           </div>
 
                           {adv.reason && (
-                            <p className="text-xs text-slate-600 leading-relaxed">{adv.reason}</p>
+                            <p className="text-xs text-[#D1D5DB] leading-relaxed">{adv.reason}</p>
                           )}
 
-                          <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
+                          <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/[0.06]">
                             <span
                               className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${modeClass}`}
                             >
@@ -313,13 +313,13 @@ export default function StaffAdvancesModal({
                               <button
                                 type="button"
                                 onClick={() => setViewingAdvance(adv)}
-                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-[#0F5132] text-xs font-semibold transition-colors"
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#0F3322] hover:bg-[#1F5E3B] border border-[#4D7C3E]/35 text-[#86EFAC] text-xs font-semibold transition-colors"
                               >
                                 <Eye className="w-3.5 h-3.5" />
                                 <span>View Photo Proof</span>
                               </button>
                             ) : (
-                              <span className="text-[11px] text-slate-400">No photo attached</span>
+                              <span className="text-[11px] text-[#6B7280]">No photo attached</span>
                             )}
                           </div>
                         </div>
@@ -332,7 +332,7 @@ export default function StaffAdvancesModal({
               <form onSubmit={handleSubmitRequest} className="space-y-4">
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                    <label className="block text-xs font-medium text-[#D1D5DB] mb-1">
                       Amount Needed (₹)
                     </label>
                     <input
@@ -343,20 +343,20 @@ export default function StaffAdvancesModal({
                       value={amountInput}
                       onChange={(e) => setAmountInput(e.target.value)}
                       placeholder="e.g. 2000"
-                      className="w-full px-3 py-2 text-sm font-mono border border-slate-200 rounded-xl"
+                      className="w-full px-3 py-2 text-sm font-mono bg-[#0D1410] text-[#F5F5F0] placeholder:text-[#6B7280] border border-[#F5F5F0]/14 rounded-xl focus:outline-none focus:border-[#4D7C3E]"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                    <label className="block text-xs font-medium text-[#D1D5DB] mb-1">
                       Preferred Mode
                     </label>
                     <select
                       value={paymentMode}
                       onChange={(e) => setPaymentMode(e.target.value as AdvancePaymentMode)}
-                      className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white"
+                      className="w-full px-3 py-2 text-sm border border-[#F5F5F0]/14 rounded-xl bg-[#0D1410] text-[#F5F5F0] focus:outline-none focus:border-[#4D7C3E]"
                     >
                       {ADVANCE_PAYMENT_MODES.map((m) => (
-                        <option key={m} value={m}>
+                        <option key={m} value={m} className="bg-[#171717] text-[#F5F5F0]">
                           {m}
                         </option>
                       ))}
@@ -365,7 +365,7 @@ export default function StaffAdvancesModal({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="block text-xs font-medium text-[#D1D5DB] mb-1">
                     Salary Deduction Month
                   </label>
                   <input
@@ -373,12 +373,12 @@ export default function StaffAdvancesModal({
                     required
                     value={deductMonth}
                     onChange={(e) => setDeductMonth(e.target.value)}
-                    className="w-full px-3 py-2 text-sm font-mono border border-slate-200 rounded-xl"
+                    className="w-full px-3 py-2 text-sm font-mono bg-[#0D1410] text-[#F5F5F0] border border-[#F5F5F0]/14 rounded-xl focus:outline-none focus:border-[#4D7C3E]"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="block text-xs font-medium text-[#D1D5DB] mb-1">
                     Reason / Note
                   </label>
                   <textarea
@@ -387,7 +387,7 @@ export default function StaffAdvancesModal({
                     value={reason}
                     onChange={(e) => setReason(e.target.value)}
                     placeholder="Briefly explain why you need this salary advance..."
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl resize-none"
+                    className="w-full px-3 py-2 text-sm bg-[#0D1410] text-[#F5F5F0] placeholder:text-[#6B7280] border border-[#F5F5F0]/14 rounded-xl resize-none focus:outline-none focus:border-[#4D7C3E]"
                   />
                 </div>
 
@@ -405,14 +405,14 @@ export default function StaffAdvancesModal({
                   <button
                     type="button"
                     onClick={() => setViewMode('list')}
-                    className="flex-1 min-h-[44px] px-4 py-2 rounded-xl border border-slate-200 text-slate-700 text-xs font-semibold hover:bg-slate-50"
+                    className="flex-1 min-h-[44px] px-4 py-2 rounded-xl border border-white/[0.08] bg-white/[0.04] text-[#D1D5DB] text-xs font-semibold hover:bg-white/[0.08]"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="flex-1 min-h-[44px] px-4 py-2 rounded-xl bg-[#0F5132] hover:bg-[#15803D] disabled:bg-slate-400 text-white text-xs font-semibold inline-flex items-center justify-center gap-2"
+                    className="flex-1 min-h-[44px] px-4 py-2 rounded-xl bg-[#A31C1B] hover:bg-[#B92423] disabled:bg-white/10 disabled:text-[#6B7280] text-[#F5F5F0] text-xs font-semibold inline-flex items-center justify-center gap-2"
                   >
                     {submitting ? (
                       <>

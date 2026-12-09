@@ -670,35 +670,48 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-4 sm:p-6">
-      <div className="w-full max-w-md bg-white border border-slate-200 rounded-2xl shadow-sm p-6 sm:p-8 space-y-6">
+    <div className="min-h-screen bg-[#06110C] flex flex-col items-center justify-center p-4 sm:p-6 relative overflow-hidden">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -top-28 -left-24 w-72 h-72 rounded-full bg-[#4D7C3E]/12 blur-3xl"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -bottom-28 -right-24 w-72 h-72 rounded-full bg-[#A31C1B]/12 blur-3xl"
+      />
+
+      <div className="relative w-full max-w-md bg-[#171717] border border-white/[0.08] rounded-2xl shadow-[0_16px_48px_rgba(0,0,0,0.55)] p-6 sm:p-8 space-y-6">
         {/* Brand Header */}
-        <div className="text-center space-y-2.5">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src="/assets/aistudio/1000392896-removebg-preview_e41dcb37.png"
-            alt="Tulsi Greens"
-            className="h-14 w-auto mx-auto object-contain"
-          />
-          <h1 className="sr-only">Tulsi Greens</h1>
-          <p className="text-xs text-slate-500">
+        <div className="text-center space-y-3">
+          <div className="inline-flex items-center justify-center rounded-2xl bg-[#F5F5F0] px-4 py-2 shadow-md ring-1 ring-white/15">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/assets/aistudio/1000392896-removebg-preview_e41dcb37.png"
+              alt="Tulsi Greens"
+              className="h-12 w-auto object-contain"
+            />
+          </div>
+          <h1 className="font-serif text-xl font-semibold text-[#F5F5F0] tracking-tight">
+            Workforce Sign In
+          </h1>
+          <p className="text-xs text-[#9CA3AF]">
             Sign in quickly with a 6-digit SMS OTP on your registered mobile number
           </p>
         </div>
 
         {/* Missing Env Configuration Notice */}
         {!isSupabaseConfigured && (
-          <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-2">
-            <p className="font-semibold">Supabase Connection Required</p>
-            <p className="text-amber-800 leading-relaxed">
-              Set <code className="font-mono">VITE_SUPABASE_URL</code> and{' '}
-              <code className="font-mono">VITE_SUPABASE_ANON_KEY</code> in your environment
+          <div className="p-3.5 rounded-xl bg-amber-950/50 border border-amber-500/30 text-xs text-amber-200 space-y-2">
+            <p className="font-semibold text-amber-100">Supabase Connection Required</p>
+            <p className="text-amber-200/85 leading-relaxed">
+              Set <code className="font-mono text-[#F5F5F0]">VITE_SUPABASE_URL</code> and{' '}
+              <code className="font-mono text-[#F5F5F0]">VITE_SUPABASE_ANON_KEY</code> in your environment
               secrets, then run the SQL migration.
             </p>
             <button
               type="button"
               onClick={() => setSetupOpen(true)}
-              className="inline-flex items-center gap-1.5 font-semibold text-[#0F5132] hover:underline"
+              className="inline-flex items-center gap-1.5 font-semibold text-[#86EFAC] hover:underline"
             >
               <Database className="w-3.5 h-3.5" />
               <span>View SQL, OTP &amp; Storage Setup</span>
@@ -707,13 +720,13 @@ export default function LoginPage() {
         )}
 
         {isSupabaseConfigured && !isFirebaseConfigured && (
-          <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-1">
-            <p className="font-semibold">Firebase Phone Auth Setup Needed</p>
-            <p className="text-amber-800 leading-relaxed">
-              Configure <code className="font-mono">NEXT_PUBLIC_FIREBASE_API_KEY</code>,{' '}
-              <code className="font-mono">NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN</code>,{' '}
-              <code className="font-mono">NEXT_PUBLIC_FIREBASE_PROJECT_ID</code>, and{' '}
-              <code className="font-mono">NEXT_PUBLIC_FIREBASE_APP_ID</code> to enable SMS OTP.
+          <div className="p-3.5 rounded-xl bg-amber-950/50 border border-amber-500/30 text-xs text-amber-200 space-y-1">
+            <p className="font-semibold text-amber-100">Firebase Phone Auth Setup Needed</p>
+            <p className="text-amber-200/85 leading-relaxed">
+              Configure <code className="font-mono text-[#F5F5F0]">NEXT_PUBLIC_FIREBASE_API_KEY</code>,{' '}
+              <code className="font-mono text-[#F5F5F0]">NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN</code>,{' '}
+              <code className="font-mono text-[#F5F5F0]">NEXT_PUBLIC_FIREBASE_PROJECT_ID</code>, and{' '}
+              <code className="font-mono text-[#F5F5F0]">NEXT_PUBLIC_FIREBASE_APP_ID</code> to enable SMS OTP.
             </p>
           </div>
         )}
@@ -722,16 +735,16 @@ export default function LoginPage() {
         {error && (
           <div
             role="alert"
-            className="flex items-start gap-2.5 p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700"
+            className="flex items-start gap-2.5 p-3.5 rounded-xl bg-[#A31C1B]/15 border border-[#A31C1B]/45 text-xs text-[#FCA5A5]"
           >
-            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-[#F87171]" />
             <span>{error}</span>
           </div>
         )}
 
         {infoMessage && (
-          <div className="flex items-start gap-2.5 p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800">
-            <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600" />
+          <div className="flex items-start gap-2.5 p-3.5 rounded-xl bg-[#0D261B] border border-[#4D7C3E]/45 text-xs text-[#86EFAC]">
+            <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-[#4D7C3E]" />
             <span>{infoMessage}</span>
           </div>
         )}
@@ -750,7 +763,7 @@ export default function LoginPage() {
             <div>
               <label
                 htmlFor="otp-phone"
-                className="block text-xs font-semibold text-slate-700 mb-1.5"
+                className="block text-xs font-semibold text-[#F5F5F0]/90 mb-1.5"
               >
                 Registered Mobile Number
               </label>
@@ -759,10 +772,10 @@ export default function LoginPage() {
                   aria-label="Country code"
                   value={countryCode}
                   onChange={(e) => setCountryCode(e.target.value)}
-                  className="px-2.5 py-2.5 text-xs font-mono font-medium border border-slate-200 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-[#15803D]"
+                  className="px-2.5 py-2.5 text-xs font-mono font-medium border border-[#F5F5F0]/14 rounded-xl bg-[#0D1410] text-[#F5F5F0] focus:outline-none focus:ring-2 focus:ring-[#A31C1B]/35 focus:border-[#A31C1B]"
                 >
                   {COUNTRY_CODES.map((c) => (
-                    <option key={c.code} value={c.code}>
+                    <option key={c.code} value={c.code} className="bg-[#171717] text-[#F5F5F0]">
                       {c.label}
                     </option>
                   ))}
@@ -775,7 +788,7 @@ export default function LoginPage() {
                   value={phoneInput}
                   onChange={(e) => setPhoneInput(e.target.value)}
                   placeholder="9876543210"
-                  className="flex-1 px-3.5 py-2.5 text-sm font-mono tabular-nums border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-[#15803D]"
+                  className="flex-1 px-3.5 py-2.5 text-sm font-mono tabular-nums border border-[#F5F5F0]/14 rounded-xl bg-[#0D1410] text-[#F5F5F0] placeholder:text-[#9CA3AF]/60 focus:outline-none focus:ring-2 focus:ring-[#A31C1B]/35 focus:border-[#A31C1B]"
                 />
               </div>
             </div>
@@ -783,7 +796,7 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={submitting}
-              className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-[#0F5132] hover:bg-[#15803D] disabled:bg-slate-400 text-white text-sm font-semibold transition-colors shadow-xs"
+              className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-[#A31C1B] hover:bg-[#B92423] disabled:bg-neutral-700 text-[#F5F5F0] text-sm font-semibold transition-colors shadow-sm"
             >
               {submitting ? (
                 <>
@@ -812,18 +825,18 @@ export default function LoginPage() {
                   setInfoMessage(null);
                   setDeviceLock(null);
                 }}
-                className="inline-flex items-center gap-1 text-slate-600 hover:text-slate-900 font-medium"
+                className="inline-flex items-center gap-1 text-[#9CA3AF] hover:text-[#F5F5F0] font-medium transition-colors"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
                 <span>Change number</span>
               </button>
-              <span className="font-mono tabular-nums text-slate-500">
+              <span className="font-mono tabular-nums text-[#9CA3AF]">
                 {getNormalizedE164Phone()}
               </span>
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-2 text-center">
+              <label className="block text-xs font-semibold text-[#F5F5F0]/90 mb-2 text-center">
                 Enter 6-Digit SMS OTP
               </label>
               <div className="grid grid-cols-6 gap-2">
@@ -841,7 +854,7 @@ export default function LoginPage() {
                     value={digit}
                     onChange={(e) => handleOtpDigitChange(index, e.target.value)}
                     onKeyDown={(e) => handleOtpKeyDown(index, e)}
-                    className="h-12 text-center text-lg font-bold font-mono tabular-nums border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600/25 focus:border-[#15803D]"
+                    className="h-12 text-center text-lg font-bold font-mono tabular-nums border border-[#F5F5F0]/14 rounded-xl bg-[#0D1410] text-[#F5F5F0] focus:outline-none focus:ring-2 focus:ring-[#A31C1B]/35 focus:border-[#A31C1B]"
                   />
                 ))}
               </div>
@@ -850,7 +863,7 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={submitting}
-              className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-[#0F5132] hover:bg-[#15803D] disabled:bg-slate-400 text-white text-sm font-semibold transition-colors shadow-xs"
+              className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-[#A31C1B] hover:bg-[#B92423] disabled:bg-neutral-700 text-[#F5F5F0] text-sm font-semibold transition-colors shadow-sm"
             >
               {submitting ? (
                 <>
@@ -864,7 +877,7 @@ export default function LoginPage() {
 
             <div className="text-center text-xs">
               {resendSeconds > 0 ? (
-                <span className="text-slate-500 font-mono tabular-nums">
+                <span className="text-[#9CA3AF] font-mono tabular-nums">
                   Resend SMS OTP in {resendSeconds}s
                 </span>
               ) : (
@@ -872,7 +885,7 @@ export default function LoginPage() {
                   type="button"
                   disabled={submitting}
                   onClick={() => void handleSendSmsOtp()}
-                  className="font-semibold text-[#0F5132] hover:underline"
+                  className="font-semibold text-[#FCA5A5] hover:text-[#F5F5F0] hover:underline"
                 >
                   Resend SMS OTP
                 </button>
@@ -884,22 +897,22 @@ export default function LoginPage() {
         {/* Invisible Firebase reCAPTCHA Mount Point */}
         <div id="recaptcha-container" ref={recaptchaContainerRef} />
 
-        <div className="pt-3 border-t border-slate-100 text-center space-y-2">
+        <div className="pt-4 border-t border-[#F5F5F0]/14 text-center space-y-2.5">
           <Link
             href="/signup"
-            className="inline-flex items-center justify-center w-full min-h-[40px] px-4 py-2 rounded-xl border border-emerald-200 bg-emerald-50/70 hover:bg-emerald-100/70 text-xs font-semibold text-[#0F5132] transition-colors"
+            className="inline-flex items-center justify-center w-full min-h-[42px] px-4 py-2 rounded-xl border border-[#4D7C3E]/40 bg-[#0D261B] hover:bg-[#143828] text-xs font-semibold text-[#F5F5F0] transition-colors"
           >
             New Employee? Register &amp; Upload KYC
           </Link>
-          <p className="text-[11px] text-slate-400">
+          <p className="text-[11px] text-[#9CA3AF]">
             Self-registered accounts require Admin KYC approval before activation.
           </p>
-          <div className="pt-1 flex items-center justify-center gap-3 text-[11px] text-slate-400">
-            <Link href="/privacy-policy" className="hover:text-slate-700 hover:underline">
+          <div className="pt-1 flex items-center justify-center gap-3 text-[11px] text-[#9CA3AF]">
+            <Link href="/privacy-policy" className="hover:text-[#F5F5F0] hover:underline">
               Privacy Policy
             </Link>
             <span>·</span>
-            <Link href="/terms-and-conditions" className="hover:text-slate-700 hover:underline">
+            <Link href="/terms-and-conditions" className="hover:text-[#F5F5F0] hover:underline">
               Terms &amp; Conditions
             </Link>
           </div>

@@ -271,19 +271,19 @@ export default function AuthGuard({
 
   if (authError || !profile) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
-        <div className="max-w-md w-full bg-white border border-slate-200 rounded-xl p-6 text-center space-y-4">
-          <div className="w-11 h-11 rounded-full bg-red-50 text-red-600 flex items-center justify-center mx-auto">
+      <div className="min-h-screen bg-[#06110C] flex items-center justify-center p-6">
+        <div className="max-w-md w-full bg-[#171717] border border-white/[0.08] rounded-2xl p-6 text-center space-y-4 shadow-[0_12px_36px_rgba(0,0,0,0.5)]">
+          <div className="w-11 h-11 rounded-full bg-[#A31C1B]/20 border border-[#A31C1B]/45 text-[#FCA5A5] flex items-center justify-center mx-auto">
             <AlertCircle className="w-6 h-6" />
           </div>
-          <h1 className="text-lg font-semibold text-slate-900">Access Verification Failed</h1>
-          <p className="text-sm text-slate-600">
+          <h1 className="font-serif text-lg font-semibold text-[#F5F5F0]">Access Verification Failed</h1>
+          <p className="text-sm text-[#9CA3AF]">
             {authError || 'Unable to verify your workspace permissions.'}
           </p>
           <button
             type="button"
             onClick={handleSignOut}
-            className="w-full py-2.5 px-4 rounded-lg bg-[#0F5132] hover:bg-[#15803D] text-white text-sm font-medium transition-colors"
+            className="w-full py-2.5 px-4 rounded-xl bg-[#A31C1B] hover:bg-[#B92423] text-[#F5F5F0] text-sm font-semibold transition-colors"
           >
             Return to Login
           </button>

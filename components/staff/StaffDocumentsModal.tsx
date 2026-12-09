@@ -86,23 +86,23 @@ export default function StaffDocumentsModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/55 backdrop-blur-sm sm:p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#06110C]/80 backdrop-blur-sm sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="doc-vault-title"
     >
-      <div className="bg-white w-full max-w-md rounded-t-3xl sm:rounded-2xl border border-slate-200 shadow-xl overflow-hidden max-h-[88vh] flex flex-col">
+      <div className="bg-[#171717] w-full max-w-md rounded-t-3xl sm:rounded-2xl border border-white/[0.08] shadow-[0_12px_36px_rgba(0,0,0,0.6)] overflow-hidden max-h-[88vh] flex flex-col">
         {/* Header */}
-        <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between shrink-0">
+        <div className="px-5 py-4 border-b border-white/[0.08] flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-emerald-50 text-[#0F5132] flex items-center justify-center">
+            <div className="w-9 h-9 rounded-xl bg-[#0F3322] border border-[#4D7C3E]/35 text-[#86EFAC] flex items-center justify-center">
               <FolderOpen className="w-4 h-4" />
             </div>
             <div>
-              <h2 id="doc-vault-title" className="text-sm font-bold text-slate-900">
+              <h2 id="doc-vault-title" className="font-serif text-sm font-bold text-[#F5F5F0]">
                 My Document Vault
               </h2>
-              <p className="text-[11px] text-slate-500">
+              <p className="text-[11px] text-[#9CA3AF]">
                 KYC proofs, ID photo &amp; HR uploaded records
               </p>
             </div>
@@ -111,7 +111,7 @@ export default function StaffDocumentsModal({
             type="button"
             onClick={onClose}
             aria-label="Close document vault"
-            className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100"
+            className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl text-[#9CA3AF] hover:bg-white/[0.06] hover:text-[#F5F5F0]"
           >
             <X className="w-5 h-5" />
           </button>
@@ -120,43 +120,43 @@ export default function StaffDocumentsModal({
         {/* Scrollable Content */}
         <div className="p-4 space-y-4 overflow-y-auto">
           {error && (
-            <div className="flex items-start gap-2 p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700">
+            <div className="flex items-start gap-2 p-3 rounded-xl bg-[#A31C1B]/15 border border-[#A31C1B]/45 text-xs text-[#FCA5A5]">
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
               <span>{error}</span>
             </div>
           )}
 
           {success && (
-            <div className="flex items-start gap-2 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800">
-              <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600" />
+            <div className="flex items-start gap-2 p-3 rounded-xl bg-[#0F3322] border border-[#4D7C3E]/40 text-xs text-[#6EE7B7]">
+              <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-[#86EFAC]" />
               <span>{success}</span>
             </div>
           )}
 
           {/* Upload New Document Box */}
-          <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
-            <p className="text-xs font-bold text-slate-800">Upload Missing KYC Document</p>
+          <div className="p-3.5 rounded-2xl bg-[#0D1410] border border-white/[0.08] space-y-2.5">
+            <p className="text-xs font-bold text-[#F5F5F0]">Upload Missing KYC Document</p>
             <div className="grid grid-cols-2 gap-2">
               <select
                 value={docType}
                 onChange={(e) => setDocType(e.target.value as EmployeeDocType)}
-                className="px-2.5 py-2 text-xs border border-slate-200 rounded-xl bg-white"
+                className="px-2.5 py-2 text-xs border border-[#F5F5F0]/14 rounded-xl bg-[#171717] text-[#F5F5F0] focus:outline-none focus:border-[#4D7C3E]"
               >
-                <option value="aadhaar">Aadhaar / ID</option>
-                <option value="pan">PAN Card</option>
-                <option value="resume">Resume / Cert.</option>
-                <option value="photo">Profile Photo</option>
-                <option value="other">Other Document</option>
+                <option value="aadhaar" className="bg-[#171717] text-[#F5F5F0]">Aadhaar / ID</option>
+                <option value="pan" className="bg-[#171717] text-[#F5F5F0]">PAN Card</option>
+                <option value="resume" className="bg-[#171717] text-[#F5F5F0]">Resume / Cert.</option>
+                <option value="photo" className="bg-[#171717] text-[#F5F5F0]">Profile Photo</option>
+                <option value="other" className="bg-[#171717] text-[#F5F5F0]">Other Document</option>
               </select>
               <input
                 type="text"
                 value={docNumber}
                 onChange={(e) => setDocNumber(e.target.value)}
                 placeholder="ID / Ref No."
-                className="px-2.5 py-2 text-xs font-mono border border-slate-200 rounded-xl bg-white"
+                className="px-2.5 py-2 text-xs font-mono border border-[#F5F5F0]/14 rounded-xl bg-[#171717] text-[#F5F5F0] placeholder:text-[#6B7280] focus:outline-none focus:border-[#4D7C3E]"
               />
             </div>
-            <label className="w-full min-h-[42px] px-3.5 py-2 rounded-xl bg-[#0F5132] hover:bg-[#15803D] text-white text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors">
+            <label className="w-full min-h-[42px] px-3.5 py-2 rounded-xl bg-[#A31C1B] hover:bg-[#B92423] text-[#F5F5F0] text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors">
               {uploading ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
@@ -184,10 +184,10 @@ export default function StaffDocumentsModal({
 
           {/* Documents List */}
           {documents.length === 0 ? (
-            <div className="p-8 text-center space-y-2 border border-dashed border-slate-200 rounded-2xl">
-              <FileText className="w-8 h-8 text-slate-300 mx-auto" />
-              <p className="text-sm font-semibold text-slate-700">No documents in your vault yet</p>
-              <p className="text-xs text-slate-500">
+            <div className="p-8 text-center space-y-2 border border-dashed border-white/[0.12] rounded-2xl bg-[#0D1410]/60">
+              <FileText className="w-8 h-8 text-[#6B7280] mx-auto" />
+              <p className="text-sm font-semibold text-[#F5F5F0]">No documents in your vault yet</p>
+              <p className="text-xs text-[#9CA3AF]">
                 Upload your Aadhaar, PAN, or Resume above for HR verification.
               </p>
             </div>
@@ -198,19 +198,19 @@ export default function StaffDocumentsModal({
                 return (
                   <div
                     key={doc.id}
-                    className="p-3.5 rounded-2xl border border-slate-200 bg-white flex items-center justify-between gap-3"
+                    className="p-3.5 rounded-2xl border border-white/[0.08] bg-[#0D1410] flex items-center justify-between gap-3"
                   >
                     <div className="min-w-0 space-y-0.5">
-                      <p className="text-xs font-bold text-slate-900 truncate">
+                      <p className="text-xs font-bold text-[#F5F5F0] truncate">
                         {DOC_TYPE_LABELS[doc.doc_type] || doc.doc_type}
                       </p>
-                      <p className="text-[11px] text-slate-500 truncate">
+                      <p className="text-[11px] text-[#9CA3AF] truncate">
                         {doc.doc_number ? `${doc.doc_number} · ` : ''}
                         {doc.file_name || 'Uploaded File'}
                       </p>
                       <p
                         className={`inline-flex items-center gap-1 text-[11px] font-semibold ${
-                          doc.verified_by_admin ? 'text-emerald-700' : 'text-amber-700'
+                          doc.verified_by_admin ? 'text-[#6EE7B7]' : 'text-amber-300'
                         }`}
                       >
                         {doc.verified_by_admin ? (
@@ -232,7 +232,7 @@ export default function StaffDocumentsModal({
                         href={signedUrl}
                         target="_blank"
                         rel="noreferrer"
-                        className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold inline-flex items-center gap-1.5 shrink-0"
+                        className="min-h-[38px] px-3 py-1.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.08] text-[#F5F5F0] text-xs font-semibold inline-flex items-center gap-1.5 shrink-0"
                       >
                         <ExternalLink className="w-3.5 h-3.5" />
                         <span>View</span>

@@ -86,22 +86,22 @@ export default function HRLetterModal({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-slate-900/60 backdrop-blur-sm p-3 sm:p-6 overflow-y-auto print-letter-portal"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-[#06110C]/85 backdrop-blur-sm p-3 sm:p-6 overflow-y-auto print-letter-portal"
       role="dialog"
       aria-modal="true"
       aria-labelledby="hr-letter-modal-title"
     >
-      <div className="bg-white border border-slate-200 rounded-xl w-full max-w-[820px] shadow-xl my-2 print-only-letter">
+      <div className="bg-white border border-white/[0.12] rounded-2xl w-full max-w-[820px] shadow-[0_16px_44px_rgba(0,0,0,0.65)] my-2 overflow-hidden print-only-letter">
         {/* Top Action Bar (hidden in print) */}
-        <div className="flex items-center justify-between px-5 sm:px-6 py-4 border-b border-slate-200 no-print sticky top-0 bg-white rounded-t-xl z-10">
+        <div className="flex items-center justify-between px-5 sm:px-6 py-4 border-b border-white/[0.08] no-print sticky top-0 bg-[#171717] rounded-t-2xl z-10">
           <div className="min-w-0">
             <h2
               id="hr-letter-modal-title"
-              className="text-sm sm:text-base font-bold text-slate-900 truncate"
+              className="font-serif text-sm sm:text-base font-bold text-[#F5F5F0] truncate"
             >
               {letterTitle}
             </h2>
-            <p className="text-xs text-slate-500 font-mono tabular-nums">
+            <p className="text-xs text-[#9CA3AF] font-mono tabular-nums">
               Ref: {data.reference_no} · Issued {formatReadableDate(letter.issue_date)}
             </p>
           </div>
@@ -109,7 +109,7 @@ export default function HRLetterModal({
             <button
               type="button"
               onClick={() => void handlePrint()}
-              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-[#166534] hover:bg-[#15803D] text-white text-xs font-semibold transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-[#A31C1B] hover:bg-[#B92423] text-[#F5F5F0] text-xs font-semibold transition-colors whitespace-nowrap"
             >
               <Printer className="w-4 h-4" />
               <span>Download PDF / Print</span>
@@ -117,7 +117,7 @@ export default function HRLetterModal({
             <button
               type="button"
               onClick={onClose}
-              className="p-2 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors"
+              className="p-2 rounded-lg text-[#9CA3AF] hover:text-[#F5F5F0] hover:bg-white/[0.08] transition-colors"
               aria-label="Close letter preview"
             >
               <X className="w-5 h-5" />

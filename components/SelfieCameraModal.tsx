@@ -396,19 +396,19 @@ export default function SelfieCameraModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-sm p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#06110C]/85 backdrop-blur-sm p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="selfie-modal-title"
     >
-      <div className="bg-white border border-slate-200 rounded-2xl w-full max-w-md overflow-hidden shadow-2xl">
-        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200">
+      <div className="bg-[#171717] border border-white/[0.08] rounded-2xl w-full max-w-md overflow-hidden shadow-[0_16px_44px_rgba(0,0,0,0.65)]">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-white/[0.08]">
           <div>
-            <h2 id="selfie-modal-title" className="text-base font-semibold text-slate-900">
+            <h2 id="selfie-modal-title" className="font-serif text-base font-semibold text-[#F5F5F0]">
               Live Selfie Verification — {modeLabel}
             </h2>
-            <p className="text-xs text-slate-500 mt-0.5 inline-flex items-center gap-1">
-              <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+            <p className="text-xs text-[#9CA3AF] mt-0.5 inline-flex items-center gap-1">
+              <ShieldCheck className="w-3.5 h-3.5 text-[#86EFAC] shrink-0" />
               <span>Live camera only · Timestamp, Branch &amp; GPS watermarked</span>
             </p>
           </div>
@@ -419,7 +419,7 @@ export default function SelfieCameraModal({
               setCameraReady(false);
               onClose();
             }}
-            className="p-2 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors"
+            className="p-2 rounded-lg text-[#9CA3AF] hover:text-[#F5F5F0] hover:bg-white/[0.06] transition-colors"
             aria-label="Cancel selfie capture"
           >
             <X className="w-5 h-5" />
@@ -428,13 +428,13 @@ export default function SelfieCameraModal({
 
         <div className="p-5 space-y-4">
           {cameraError && (
-            <div className="flex items-start gap-2.5 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">
+            <div className="flex items-start gap-2.5 p-3 rounded-xl bg-[#A31C1B]/15 border border-[#A31C1B]/45 text-xs text-[#FCA5A5]">
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
               <span>{cameraError}</span>
             </div>
           )}
 
-          <div className="relative aspect-square w-full rounded-xl overflow-hidden bg-slate-900 border border-slate-200">
+          <div className="relative aspect-square w-full rounded-xl overflow-hidden bg-[#06110C] border border-white/[0.08]">
             {capturedPreviewUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img
@@ -453,28 +453,28 @@ export default function SelfieCameraModal({
                   className="w-full h-full object-cover scale-x-[-1]"
                 />
                 {!cameraReady && !cameraError && !useMobileCaptureFallback && (
-                  <div className="absolute inset-0 flex flex-col items-center justify-center text-white/80 gap-2">
+                  <div className="absolute inset-0 flex flex-col items-center justify-center text-[#F5F5F0]/80 gap-2">
                     <Loader2 className="w-6 h-6 animate-spin" />
                     <span className="text-xs">Starting front camera...</span>
                   </div>
                 )}
                 {useMobileCaptureFallback && !cameraReady && (
-                  <div className="absolute inset-0 flex flex-col items-center justify-center text-white/90 gap-3 p-6 text-center">
-                    <Camera className="w-9 h-9 text-emerald-400" />
-                    <p className="text-xs leading-relaxed text-slate-200">
+                  <div className="absolute inset-0 flex flex-col items-center justify-center text-[#F5F5F0]/90 gap-3 p-6 text-center">
+                    <Camera className="w-9 h-9 text-[#86EFAC]" />
+                    <p className="text-xs leading-relaxed text-[#D1D5DB]">
                       Tap below to open your front camera directly. Gallery uploads are disabled.
                     </p>
                   </div>
                 )}
                 {cameraReady && (
-                  <div className="absolute inset-x-0 bottom-0 p-3 bg-gradient-to-t from-slate-950/95 via-slate-950/75 to-transparent text-white space-y-0.5">
+                  <div className="absolute inset-x-0 bottom-0 p-3 bg-gradient-to-t from-[#06110C]/95 via-[#06110C]/75 to-transparent text-[#F5F5F0] space-y-0.5">
                     <p className="text-xs font-semibold truncate">
                       {employeeName} · {modeLabel}
                     </p>
-                    <p className="text-[11px] font-mono tabular-nums text-slate-200">
+                    <p className="text-[11px] font-mono tabular-nums text-[#D1D5DB]">
                       {liveTime}
                     </p>
-                    <p className="text-[11px] font-mono tabular-nums text-emerald-300 flex items-center gap-1">
+                    <p className="text-[11px] font-mono tabular-nums text-[#86EFAC] flex items-center gap-1">
                       <MapPin className="w-3 h-3 shrink-0" />
                       <span className="truncate">
                         {coords
@@ -507,7 +507,7 @@ export default function SelfieCameraModal({
                 <button
                   type="button"
                   onClick={() => nativeCameraInputRef.current?.click()}
-                  className="w-full min-h-[46px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#0F5132] hover:bg-[#15803D] text-white text-sm font-semibold transition-colors"
+                  className="w-full min-h-[46px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#1F5E3B] hover:bg-[#277349] border border-[#4D7C3E]/40 text-[#F5F5F0] text-sm font-semibold transition-colors"
                 >
                   <Camera className="w-4 h-4" />
                   <span>Open Front Camera</span>
@@ -517,7 +517,7 @@ export default function SelfieCameraModal({
                   type="button"
                   onClick={handleTakePhoto}
                   disabled={!cameraReady}
-                  className="w-full min-h-[46px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#0F5132] hover:bg-[#15803D] disabled:bg-slate-300 text-white text-sm font-semibold transition-colors"
+                  className="w-full min-h-[46px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#1F5E3B] hover:bg-[#277349] border border-[#4D7C3E]/40 disabled:bg-white/10 disabled:border-transparent disabled:text-[#6B7280] text-[#F5F5F0] text-sm font-semibold transition-colors"
                 >
                   <Camera className="w-4 h-4" />
                   <span>Capture Live Selfie</span>
@@ -529,7 +529,7 @@ export default function SelfieCameraModal({
                   type="button"
                   onClick={handleRetake}
                   disabled={uploading}
-                  className="flex-1 min-h-[46px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-sm font-medium transition-colors"
+                  className="flex-1 min-h-[46px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-white/[0.08] bg-white/[0.04] hover:bg-white/[0.08] text-[#D1D5DB] text-sm font-medium transition-colors"
                 >
                   <RotateCcw className="w-4 h-4" />
                   <span>Retake</span>
@@ -538,7 +538,7 @@ export default function SelfieCameraModal({
                   type="button"
                   onClick={handleConfirmUpload}
                   disabled={uploading}
-                  className="flex-1 min-h-[46px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#0F5132] hover:bg-[#15803D] disabled:bg-slate-400 text-white text-sm font-semibold transition-colors"
+                  className="flex-1 min-h-[46px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#A31C1B] hover:bg-[#B92423] disabled:bg-white/10 disabled:text-[#6B7280] text-[#F5F5F0] text-sm font-semibold transition-colors"
                 >
                   {uploading ? (
                     <>

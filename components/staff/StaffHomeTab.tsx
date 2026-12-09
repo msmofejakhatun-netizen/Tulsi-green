@@ -109,28 +109,28 @@ function EmptyActivityIllustration() {
       aria-hidden="true"
       className="mx-auto"
     >
-      <circle cx="56" cy="48" r="38" fill="#EBF4FC" />
+      <circle cx="56" cy="48" r="38" fill="#0D261B" />
       <rect
         x="32"
         y="16"
         width="48"
         height="64"
         rx="10"
-        fill="#FFFFFF"
-        stroke="#CBD5E1"
+        fill="#171717"
+        stroke="#2E3B33"
         strokeWidth="2"
       />
-      <rect x="44" y="11" width="24" height="10" rx="5" fill="#1577C7" />
-      <circle cx="43" cy="36" r="3.5" fill="#DBEAFE" stroke="#1577C7" strokeWidth="1.5" />
-      <rect x="51" y="34" width="20" height="4" rx="2" fill="#CBD5E1" />
-      <circle cx="43" cy="50" r="3.5" fill="#DBEAFE" stroke="#1577C7" strokeWidth="1.5" />
-      <rect x="51" y="48" width="16" height="4" rx="2" fill="#CBD5E1" />
-      <circle cx="43" cy="64" r="3.5" fill="#DBEAFE" stroke="#1577C7" strokeWidth="1.5" />
-      <rect x="51" y="62" width="18" height="4" rx="2" fill="#E2E8F0" />
-      <circle cx="78" cy="66" r="11" fill="#1577C7" />
+      <rect x="44" y="11" width="24" height="10" rx="5" fill="#4D7C3E" />
+      <circle cx="43" cy="36" r="3.5" fill="#0D261B" stroke="#86EFAC" strokeWidth="1.5" />
+      <rect x="51" y="34" width="20" height="4" rx="2" fill="#2E3B33" />
+      <circle cx="43" cy="50" r="3.5" fill="#0D261B" stroke="#86EFAC" strokeWidth="1.5" />
+      <rect x="51" y="48" width="16" height="4" rx="2" fill="#2E3B33" />
+      <circle cx="43" cy="64" r="3.5" fill="#0D261B" stroke="#86EFAC" strokeWidth="1.5" />
+      <rect x="51" y="62" width="18" height="4" rx="2" fill="#26312A" />
+      <circle cx="78" cy="66" r="11" fill="#A31C1B" />
       <path
         d="M73.5 66L76.5 69L82.5 63"
-        stroke="#FFFFFF"
+        stroke="#F5F5F0"
         strokeWidth="2.2"
         strokeLinecap="round"
         strokeLinejoin="round"
@@ -241,25 +241,27 @@ export default function StaffHomeTab({
 
   return (
     <div className="space-y-4 pb-6">
-      {/* Light Ice-Blue Top Header Strip */}
-      <header className="bg-[#EBF4FC] px-5 pt-4 pb-7 rounded-b-3xl space-y-2.5">
+      {/* Deep Forest Top Header Strip */}
+      <header className="bg-gradient-to-b from-[#0D261B] to-[#06110C] border-b border-white/[0.06] px-5 pt-4 pb-8 rounded-b-3xl space-y-3">
         <div className="flex items-center justify-between gap-3">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src="/assets/aistudio/1000392896-removebg-preview_e41dcb37.png"
-            alt="Tulsi Greens"
-            className="h-7 w-auto object-contain"
-          />
+          <div className="inline-flex items-center justify-center rounded-xl bg-[#F5F5F0] px-2.5 py-1 shadow-sm ring-1 ring-white/15">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/assets/aistudio/1000392896-removebg-preview_e41dcb37.png"
+              alt="Tulsi Greens"
+              className="h-6 w-auto object-contain"
+            />
+          </div>
 
           <button
             type="button"
             onClick={() => onNavigateTab('announcements')}
             aria-label="Open notifications and announcements"
-            className="relative w-11 h-11 rounded-full bg-white border border-[#1577C7]/25 text-slate-700 hover:bg-[#1577C7]/5 active:scale-95 flex items-center justify-center shrink-0 transition-all shadow-2xs"
+            className="relative w-11 h-11 rounded-full bg-[#171717] border border-white/[0.1] text-[#F5F5F0] hover:bg-white/[0.08] active:scale-95 flex items-center justify-center shrink-0 transition-all shadow-md"
           >
-            <Bell className="w-5 h-5 text-[#1577C7]" />
+            <Bell className="w-5 h-5 text-[#F5F5F0]" />
             {announcements.length > 0 && (
-              <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#1577C7] text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
+              <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#A31C1B] text-[#F5F5F0] text-[10px] font-bold flex items-center justify-center tabular-nums shadow-sm">
                 {announcements.length > 9 ? '9+' : announcements.length}
               </span>
             )}
@@ -267,14 +269,14 @@ export default function StaffHomeTab({
         </div>
 
         <div className="min-w-0">
-          <p className="text-xs font-medium text-slate-500">Welcome back</p>
-          <h1 className="text-lg font-bold text-slate-900 uppercase tracking-wide truncate mt-0.5">
+          <p className="text-xs font-medium text-[#9CA3AF]">Welcome back</p>
+          <h1 className="font-serif text-xl font-semibold text-[#F5F5F0] tracking-tight truncate mt-0.5">
             {profile.full_name}
           </h1>
         </div>
       </header>
 
-      <div className="px-4 space-y-4 -mt-6">
+      <div className="px-4 md:px-6 space-y-4 -mt-6">
         {/* Centered Date Selector Pill */}
         <div className="relative flex flex-col items-center">
           <button
@@ -282,36 +284,36 @@ export default function StaffHomeTab({
             onClick={() => setDateMenuOpen((prev) => !prev)}
             aria-expanded={dateMenuOpen}
             aria-label="Select attendance date"
-            className="bg-white rounded-full shadow-sm border border-slate-200/80 px-4 py-2.5 min-h-[44px] inline-flex items-center gap-2.5 text-slate-800 hover:border-[#1577C7]/40 transition-colors"
+            className="bg-[#171717] rounded-full shadow-[0_8px_24px_rgba(0,0,0,0.45)] border border-[#F5F5F0]/14 px-4 py-2.5 min-h-[44px] inline-flex items-center gap-2.5 text-[#F5F5F0] hover:border-[#4D7C3E]/60 transition-colors"
           >
-            <CalendarDays className="w-4 h-4 text-[#1577C7] shrink-0" />
+            <CalendarDays className="w-4 h-4 text-[#86EFAC] shrink-0" />
             <span className="text-xs font-semibold tabular-nums whitespace-nowrap">
               {formattedPill}
             </span>
             <ChevronDown
-              className={`w-4 h-4 text-slate-400 transition-transform ${
+              className={`w-4 h-4 text-[#9CA3AF] transition-transform ${
                 dateMenuOpen ? 'rotate-180' : ''
               }`}
             />
           </button>
 
           {dateMenuOpen && (
-            <div className="mt-2 w-full max-w-xs bg-white rounded-2xl border border-slate-200 shadow-lg p-3.5 space-y-3 z-30">
+            <div className="mt-2 w-full max-w-xs bg-[#171717] rounded-2xl border border-white/[0.1] shadow-[0_16px_40px_rgba(0,0,0,0.65)] p-3.5 space-y-3 z-30">
               <div className="flex items-center justify-between gap-2">
                 <button
                   type="button"
                   onClick={() => onSelectDate(addDaysToDateString(selectedDate, -1))}
                   aria-label="Previous day"
-                  className="w-9 h-9 rounded-full bg-[#EBF4FC] text-[#1577C7] hover:bg-[#dcebfa] flex items-center justify-center transition-colors"
+                  className="w-9 h-9 rounded-full bg-[#0D261B] border border-[#4D7C3E]/35 text-[#86EFAC] hover:bg-[#143728] flex items-center justify-center transition-colors"
                 >
                   <ChevronLeft className="w-4 h-4" />
                 </button>
-                <span className="text-xs font-semibold text-slate-700">Jump to Date</span>
+                <span className="text-xs font-semibold text-[#F5F5F0]">Jump to Date</span>
                 <button
                   type="button"
                   onClick={() => onSelectDate(addDaysToDateString(selectedDate, 1))}
                   aria-label="Next day"
-                  className="w-9 h-9 rounded-full bg-[#EBF4FC] text-[#1577C7] hover:bg-[#dcebfa] flex items-center justify-center transition-colors"
+                  className="w-9 h-9 rounded-full bg-[#0D261B] border border-[#4D7C3E]/35 text-[#86EFAC] hover:bg-[#143728] flex items-center justify-center transition-colors"
                 >
                   <ChevronRight className="w-4 h-4" />
                 </button>
@@ -327,7 +329,7 @@ export default function StaffHomeTab({
                   }
                 }}
                 aria-label="Pick a specific date"
-                className="w-full min-h-[42px] px-3 py-2 text-xs font-mono tabular-nums border border-slate-200 rounded-xl bg-slate-50 text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#1577C7]/25 focus:border-[#1577C7]"
+                className="w-full min-h-[42px] px-3 py-2 text-xs font-mono tabular-nums border border-[#F5F5F0]/14 rounded-xl bg-[#0D1410] text-[#F5F5F0] focus:outline-none focus:ring-2 focus:ring-[#4D7C3E]/35 focus:border-[#4D7C3E]"
               />
 
               <div className="grid grid-cols-2 gap-2">
@@ -339,8 +341,8 @@ export default function StaffHomeTab({
                   }}
                   className={`min-h-[38px] rounded-xl text-xs font-semibold transition-colors ${
                     isSelectedToday
-                      ? 'bg-[#1577C7] text-white'
-                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200/70'
+                      ? 'bg-[#A31C1B] text-[#F5F5F0]'
+                      : 'bg-white/[0.06] text-[#D1D5DB] hover:bg-white/[0.1]'
                   }`}
                 >
                   Today
@@ -353,8 +355,8 @@ export default function StaffHomeTab({
                   }}
                   className={`min-h-[38px] rounded-xl text-xs font-semibold transition-colors ${
                     selectedDate === addDaysToDateString(todayStr, -1)
-                      ? 'bg-[#1577C7] text-white'
-                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200/70'
+                      ? 'bg-[#A31C1B] text-[#F5F5F0]'
+                      : 'bg-white/[0.06] text-[#D1D5DB] hover:bg-white/[0.1]'
                   }`}
                 >
                   Yesterday
@@ -364,26 +366,34 @@ export default function StaffHomeTab({
           )}
         </div>
 
-        {/* Hero Working Hours Card */}
-        <section className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#1989D8] to-[#0E68B3] p-5 text-white shadow-md shadow-[#0E68B3]/20 space-y-5">
-          {/* Concentric Circle Overlay (Top-Right) */}
+        {/* Responsive 2-Column Grid on Tablet Landscape */}
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
+          <div className="md:col-span-6 lg:col-span-5 space-y-4">
+        {/* Hero Working Hours Card — Deep Forest to Charcoal Gradient with Botanical & Crimson Glows */}
+        <section className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#0D261B] via-[#06110C] to-[#171717] border border-[#4D7C3E]/30 p-5 text-[#F5F5F0] shadow-[0_16px_40px_rgba(0,0,0,0.55)] space-y-5">
+          {/* Concentric Circle Overlay (Top-Right) & Subtle Ambient Glows */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -top-12 -right-12 w-44 h-44 rounded-full border-[18px] border-white/10"
+            className="pointer-events-none absolute -top-12 -right-12 w-44 h-44 rounded-full border-[18px] border-[#4D7C3E]/12"
           />
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -top-4 -right-4 w-24 h-24 rounded-full border-[10px] border-white/10"
+            className="pointer-events-none absolute -top-4 -right-4 w-24 h-24 rounded-full border-[10px] border-[#A31C1B]/18"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -bottom-16 -left-16 w-44 h-44 rounded-full bg-[#4D7C3E]/12 blur-2xl"
           />
 
           {/* Top Label */}
           <div className="relative flex items-center justify-between gap-2">
-            <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-wider uppercase text-white/90">
+            <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-wider uppercase text-[#86EFAC]">
               <Timer className="w-3.5 h-3.5" />
               <span>WORKING HOURS</span>
             </div>
             {isLiveSession && (
-              <span className="text-[11px] font-semibold text-white/90 tabular-nums">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#A31C1B]/25 border border-[#A31C1B]/50 text-[11px] font-semibold text-[#FCA5A5] tabular-nums">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#FCA5A5]" />
                 Active Shift
               </span>
             )}
@@ -392,17 +402,17 @@ export default function StaffHomeTab({
           {/* Large Live/Daily Timer Row */}
           <div className="relative flex items-end justify-between gap-3">
             <div className="flex items-baseline">
-              <span className="text-[40px] leading-none font-bold tabular-nums tracking-tight text-white">
+              <span className="font-mono text-[40px] leading-none font-bold tabular-nums tracking-tight text-[#F5F5F0]">
                 {loading ? '--:--' : workedDuration.hm}
               </span>
-              <span className="text-lg font-semibold tabular-nums text-white/75 ml-0.5">
+              <span className="font-mono text-lg font-semibold tabular-nums text-[#9CA3AF] ml-0.5">
                 {loading ? ':--' : workedDuration.sec}
               </span>
             </div>
 
             <div className="flex items-center gap-1.5 pb-1 text-right">
-              <TrendingUp className="w-4 h-4 text-sky-200 shrink-0" />
-              <span className="text-xs font-medium text-white/90 leading-tight">
+              <TrendingUp className="w-4 h-4 text-[#86EFAC] shrink-0" />
+              <span className="text-xs font-medium text-[#9CA3AF] leading-tight">
                 {isSelectedToday ? 'Hours worked today' : 'Hours worked'}
               </span>
             </div>
@@ -410,12 +420,12 @@ export default function StaffHomeTab({
 
           {/* Configured Duty Hours Progress Bar */}
           <div className="relative space-y-1.5">
-            <div className="flex items-center justify-between text-[11px] text-white/90">
+            <div className="flex items-center justify-between text-[11px] text-[#9CA3AF]">
               <span className="font-medium tabular-nums">
                 Target: {formatHoursCompact(rules.half_day_hours)} Half ·{' '}
                 {formatHoursCompact(rules.full_day_hours)} Full
               </span>
-              <span className="font-semibold text-white tabular-nums">
+              <span className="font-semibold text-[#F5F5F0] tabular-nums">
                 {hasPunchedIn
                   ? workedMinutesFloat >= fullDayMinutesTarget
                     ? 'Full Day Met'
@@ -425,50 +435,50 @@ export default function StaffHomeTab({
                   : '0%'}
               </span>
             </div>
-            <div className="relative h-2 rounded-full bg-white/20 overflow-hidden">
+            <div className="relative h-2 rounded-full bg-white/[0.1] overflow-hidden">
               <div
                 className={`h-full rounded-full transition-all duration-500 ${
                   workedMinutesFloat >= fullDayMinutesTarget
-                    ? 'bg-emerald-300'
+                    ? 'bg-[#4D7C3E]'
                     : workedMinutesFloat >= halfDayMinutesTarget
-                      ? 'bg-amber-300'
-                      : 'bg-white'
+                      ? 'bg-amber-400'
+                      : 'bg-[#A31C1B]'
                 }`}
                 style={{ width: `${hasPunchedIn ? targetProgressPercent : 0}%` }}
               />
               <span
                 aria-hidden="true"
                 title={`Half Day (${formatHoursCompact(rules.half_day_hours)})`}
-                className="absolute top-0 bottom-0 w-0.5 bg-white/70"
+                className="absolute top-0 bottom-0 w-0.5 bg-[#F5F5F0]/70"
                 style={{ left: `${halfDayMarkerPercent}%` }}
               />
             </div>
           </div>
 
           {/* Frosted Metric Rows */}
-          <div className="relative space-y-2.5 pt-3 border-t border-white/15">
+          <div className="relative space-y-2.5 pt-3 border-t border-[#F5F5F0]/14">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-9 h-9 rounded-lg bg-white/15 flex items-center justify-center shrink-0">
-                  <Coffee className="w-4 h-4 text-white" />
+                <div className="w-9 h-9 rounded-lg bg-white/[0.06] border border-white/[0.08] flex items-center justify-center shrink-0">
+                  <Coffee className="w-4 h-4 text-[#86EFAC]" />
                 </div>
-                <span className="text-xs font-medium text-white/90 truncate">
+                <span className="text-xs font-medium text-[#9CA3AF] truncate">
                   Total Break Time
                 </span>
               </div>
-              <span className="text-xs font-bold tabular-nums text-white shrink-0">
+              <span className="text-xs font-bold font-mono tabular-nums text-[#F5F5F0] shrink-0">
                 {formatBreakMinutes(breakMinutes)}
               </span>
             </div>
 
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-9 h-9 rounded-lg bg-white/15 flex items-center justify-center shrink-0">
-                  <Clock className="w-4 h-4 text-white" />
+                <div className="w-9 h-9 rounded-lg bg-white/[0.06] border border-white/[0.08] flex items-center justify-center shrink-0">
+                  <Clock className="w-4 h-4 text-[#86EFAC]" />
                 </div>
-                <span className="text-xs font-medium text-white/90 truncate">Shift Timing</span>
+                <span className="text-xs font-medium text-[#9CA3AF] truncate">Shift Timing</span>
               </div>
-              <span className="text-xs font-bold text-white text-right truncate max-w-[55%]">
+              <span className="text-xs font-bold text-[#F5F5F0] text-right truncate max-w-[55%]">
                 {shiftTimingLabel}
               </span>
             </div>
@@ -476,10 +486,10 @@ export default function StaffHomeTab({
         </section>
 
         {/* Quick Punch Action Card */}
-        <section className="bg-white rounded-2xl border border-slate-200/70 shadow-[0_2px_10px_rgba(15,23,42,0.04)] p-4 space-y-3">
+        <section className="bg-[#171717] rounded-2xl border border-white/[0.08] shadow-[0_10px_28px_rgba(0,0,0,0.4)] p-4 space-y-3">
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">
-              <p className="text-sm font-bold text-slate-900">
+              <p className="text-sm font-bold text-[#F5F5F0]">
                 {!isSelectedToday
                   ? 'Daily Attendance'
                   : !hasPunchedIn
@@ -490,8 +500,8 @@ export default function StaffHomeTab({
                         ? 'Split Shift Logged'
                         : 'Shift Completed'}
               </p>
-              <p className="text-xs text-slate-500 flex items-center gap-1 mt-0.5 truncate">
-                <MapPin className="w-3.5 h-3.5 text-[#1577C7] shrink-0" />
+              <p className="text-xs text-[#9CA3AF] flex items-center gap-1 mt-0.5 truncate">
+                <MapPin className="w-3.5 h-3.5 text-[#86EFAC] shrink-0" />
                 <span className="truncate">
                   {profile.branches
                     ? `${profile.branches.name} · ${
@@ -508,7 +518,7 @@ export default function StaffHomeTab({
               <button
                 type="button"
                 onClick={() => onSelectDate(todayStr)}
-                className="min-h-[44px] px-4 py-2 rounded-xl bg-[#EBF4FC] hover:bg-[#dcebfa] text-[#1577C7] text-xs font-bold transition-colors whitespace-nowrap shrink-0"
+                className="min-h-[44px] px-4 py-2 rounded-xl bg-[#0D261B] hover:bg-[#143728] border border-[#4D7C3E]/40 text-[#86EFAC] text-xs font-bold transition-colors whitespace-nowrap shrink-0"
               >
                 Go to Today
               </button>
@@ -517,7 +527,7 @@ export default function StaffHomeTab({
                 type="button"
                 disabled={busyAction}
                 onClick={() => onPunchAction('Punch In')}
-                className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#1577C7] hover:bg-[#0E68B3] active:scale-[0.98] disabled:bg-slate-400 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm transition-all whitespace-nowrap shrink-0"
+                className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#1F5E3B] hover:bg-[#277349] border border-[#4D7C3E]/50 active:scale-[0.98] disabled:bg-white/15 text-[#F5F5F0] text-xs font-bold inline-flex items-center gap-1.5 shadow-md shadow-black/30 transition-all whitespace-nowrap shrink-0"
               >
                 {busyAction ? (
                   <>
@@ -536,7 +546,7 @@ export default function StaffHomeTab({
                 type="button"
                 disabled={busyAction}
                 onClick={() => onPunchAction('Punch Out')}
-                className="min-h-[44px] px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 active:scale-[0.98] disabled:bg-slate-400 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm transition-all whitespace-nowrap shrink-0"
+                className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#A31C1B] hover:bg-[#B92423] active:scale-[0.98] disabled:bg-white/15 text-[#F5F5F0] text-xs font-bold inline-flex items-center gap-1.5 shadow-md shadow-[#A31C1B]/30 transition-all whitespace-nowrap shrink-0"
               >
                 {busyAction ? (
                   <>
@@ -551,24 +561,26 @@ export default function StaffHomeTab({
                 )}
               </button>
             ) : (
-              <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 shrink-0">
+              <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#86EFAC] shrink-0">
                 <CheckCircle2 className="w-4 h-4" />
                 <span>Done</span>
               </span>
             )}
           </div>
         </section>
+          </div>
 
+          <div className="md:col-span-6 lg:col-span-7 space-y-4">
         {/* Activity / Punch Timeline Section */}
-        <section className="bg-white rounded-2xl border border-slate-200/70 shadow-[0_2px_10px_rgba(15,23,42,0.04)] p-4 space-y-3">
+        <section className="bg-[#171717] rounded-2xl border border-white/[0.08] shadow-[0_10px_28px_rgba(0,0,0,0.4)] p-4 space-y-3">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-sm font-bold text-slate-900">
+            <h2 className="font-serif text-base font-semibold text-[#F5F5F0]">
               {isSelectedToday ? "Today's Activity" : 'Daily Activity'}
             </h2>
             <button
               type="button"
               onClick={() => onNavigateTab('calendar')}
-              className="text-xs font-semibold text-[#1577C7] hover:underline whitespace-nowrap"
+              className="text-xs font-semibold text-[#86EFAC] hover:underline whitespace-nowrap"
             >
               View Calendar
             </button>
@@ -581,21 +593,21 @@ export default function StaffHomeTab({
                 <div className="space-y-2">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span
-                      className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                      className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
                         evaluatedLog.isInvalid || evaluatedLog.attendanceStatus === 'absent'
-                          ? 'bg-rose-100 text-rose-700'
+                          ? 'bg-[#A31C1B]/25 text-[#FCA5A5] border-[#A31C1B]/45'
                           : evaluatedLog.attendanceStatus === 'half_day'
-                            ? 'bg-amber-100 text-amber-800'
+                            ? 'bg-amber-950/75 text-amber-300 border-amber-500/35'
                             : evaluatedLog.isActiveShift
-                              ? 'bg-sky-100 text-[#0E68B3]'
-                              : 'bg-emerald-100 text-emerald-800'
+                              ? 'bg-sky-950/70 text-sky-300 border-sky-500/30'
+                              : 'bg-[#0F3322] text-[#6EE7B7] border-[#4D7C3E]/40'
                       }`}
                     >
                       {evaluatedLog.displayLabel}
                     </span>
 
                     {evaluatedLog.isLate && (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-orange-100 text-orange-800 text-[11px] font-semibold">
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-orange-950/80 border border-orange-500/35 text-orange-300 text-[11px] font-semibold">
                         <Clock className="w-3 h-3" />
                         <span>
                           Late
@@ -607,7 +619,7 @@ export default function StaffHomeTab({
                     )}
 
                     {evaluatedLog.isEarly && (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[11px] font-semibold">
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-950/80 border border-amber-500/35 text-amber-300 text-[11px] font-semibold">
                         <Clock className="w-3 h-3" />
                         <span>
                           Early
@@ -620,8 +632,8 @@ export default function StaffHomeTab({
                   </div>
 
                   {evaluatedLog.statusReason && (
-                    <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-rose-50 border border-rose-200/80 text-[11px] font-medium text-rose-700">
-                      <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-rose-600" />
+                    <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-[#A31C1B]/15 border border-[#A31C1B]/45 text-[11px] font-medium text-[#FCA5A5]">
+                      <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-[#FCA5A5]" />
                       <span>{evaluatedLog.statusReason}</span>
                     </div>
                   )}
@@ -629,15 +641,15 @@ export default function StaffHomeTab({
               )}
 
               {/* Punch Timeline */}
-              <div className="divide-y divide-slate-100">
+              <div className="divide-y divide-white/[0.08]">
                 <div className="py-2.5 first:pt-0 flex items-center justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-9 h-9 rounded-xl bg-[#DCFCE7] text-[#15803D] flex items-center justify-center shrink-0">
+                    <div className="w-9 h-9 rounded-xl bg-[#0F3322] border border-[#4D7C3E]/35 text-[#6EE7B7] flex items-center justify-center shrink-0">
                       <LogIn className="w-4 h-4" />
                     </div>
                     <div className="min-w-0">
-                      <p className="text-xs font-bold text-slate-900">Punch In</p>
-                      <p className="text-[11px] text-slate-500 truncate">
+                      <p className="text-xs font-bold text-[#F5F5F0]">Punch In</p>
+                      <p className="text-[11px] text-[#9CA3AF] truncate">
                         {selectedLog.branches?.name || profile.branches?.name || 'Assigned Branch'}
                         {' · '}
                         {evaluatedLog?.isLate
@@ -646,7 +658,7 @@ export default function StaffHomeTab({
                       </p>
                     </div>
                   </div>
-                  <span className="text-xs font-bold font-mono tabular-nums text-slate-900 shrink-0">
+                  <span className="text-xs font-bold font-mono tabular-nums text-[#F5F5F0] shrink-0">
                     {formatClockTime(selectedLog.punch_in_time)}
                   </span>
                 </div>
@@ -654,12 +666,12 @@ export default function StaffHomeTab({
                 {selectedLog.punch_out_time && (
                   <div className="py-2.5 last:pb-0 flex items-center justify-between gap-3">
                     <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-9 h-9 rounded-xl bg-[#FEE2E2] text-[#DC2626] flex items-center justify-center shrink-0">
+                      <div className="w-9 h-9 rounded-xl bg-[#A31C1B]/25 border border-[#A31C1B]/45 text-[#FCA5A5] flex items-center justify-center shrink-0">
                         <LogOutIcon className="w-4 h-4" />
                       </div>
                       <div className="min-w-0">
-                        <p className="text-xs font-bold text-slate-900">Punch Out</p>
-                        <p className="text-[11px] text-slate-500 capitalize">
+                        <p className="text-xs font-bold text-[#F5F5F0]">Punch Out</p>
+                        <p className="text-[11px] text-[#9CA3AF] capitalize">
                           {evaluatedLog && evaluatedLog.workedMinutes > 0
                             ? `Net ${formatMinutesAsDuration(evaluatedLog.workedMinutes)} · `
                             : ''}
@@ -667,7 +679,7 @@ export default function StaffHomeTab({
                         </p>
                       </div>
                     </div>
-                    <span className="text-xs font-bold font-mono tabular-nums text-slate-900 shrink-0">
+                    <span className="text-xs font-bold font-mono tabular-nums text-[#F5F5F0] shrink-0">
                       {formatClockTime(selectedLog.punch_out_time)}
                     </span>
                   </div>
@@ -677,8 +689,10 @@ export default function StaffHomeTab({
               {/* Verification Proof Buttons */}
               {(selectedLog.punch_in_selfie_url ||
                 selectedLog.punch_out_selfie_url ||
-                (selectedLog.punch_in_lat !== null && selectedLog.punch_in_lng !== null)) && (
-                <div className="flex flex-wrap items-center gap-2 pt-2.5 border-t border-slate-100">
+                (selectedLog.punch_in_lat !== null && selectedLog.punch_in_lng !== null) ||
+                (typeof selectedLog.punch_out_lat === 'number' &&
+                  typeof selectedLog.punch_out_lng === 'number')) && (
+                <div className="flex flex-wrap items-center gap-2 pt-2.5 border-t border-white/[0.08]">
                   {selectedLog.punch_in_selfie_url && (
                     <button
                       type="button"
@@ -688,7 +702,7 @@ export default function StaffHomeTab({
                           label: `Punch-In Selfie · ${formattedPill}`,
                         })
                       }
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#F4F7FA] hover:bg-[#EBF4FC] text-xs font-semibold text-slate-700 hover:text-[#1577C7] transition-colors"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0D1410] border border-white/[0.08] hover:border-[#4D7C3E]/50 text-xs font-semibold text-[#D1D5DB] hover:text-[#86EFAC] transition-colors"
                     >
                       <Camera className="w-3.5 h-3.5" />
                       <span>In Selfie</span>
@@ -703,7 +717,7 @@ export default function StaffHomeTab({
                           label: `Punch-Out Selfie · ${formattedPill}`,
                         })
                       }
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#F4F7FA] hover:bg-[#EBF4FC] text-xs font-semibold text-slate-700 hover:text-[#1577C7] transition-colors"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0D1410] border border-white/[0.08] hover:border-[#4D7C3E]/50 text-xs font-semibold text-[#D1D5DB] hover:text-[#86EFAC] transition-colors"
                     >
                       <Camera className="w-3.5 h-3.5" />
                       <span>Out Selfie</span>
@@ -714,13 +728,34 @@ export default function StaffHomeTab({
                       href={getGoogleMapsUrl(selectedLog.punch_in_lat, selectedLog.punch_in_lng)}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#F4F7FA] hover:bg-[#EBF4FC] text-xs font-semibold text-slate-700 hover:text-[#1577C7] transition-colors ml-auto"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0D1410] border border-white/[0.08] hover:border-[#4D7C3E]/50 text-xs font-semibold text-[#D1D5DB] hover:text-[#86EFAC] transition-colors"
                     >
                       <MapPin className="w-3.5 h-3.5" />
-                      <span>GPS Location</span>
+                      <span>
+                        {typeof selectedLog.punch_out_lat === 'number' &&
+                        typeof selectedLog.punch_out_lng === 'number'
+                          ? 'In GPS'
+                          : 'GPS Location'}
+                      </span>
                       <ExternalLink className="w-3 h-3" />
                     </a>
                   )}
+                  {typeof selectedLog.punch_out_lat === 'number' &&
+                    typeof selectedLog.punch_out_lng === 'number' && (
+                      <a
+                        href={getGoogleMapsUrl(
+                          selectedLog.punch_out_lat,
+                          selectedLog.punch_out_lng
+                        )}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0D1410] border border-white/[0.08] hover:border-[#4D7C3E]/50 text-xs font-semibold text-[#D1D5DB] hover:text-[#86EFAC] transition-colors"
+                      >
+                        <MapPin className="w-3.5 h-3.5" />
+                        <span>Out GPS</span>
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                    )}
                 </div>
               )}
             </div>
@@ -728,10 +763,10 @@ export default function StaffHomeTab({
             <div className="py-5 text-center space-y-3">
               <EmptyActivityIllustration />
               <div className="space-y-1">
-                <p className="text-sm font-semibold text-slate-800">
+                <p className="text-sm font-semibold text-[#F5F5F0]">
                   No activity in this range — try another day.
                 </p>
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-[#9CA3AF]">
                   {isSelectedToday
                     ? 'Tap Punch In above when you start your shift.'
                     : 'Use the date selector above or open Calendar to browse attendance logs.'}
@@ -746,51 +781,53 @@ export default function StaffHomeTab({
           <button
             type="button"
             onClick={() => onNavigateTab('announcements')}
-            className="w-full text-left bg-white rounded-2xl border border-slate-200/70 shadow-[0_2px_10px_rgba(15,23,42,0.04)] p-4 flex items-center gap-3 hover:border-[#1577C7]/40 transition-colors"
+            className="w-full text-left bg-[#171717] rounded-2xl border border-white/[0.08] shadow-[0_10px_28px_rgba(0,0,0,0.4)] p-4 flex items-center gap-3 hover:border-[#A31C1B]/50 transition-colors"
           >
-            <div className="w-10 h-10 rounded-xl bg-[#EBF4FC] text-[#1577C7] flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-xl bg-[#A31C1B]/20 border border-[#A31C1B]/35 text-[#FCA5A5] flex items-center justify-center shrink-0">
               <Megaphone className="w-5 h-5" />
             </div>
             <div className="min-w-0 flex-1">
-              <p className="text-[11px] font-semibold text-[#1577C7]">
+              <p className="text-[11px] font-semibold text-[#86EFAC]">
                 Tulsi Greens {latestNotice.category === 'holiday' ? 'Holiday' : 'Update'}
               </p>
-              <p className="text-xs font-bold text-slate-900 truncate mt-0.5">
+              <p className="text-xs font-bold text-[#F5F5F0] truncate mt-0.5">
                 {latestNotice.title}
               </p>
               {latestNotice.message && (
-                <p className="text-[11px] text-slate-500 truncate mt-0.5">
+                <p className="text-[11px] text-[#9CA3AF] truncate mt-0.5">
                   {latestNotice.message}
                 </p>
               )}
             </div>
-            <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+            <ChevronRight className="w-4 h-4 text-[#9CA3AF] shrink-0" />
           </button>
         )}
+          </div>
+        </div>
       </div>
 
       {/* Selfie Preview Lightbox */}
       {previewSelfie && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/80 backdrop-blur-sm p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4"
           role="dialog"
           aria-modal="true"
         >
-          <div className="bg-white rounded-2xl overflow-hidden max-w-sm w-full shadow-2xl">
-            <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
-              <p className="text-xs font-semibold text-slate-900 truncate">
+          <div className="bg-[#171717] border border-white/[0.1] rounded-2xl overflow-hidden max-w-sm w-full shadow-2xl">
+            <div className="px-4 py-3 border-b border-white/[0.08] flex items-center justify-between">
+              <p className="text-xs font-semibold text-[#F5F5F0] truncate">
                 {previewSelfie.label}
               </p>
               <button
                 type="button"
                 onClick={() => setPreviewSelfie(null)}
                 aria-label="Close selfie preview"
-                className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100"
+                className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg text-[#9CA3AF] hover:bg-white/[0.08] hover:text-[#F5F5F0]"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="bg-slate-950 aspect-[4/3] relative flex items-center justify-center">
+            <div className="bg-[#06110C] aspect-[4/3] relative flex items-center justify-center">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={previewSelfie.url}

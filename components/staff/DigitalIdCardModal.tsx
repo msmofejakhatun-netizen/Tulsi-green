@@ -63,20 +63,20 @@ export default function DigitalIdCardModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/55 backdrop-blur-sm sm:p-4 overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#06110C]/85 backdrop-blur-sm sm:p-4 overflow-y-auto"
       role="dialog"
       aria-modal="true"
       aria-labelledby="digital-id-title"
     >
-      <div className="bg-white w-full max-w-md rounded-t-3xl sm:rounded-2xl border border-slate-200 shadow-xl overflow-hidden print-only-id-card">
+      <div className="bg-white w-full max-w-md rounded-t-3xl sm:rounded-2xl border border-white/[0.12] shadow-[0_16px_44px_rgba(0,0,0,0.65)] overflow-hidden print-only-id-card">
         {/* Top Modal Controls (hidden on print) */}
-        <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between bg-slate-50 no-print">
-          <span className="text-xs font-bold text-slate-700">Employee Digital ID Card</span>
+        <div className="px-4 py-3 border-b border-white/[0.08] flex items-center justify-between bg-[#171717] no-print">
+          <span className="font-serif text-xs font-bold text-[#F5F5F0]">Employee Digital ID Card</span>
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => window.print()}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0F5132] hover:bg-[#15803D] text-white text-xs font-semibold transition-colors"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#A31C1B] hover:bg-[#B92423] text-[#F5F5F0] text-xs font-semibold transition-colors"
             >
               <Printer className="w-3.5 h-3.5" />
               <span>Print / Save ID</span>
@@ -85,7 +85,7 @@ export default function DigitalIdCardModal({
               type="button"
               onClick={onClose}
               aria-label="Close ID card"
-              className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-200/70 transition-colors"
+              className="p-1.5 rounded-lg text-[#9CA3AF] hover:bg-white/[0.08] hover:text-[#F5F5F0] transition-colors"
             >
               <X className="w-5 h-5" />
             </button>
@@ -93,7 +93,7 @@ export default function DigitalIdCardModal({
         </div>
 
         {/* Printable ID Card Header */}
-        <div className="bg-gradient-to-br from-[#0F5132] via-[#15803D] to-[#16A34A] px-5 pt-5 pb-12 text-white relative">
+        <div className="bg-gradient-to-br from-[#0D261B] via-[#06110C] to-[#171717] px-5 pt-5 pb-12 text-[#F5F5F0] relative border-b border-[#4D7C3E]/30">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
               {hasCompanyLogo && company.logo_url ? (
@@ -101,10 +101,10 @@ export default function DigitalIdCardModal({
                 <img
                   src={company.logo_url}
                   alt={company.company_name}
-                  className="w-9 h-9 rounded-lg object-contain bg-white p-0.5 shrink-0"
+                  className="w-9 h-9 rounded-lg object-contain bg-[#F5F5F0] p-0.5 shrink-0"
                 />
               ) : (
-                <div className="w-9 h-9 rounded-lg bg-[#F7FAF3] flex items-center justify-center shrink-0 p-1">
+                <div className="w-9 h-9 rounded-lg bg-[#F5F5F0] flex items-center justify-center shrink-0 p-1">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src="/tulsi-leaf-mark.png"
@@ -114,13 +114,13 @@ export default function DigitalIdCardModal({
                 </div>
               )}
               <div className="min-w-0">
-                <p id="digital-id-title" className="text-sm font-bold leading-tight truncate">
+                <p id="digital-id-title" className="font-serif text-sm font-bold leading-tight truncate text-[#F5F5F0]">
                   {company.company_name}
                 </p>
-                <p className="text-[11px] text-emerald-100">Official Employee Identity Card</p>
+                <p className="text-[11px] text-[#86EFAC]">Official Employee Identity Card</p>
               </div>
             </div>
-            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-100 shrink-0">
+            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#86EFAC] shrink-0">
               <CheckCircle2 className="w-3.5 h-3.5" />
               {profile.is_active ? 'Verified' : 'Inactive'}
             </span>

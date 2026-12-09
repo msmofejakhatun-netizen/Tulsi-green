@@ -153,17 +153,18 @@ function AdminWorkspace({
             canAccessAttendance
             canAccessBranches
             canAccessDeviceRequests
+            canEditCalendar
             pendingDeviceRequests={pendingDeviceCount}
           />
         )}
-        {activeTab === 'attendance' && <AttendancePanel canApprove />}
+        {activeTab === 'attendance' && <AttendancePanel canApprove canEditCalendar />}
         {activeTab === 'leaves' && (
           <AdminLeavesPanel isAdmin canManageQuotas canApproveLeaves />
         )}
         {activeTab === 'shifts_leaves' && (
           <LeavesShiftsPanel canManageShifts canApproveLeaves />
         )}
-        {activeTab === 'payroll' && <PayrollPanel canGenerate />}
+        {activeTab === 'payroll' && <PayrollPanel canGenerate canEditCalendar />}
         {activeTab === 'advances' && (
           <AdvancesPanel
             currentUser={profile}
@@ -171,7 +172,9 @@ function AdminWorkspace({
             onAdvancesUpdated={() => void loadPendingAdvancesCount()}
           />
         )}
-        {activeTab === 'users' && <UsersPanel currentUser={profile} canViewSalary />}
+        {activeTab === 'users' && (
+          <UsersPanel currentUser={profile} canViewSalary canEditAttendanceCalendar />
+        )}
         {activeTab === 'device_requests' && (
           <DeviceRequestsPanel
             canResetDevices

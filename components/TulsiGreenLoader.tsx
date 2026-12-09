@@ -24,21 +24,21 @@ export default function TulsiGreenLoader({
       aria-live="polite"
       className={
         fullScreen
-          ? 'min-h-screen bg-slate-50 flex flex-col items-center justify-center p-6'
+          ? 'min-h-screen bg-[#06110C] flex flex-col items-center justify-center p-6'
           : 'py-12 flex flex-col items-center justify-center p-6'
       }
     >
       <div className="relative flex items-center justify-center w-20 h-20 mb-4">
-        {/* Soft outer aura ring */}
+        {/* Soft forest aura ring */}
         <motion.div
           aria-hidden="true"
           animate={
             prefersReducedMotion
               ? undefined
-              : { scale: [1, 1.12, 1], opacity: [0.35, 0.7, 0.35] }
+              : { scale: [1, 1.12, 1], opacity: [0.3, 0.65, 0.3] }
           }
           transition={{ duration: 2.2, repeat: Infinity, ease: 'easeInOut' }}
-          className="absolute inset-0 rounded-full bg-[#E8F0DC]"
+          className="absolute inset-0 rounded-full bg-[#4D7C3E]/20"
         />
 
         {/* Rotating botanical shimmer arc */}
@@ -46,7 +46,7 @@ export default function TulsiGreenLoader({
           aria-hidden="true"
           animate={prefersReducedMotion ? undefined : { rotate: 360 }}
           transition={{ duration: 1.6, repeat: Infinity, ease: 'linear' }}
-          className="absolute inset-1 rounded-full border-2 border-[#D9E5CC] border-t-[#495122] border-r-[#7C8236]"
+          className="absolute inset-1 rounded-full border-2 border-white/[0.1] border-t-[#4D7C3E] border-r-[#A31C1B]"
         />
 
         {/* Center Twin-Leaf Emblem */}
@@ -57,7 +57,7 @@ export default function TulsiGreenLoader({
               : { scale: [1, 1.06, 1] }
           }
           transition={{ duration: 1.8, repeat: Infinity, ease: 'easeInOut' }}
-          className="relative w-12 h-12 rounded-2xl bg-[#F7FAF3] border border-[#D9E5CC] flex items-center justify-center shadow-sm p-2"
+          className="relative w-12 h-12 rounded-2xl bg-[#F5F5F0] border border-white/15 flex items-center justify-center shadow-lg p-2"
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
@@ -68,13 +68,15 @@ export default function TulsiGreenLoader({
         </motion.div>
       </div>
 
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src="/assets/aistudio/1000392896-removebg-preview_e41dcb37.png"
-        alt="Tulsi Greens"
-        className="h-9 w-auto object-contain"
-      />
-      <p className="text-xs font-medium text-slate-500 mt-1.5">
+      <div className="inline-flex items-center justify-center rounded-xl bg-[#F5F5F0] px-3.5 py-1.5 shadow-md">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src="/assets/aistudio/1000392896-removebg-preview_e41dcb37.png"
+          alt="Tulsi Greens"
+          className="h-8 w-auto object-contain"
+        />
+      </div>
+      <p className="text-xs font-medium text-[#9CA3AF] mt-2.5">
         {message}
       </p>
     </motion.div>

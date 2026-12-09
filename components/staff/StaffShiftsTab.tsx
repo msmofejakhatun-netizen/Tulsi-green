@@ -192,13 +192,13 @@ export default function StaffShiftsTab({
   return (
     <div className="space-y-4">
       {/* Header */}
-      <header className="sticky top-0 z-20 bg-white/95 backdrop-blur-md border-b border-slate-200 px-4 h-14 flex items-center justify-between">
-        <h1 className="text-base font-bold text-slate-900">My Shifts</h1>
+      <header className="sticky top-0 z-20 bg-[#171717]/95 backdrop-blur-md border-b border-white/[0.08] px-4 h-14 flex items-center justify-between">
+        <h1 className="font-serif text-lg font-bold text-[#F5F5F0]">My Shifts</h1>
         <div className="flex items-center gap-1.5">
           <button
             type="button"
             onClick={handleJumpToday}
-            className="min-h-[36px] px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-[#0F5132] text-xs font-semibold transition-colors"
+            className="min-h-[36px] px-3 py-1.5 rounded-lg bg-[#0D261B] hover:bg-[#143728] border border-[#4D7C3E]/40 text-[#86EFAC] text-xs font-semibold transition-colors"
           >
             Today
           </button>
@@ -207,7 +207,7 @@ export default function StaffShiftsTab({
             onClick={onRefresh}
             disabled={refreshing}
             aria-label="Refresh shifts"
-            className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 transition-colors"
+            className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-[#9CA3AF] hover:text-[#F5F5F0] hover:bg-white/[0.06] transition-colors"
           >
             <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
           </button>
@@ -216,22 +216,22 @@ export default function StaffShiftsTab({
 
       <div className="px-4 space-y-5">
         {/* Monthly Calendar Card */}
-        <section className="bg-white border border-slate-200/90 rounded-2xl p-4 space-y-4">
+        <section className="bg-[#171717] border border-white/[0.08] shadow-[0_12px_32px_rgba(0,0,0,0.45)] rounded-2xl p-4 space-y-4">
           <div className="flex items-center justify-between">
             <button
               type="button"
               onClick={handlePrevMonth}
               aria-label="Previous month"
-              className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 transition-colors"
+              className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl text-[#9CA3AF] hover:text-[#F5F5F0] hover:bg-white/[0.06] transition-colors"
             >
               <ChevronLeft className="w-5 h-5" />
             </button>
-            <h2 className="text-sm font-bold text-slate-900">{monthTitle}</h2>
+            <h2 className="font-serif text-sm font-bold text-[#F5F5F0]">{monthTitle}</h2>
             <button
               type="button"
               onClick={handleNextMonth}
               aria-label="Next month"
-              className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 transition-colors"
+              className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl text-[#9CA3AF] hover:text-[#F5F5F0] hover:bg-white/[0.06] transition-colors"
             >
               <ChevronRight className="w-5 h-5" />
             </button>
@@ -242,7 +242,7 @@ export default function StaffShiftsTab({
             {WEEKDAYS.map((day, idx) => (
               <span
                 key={`${day}-${idx}`}
-                className="text-[11px] font-semibold text-slate-400 py-1"
+                className="text-[11px] font-semibold text-[#9CA3AF] py-1"
               >
                 {day}
               </span>
@@ -269,10 +269,10 @@ export default function StaffShiftsTab({
                   aria-label={`${cell.dateStr}${dot ? ` - ${dot.label}` : ''}`}
                   className={`h-11 rounded-xl flex flex-col items-center justify-center gap-1 transition-colors relative ${
                     isSelected
-                      ? 'bg-[#0F5132] text-white font-bold shadow-xs'
+                      ? 'bg-[#A31C1B] text-[#F5F5F0] font-bold shadow-sm'
                       : isToday
-                        ? 'bg-emerald-50 text-[#0F5132] font-bold'
-                        : 'text-slate-700 hover:bg-slate-100 font-medium'
+                        ? 'bg-[#0D261B] border border-[#4D7C3E]/50 text-[#86EFAC] font-bold'
+                        : 'text-[#D1D5DB] hover:bg-white/[0.06] font-medium'
                   }`}
                 >
                   <span className="text-xs font-mono tabular-nums leading-none">
@@ -281,13 +281,13 @@ export default function StaffShiftsTab({
                   <span className="inline-flex items-center gap-0.5 h-1.5">
                     <span
                       className={`w-1.5 h-1.5 rounded-full ${
-                        dot ? (isSelected ? 'bg-emerald-200' : dot.color) : 'bg-transparent'
+                        dot ? (isSelected ? 'bg-[#F5F5F0]' : dot.color) : 'bg-transparent'
                       }`}
                     />
                     {shiftCount > 1 && (
                       <span
                         className={`w-1.5 h-1.5 rounded-full ${
-                          isSelected ? 'bg-emerald-200' : dot?.color || 'bg-blue-500'
+                          isSelected ? 'bg-[#F5F5F0]' : dot?.color || 'bg-sky-400'
                         }`}
                       />
                     )}
@@ -298,7 +298,7 @@ export default function StaffShiftsTab({
           </div>
 
           {/* Accessible Color Key */}
-          <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-center gap-x-3.5 gap-y-1.5 text-[11px] text-slate-500">
+          <div className="pt-3 border-t border-white/[0.08] flex flex-wrap items-center justify-center gap-x-3.5 gap-y-1.5 text-[11px] text-[#9CA3AF]">
             <span className="inline-flex items-center gap-1.5">
               <span className="w-2 h-2 rounded-full bg-emerald-500" />
               Present
@@ -325,47 +325,47 @@ export default function StaffShiftsTab({
         {/* Selected Date Multi-Shift & Attendance Card */}
         <section className="space-y-2.5">
           <div className="flex items-center justify-between px-1">
-            <h2 className="text-sm font-bold text-slate-900">
+            <h2 className="font-serif text-sm font-bold text-[#F5F5F0]">
               {formatReadableDate(selectedDate)}
             </h2>
             {selectedShifts.length > 0 && (
-              <span className="text-xs font-mono tabular-nums font-bold text-[#0F5132]">
+              <span className="text-xs font-mono tabular-nums font-bold text-[#86EFAC]">
                 Total {formatDurationMinutes(selectedTotalMinutes)}
               </span>
             )}
           </div>
 
-          <div className="bg-white border border-slate-200/90 rounded-2xl p-4 space-y-3.5">
+          <div className="bg-[#171717] border border-white/[0.08] shadow-[0_10px_28px_rgba(0,0,0,0.4)] rounded-2xl p-4 space-y-3.5">
             {selectedShifts.length > 0 ? (
-              <div className="divide-y divide-slate-100">
+              <div className="divide-y divide-white/[0.08]">
                 {selectedShifts.map((shift, idx) => (
                   <div
                     key={shift.id}
                     className="py-2.5 first:pt-0 last:pb-0 flex items-start justify-between gap-3"
                   >
                     <div className="flex items-start gap-3 min-w-0">
-                      <div className="w-9 h-9 rounded-xl bg-emerald-50 text-[#0F5132] flex items-center justify-center shrink-0">
+                      <div className="w-9 h-9 rounded-xl bg-[#0D261B] border border-[#4D7C3E]/35 text-[#86EFAC] flex items-center justify-center shrink-0">
                         <Clock className="w-4 h-4" />
                       </div>
                       <div className="min-w-0">
-                        <p className="text-sm font-bold text-slate-900 truncate">
+                        <p className="text-sm font-bold text-[#F5F5F0] truncate">
                           {selectedShifts.length > 1 ? `Shift ${idx + 1} · ` : ''}
                           {shift.shift_name}
                         </p>
-                        <p className="text-xs font-mono tabular-nums text-slate-700 mt-0.5">
+                        <p className="text-xs font-mono tabular-nums text-[#D1D5DB] mt-0.5">
                           {isShiftOpen(shift)
                             ? 'Open Shift (Flexible Timing)'
                             : `${formatTime12h(shift.start_time)} – ${formatTime12h(shift.end_time)}`}
                         </p>
                         {shift.branches?.name && (
-                          <p className="text-[11px] text-slate-400 mt-0.5 inline-flex items-center gap-1">
+                          <p className="text-[11px] text-[#9CA3AF] mt-0.5 inline-flex items-center gap-1">
                             <MapPin className="w-3 h-3 shrink-0" />
                             <span className="truncate">{shift.branches.name}</span>
                           </p>
                         )}
                       </div>
                     </div>
-                    <span className="text-xs font-mono tabular-nums font-bold text-[#0F5132] shrink-0">
+                    <span className="text-xs font-mono tabular-nums font-bold text-[#86EFAC] shrink-0">
                       {isShiftOpen(shift)
                         ? 'Flexible'
                         : formatDurationCompact(shift.duration_minutes)}
@@ -374,29 +374,29 @@ export default function StaffShiftsTab({
                 ))}
               </div>
             ) : (
-              <div className="flex items-center gap-3 text-xs text-slate-500">
-                <CalendarDays className="w-4 h-4 text-slate-400 shrink-0" />
+              <div className="flex items-center gap-3 text-xs text-[#9CA3AF]">
+                <CalendarDays className="w-4 h-4 text-[#6B7280] shrink-0" />
                 <span>No shift scheduled in Supabase for this date.</span>
               </div>
             )}
 
             {selectedLeave && (
-              <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2 text-xs">
-                <span className="inline-flex items-center gap-1.5 font-semibold text-purple-700 capitalize">
+              <div className="pt-3 border-t border-white/[0.08] flex items-center justify-between gap-2 text-xs">
+                <span className="inline-flex items-center gap-1.5 font-semibold text-purple-300 capitalize">
                   <CalendarOff className="w-3.5 h-3.5" />
                   {selectedLeave.leave_type} Leave
                 </span>
-                <span className="capitalize font-medium text-slate-600">
+                <span className="capitalize font-medium text-[#9CA3AF]">
                   {selectedLeave.status}
                 </span>
               </div>
             )}
 
             {selectedLog && selectedEvaluated && (
-              <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2 text-xs">
+              <div className="pt-3 border-t border-white/[0.08] flex items-center justify-between gap-2 text-xs">
                 <div>
-                  <p className="text-[11px] text-slate-400">Attendance Punch</p>
-                  <p className="font-mono tabular-nums font-semibold text-slate-900 mt-0.5">
+                  <p className="text-[11px] text-[#9CA3AF]">Attendance Punch</p>
+                  <p className="font-mono tabular-nums font-semibold text-[#F5F5F0] mt-0.5">
                     {selectedLog.punch_in_time
                       ? new Date(selectedLog.punch_in_time).toLocaleTimeString('en-IN', {
                           hour: '2-digit',
@@ -423,16 +423,16 @@ export default function StaffShiftsTab({
                   <p
                     className={`font-semibold ${
                       selectedEvaluated.attendanceStatus === 'present'
-                        ? 'text-emerald-700'
+                        ? 'text-[#86EFAC]'
                         : selectedEvaluated.attendanceStatus === 'absent' ||
                             selectedEvaluated.isInvalid
-                          ? 'text-red-600'
-                          : 'text-amber-700'
+                          ? 'text-[#FCA5A5]'
+                          : 'text-amber-300'
                     }`}
                   >
                     {selectedEvaluated.displayLabel}
                   </p>
-                  <p className="text-[11px] text-slate-400 capitalize">
+                  <p className="text-[11px] text-[#9CA3AF] capitalize">
                     {selectedLog.approval_status}
                   </p>
                 </div>
@@ -444,15 +444,15 @@ export default function StaffShiftsTab({
         {/* Upcoming Shifts Grouped by Date */}
         <section className="space-y-2.5 pb-2">
           <div className="flex items-center justify-between px-1">
-            <h2 className="text-sm font-bold text-slate-900">Upcoming Shifts</h2>
-            <span className="text-xs font-mono tabular-nums text-slate-500">
+            <h2 className="font-serif text-sm font-bold text-[#F5F5F0]">Upcoming Shifts</h2>
+            <span className="text-xs font-mono tabular-nums text-[#9CA3AF]">
               {upcomingShiftGroups.length}{' '}
               {upcomingShiftGroups.length === 1 ? 'day' : 'days'}
             </span>
           </div>
 
           {upcomingShiftGroups.length === 0 ? (
-            <div className="bg-white border border-slate-200/90 rounded-2xl p-6 text-center text-xs text-slate-500">
+            <div className="bg-[#171717] border border-white/[0.08] rounded-2xl p-6 text-center text-xs text-[#9CA3AF]">
               No upcoming shifts assigned yet. Your manager can schedule shifts from the Admin or
               Manager dashboard.
             </div>
@@ -463,37 +463,37 @@ export default function StaffShiftsTab({
                   key={group.date}
                   type="button"
                   onClick={() => setSelectedDate(group.date)}
-                  className="w-full text-left bg-white border border-slate-200/90 rounded-2xl p-4 space-y-2.5 hover:border-emerald-300 transition-colors"
+                  className="w-full text-left bg-[#171717] border border-white/[0.08] rounded-2xl p-4 space-y-2.5 hover:border-[#4D7C3E]/50 transition-colors"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs font-bold text-slate-900">
+                    <p className="text-xs font-bold text-[#F5F5F0]">
                       {formatReadableDate(group.date)}
                       {group.shifts.length > 1 ? ` · Split Shift (${group.shifts.length})` : ''}
                     </p>
-                    <span className="text-xs font-mono tabular-nums font-bold text-[#0F5132] shrink-0">
+                    <span className="text-xs font-mono tabular-nums font-bold text-[#86EFAC] shrink-0">
                       Total {formatDurationMinutes(group.totalMinutes)}
                     </span>
                   </div>
 
-                  <div className="space-y-1.5 pt-1 border-t border-slate-100">
+                  <div className="space-y-1.5 pt-1 border-t border-white/[0.08]">
                     {group.shifts.map((shift, idx) => (
                       <div
                         key={shift.id}
                         className="flex items-center justify-between gap-2 text-xs"
                       >
                         <div className="min-w-0">
-                          <p className="font-semibold text-slate-800 truncate">
+                          <p className="font-semibold text-[#F5F5F0] truncate">
                             {group.shifts.length > 1 ? `Shift ${idx + 1}: ` : ''}
                             {shift.shift_name}
                           </p>
-                          <p className="font-mono tabular-nums text-slate-500 text-[11px]">
+                          <p className="font-mono tabular-nums text-[#9CA3AF] text-[11px]">
                             {isShiftOpen(shift)
                               ? 'Open Shift (Flexible)'
                               : `${formatTime12h(shift.start_time)} – ${formatTime12h(shift.end_time)}`}
                             {shift.branches?.name ? ` · ${shift.branches.name}` : ''}
                           </p>
                         </div>
-                        <span className="text-[11px] font-mono tabular-nums font-semibold text-slate-600 shrink-0">
+                        <span className="text-[11px] font-mono tabular-nums font-semibold text-[#D1D5DB] shrink-0">
                           {isShiftOpen(shift)
                             ? 'Flexible'
                             : formatDurationCompact(shift.duration_minutes)}

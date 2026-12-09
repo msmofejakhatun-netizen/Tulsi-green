@@ -168,6 +168,8 @@ export interface AttendanceLog {
   punch_out_time: string | null;
   punch_in_lat: number | null;
   punch_in_lng: number | null;
+  punch_out_lat?: number | null;
+  punch_out_lng?: number | null;
   punch_in_accuracy?: number | null;
   is_location_suspicious?: boolean | null;
   suspicious_reason?: string | null;
@@ -184,7 +186,10 @@ export interface AttendanceLog {
   status_reason?: string | null;
   approval_status: ApprovalStatus;
   created_at?: string;
-  users?: Pick<UserProfile, 'id' | 'full_name' | 'email' | 'phone' | 'role' | 'branch_id'> | null;
+  users?: Pick<
+    UserProfile,
+    'id' | 'emp_code' | 'full_name' | 'email' | 'phone' | 'role' | 'branch_id'
+  > | null;
   branches?: Pick<Branch, 'id' | 'name'> | null;
 }
 

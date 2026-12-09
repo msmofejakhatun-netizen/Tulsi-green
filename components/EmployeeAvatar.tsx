@@ -14,8 +14,8 @@ interface EmployeeAvatarProps {
 export default function EmployeeAvatar({
   photoUrlOrPath,
   fullName,
-  className = 'w-9 h-9 rounded-full object-cover border border-slate-200 shrink-0',
-  fallbackClassName = 'w-9 h-9 rounded-full bg-emerald-50 text-[#0F5132] font-bold text-xs flex items-center justify-center shrink-0',
+  className = 'w-9 h-9 rounded-full object-cover border border-white/[0.12] shrink-0',
+  fallbackClassName = 'w-9 h-9 rounded-full bg-[#0F3322] border border-[#4D7C3E]/40 text-[#6EE7B7] font-bold text-xs flex items-center justify-center shrink-0',
   fallbackText,
 }: EmployeeAvatarProps) {
   const [resolved, setResolved] = useState<{ source: string; url: string | null } | null>(null);

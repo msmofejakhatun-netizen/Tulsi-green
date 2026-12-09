@@ -217,14 +217,17 @@ function ManagerWorkspace({
             canAccessDeviceRequests={
               permissions.can_manage_staff || permissions.can_approve_attendance
             }
+            canEditCalendar={
+              permissions.can_approve_attendance || permissions.can_manage_staff
+            }
             pendingDeviceRequests={pendingDeviceCount}
           />
-          <div className="bg-white border border-slate-200 rounded-xl p-4 flex items-center justify-between gap-4 text-xs text-slate-600">
+          <div className="bg-[#171717] border border-white/[0.08] rounded-xl p-4 flex items-center justify-between gap-4 text-xs text-[#9CA3AF]">
             <div className="flex items-center gap-2.5">
-              <ShieldAlert className="w-4 h-4 text-slate-400 shrink-0" />
+              <ShieldAlert className="w-4 h-4 text-[#86EFAC] shrink-0" />
               <span>
                 Active Permissions:{' '}
-                <strong className="text-slate-900">
+                <strong className="text-[#F5F5F0]">
                   {[
                     permissions.can_manage_staff && 'Staff & Onboarding',
                     permissions.can_manage_letters && 'HR Letters',
@@ -243,7 +246,10 @@ function ManagerWorkspace({
       )}
 
       {resolvedActiveTab === 'attendance' && (
-        <AttendancePanel canApprove={permissions.can_approve_attendance} />
+        <AttendancePanel
+          canApprove={permissions.can_approve_attendance}
+          canEditCalendar={permissions.can_approve_attendance || permissions.can_manage_staff}
+        />
       )}
 
       {resolvedActiveTab === 'leaves' &&
@@ -263,7 +269,10 @@ function ManagerWorkspace({
       )}
 
       {resolvedActiveTab === 'payroll' && permissions.can_view_payroll && (
-        <PayrollPanel canGenerate={permissions.can_generate_payroll} />
+        <PayrollPanel
+          canGenerate={permissions.can_generate_payroll}
+          canEditCalendar={permissions.can_approve_attendance || permissions.can_manage_staff}
+        />
       )}
 
       {resolvedActiveTab === 'advances' &&
@@ -283,7 +292,13 @@ function ManagerWorkspace({
         )}
 
       {resolvedActiveTab === 'users' && permissions.can_manage_staff && (
-        <UsersPanel currentUser={profile} canViewSalary={permissions.can_view_payroll} />
+        <UsersPanel
+          currentUser={profile}
+          canViewSalary={permissions.can_view_payroll}
+          canEditAttendanceCalendar={
+            permissions.can_approve_attendance || permissions.can_manage_staff
+          }
+        />
       )}
 
       {resolvedActiveTab === 'device_requests' &&

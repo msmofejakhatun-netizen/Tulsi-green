@@ -3,7 +3,7 @@ import PWARegister from '@/components/PWARegister';
 import './globals.css';
 
 export const viewport: Viewport = {
-  themeColor: '#495122',
+  themeColor: '#06110C',
   width: 'device-width',
   initialScale: 1,
 };
@@ -15,7 +15,7 @@ export const metadata: Metadata = {
   manifest: '/manifest.webmanifest',
   appleWebApp: {
     capable: true,
-    statusBarStyle: 'default',
+    statusBarStyle: 'black-translucent',
     title: 'Tulsi Greens',
   },
   icons: {
@@ -46,7 +46,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en">
       <body
-        className="min-h-screen bg-slate-50 text-slate-900 font-sans antialiased"
+        className="min-h-screen bg-[#06110C] text-[#F5F5F0] font-sans antialiased"
         suppressHydrationWarning
       >
         {children}

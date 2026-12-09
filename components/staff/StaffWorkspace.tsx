@@ -496,6 +496,8 @@ export default function StaffWorkspace({
         .from('attendance_logs')
         .update({
           punch_out_time: nowIso,
+          punch_out_lat: coords?.latitude ?? todayLog.punch_out_lat ?? null,
+          punch_out_lng: coords?.longitude ?? todayLog.punch_out_lng ?? null,
           punch_out_selfie_url: selfieUrl ?? todayLog.punch_out_selfie_url,
           punch_in_accuracy: todayLog.punch_in_accuracy ?? coords?.accuracy ?? null,
           is_location_suspicious: mergedSuspicious,
@@ -596,19 +598,32 @@ export default function StaffWorkspace({
         priorCheckpoints.push(cachedPoint);
       }
       for (const log of recentLogs.slice(0, 5)) {
-        if (log.punch_in_lat !== null && log.punch_in_lng !== null) {
-          const refTime = log.punch_out_time || log.punch_in_time;
-          if (refTime) {
-            const parsedMs = new Date(refTime).getTime();
-            if (!Number.isNaN(parsedMs)) {
-              priorCheckpoints.push({
-                latitude: log.punch_in_lat,
-                longitude: log.punch_in_lng,
-                accuracy: log.punch_in_accuracy ?? null,
-                timestampMs: parsedMs,
-                label: log.punch_out_time ? 'Punch Out' : 'Punch In',
-              });
-            }
+        if (
+          log.punch_out_time &&
+          typeof log.punch_out_lat === 'number' &&
+          typeof log.punch_out_lng === 'number'
+        ) {
+          const parsedOutMs = new Date(log.punch_out_time).getTime();
+          if (!Number.isNaN(parsedOutMs)) {
+            priorCheckpoints.push({
+              latitude: log.punch_out_lat,
+              longitude: log.punch_out_lng,
+              accuracy: log.punch_in_accuracy ?? null,
+              timestampMs: parsedOutMs,
+              label: 'Punch Out',
+            });
+          }
+        }
+        if (log.punch_in_lat !== null && log.punch_in_lng !== null && log.punch_in_time) {
+          const parsedInMs = new Date(log.punch_in_time).getTime();
+          if (!Number.isNaN(parsedInMs)) {
+            priorCheckpoints.push({
+              latitude: log.punch_in_lat,
+              longitude: log.punch_in_lng,
+              accuracy: log.punch_in_accuracy ?? null,
+              timestampMs: parsedInMs,
+              label: 'Punch In',
+            });
           }
         }
       }
@@ -705,23 +720,23 @@ export default function StaffWorkspace({
   }
 
   return (
-    <div className="min-h-screen bg-[#E8EFF6] sm:py-0">
-      {/* Mobile-First App Shell */}
-      <div className="w-full max-w-md mx-auto min-h-screen bg-[#F4F7FA] pb-24 relative sm:shadow-[0_0_40px_rgba(15,23,42,0.06)]">
+    <div className="min-h-screen bg-[#06110C] text-[#F5F5F0] sm:py-0">
+      {/* Responsive Mobile-First & Tablet Landscape App Shell */}
+      <div className="w-full max-w-md md:max-w-3xl lg:max-w-4xl mx-auto min-h-screen bg-[#06110C] pb-24 md:pb-28 relative md:border-x md:border-white/[0.06] md:shadow-[0_0_50px_rgba(0,0,0,0.65)]">
         {/* Global Feedback / Error Banners */}
         {(feedback || error) && (
-          <div className="px-4 pt-3 space-y-2">
+          <div className="px-4 md:px-6 pt-3 space-y-2">
             {feedback && (
-              <div className="flex items-start justify-between gap-2 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800">
+              <div className="flex items-start justify-between gap-2 p-3 rounded-xl bg-[#0D261B] border border-[#4D7C3E]/40 text-xs text-[#86EFAC]">
                 <div className="flex items-start gap-2">
-                  <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600" />
+                  <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-[#86EFAC]" />
                   <span>{feedback}</span>
                 </div>
                 <button
                   type="button"
                   onClick={() => setFeedback(null)}
                   aria-label="Dismiss notification"
-                  className="text-emerald-700 hover:text-emerald-900 p-0.5"
+                  className="text-[#86EFAC]/80 hover:text-[#F5F5F0] p-0.5"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -731,7 +746,7 @@ export default function StaffWorkspace({
             {error && (
               <div
                 role="alert"
-                className="flex items-start justify-between gap-2 p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700"
+                className="flex items-start justify-between gap-2 p-3 rounded-xl bg-[#A31C1B]/15 border border-[#A31C1B]/45 text-xs text-[#FCA5A5]"
               >
                 <div className="flex items-start gap-2">
                   <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
@@ -741,7 +756,7 @@ export default function StaffWorkspace({
                   type="button"
                   onClick={() => setError(null)}
                   aria-label="Dismiss error"
-                  className="text-red-600 hover:text-red-800 p-0.5"
+                  className="text-[#FCA5A5]/80 hover:text-[#F5F5F0] p-0.5"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -758,7 +773,7 @@ export default function StaffWorkspace({
                 <button
                   type="button"
                   onClick={() => setShiftsOverlayOpen(false)}
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1577C7] hover:underline min-h-[36px]"
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#86EFAC] hover:underline min-h-[36px]"
                 >
                   <ArrowLeft className="w-4 h-4" />
                   <span>Back to More</span>
@@ -822,18 +837,20 @@ export default function StaffWorkspace({
                   />
                 ) : (
                   <div className="px-4 py-12">
-                    <div className="bg-white border border-slate-200/70 shadow-[0_2px_10px_rgba(15,23,42,0.04)] rounded-2xl p-8 text-center space-y-3">
-                      <div className="w-12 h-12 rounded-2xl bg-[#EBF4FC] text-[#1577C7] flex items-center justify-center mx-auto">
+                    <div className="bg-[#171717] border border-white/[0.08] shadow-[0_12px_32px_rgba(0,0,0,0.45)] rounded-2xl p-8 text-center space-y-3">
+                      <div className="w-12 h-12 rounded-2xl bg-[#0D261B] border border-[#4D7C3E]/35 text-[#86EFAC] flex items-center justify-center mx-auto">
                         <CalendarOff className="w-6 h-6" />
                       </div>
-                      <h2 className="text-base font-bold text-slate-900">Leaves Unavailable</h2>
-                      <p className="text-xs text-slate-500 leading-relaxed">
+                      <h2 className="font-serif text-base font-bold text-[#F5F5F0]">
+                        Leaves Unavailable
+                      </h2>
+                      <p className="text-xs text-[#9CA3AF] leading-relaxed">
                         Leaves module is currently disabled by your administrator.
                       </p>
                       <button
                         type="button"
                         onClick={() => setActiveTab('home')}
-                        className="min-h-[42px] px-4 py-2 rounded-xl bg-[#1577C7] hover:bg-[#0E68B3] text-white text-xs font-semibold transition-colors"
+                        className="min-h-[42px] px-4 py-2 rounded-xl bg-[#A31C1B] hover:bg-[#B92423] text-[#F5F5F0] text-xs font-semibold transition-colors"
                       >
                         Return Home
                       </button>
@@ -872,10 +889,10 @@ export default function StaffWorkspace({
           )}
         </main>
 
-        {/* Fixed Rounded-Top White Bottom Navigation Bar (5 Tabs, Circular #1577C7 Active Badge) */}
+        {/* Fixed Rounded-Top Dark Charcoal Bottom Navigation Bar (5 Tabs, Circular Crimson Active Badge) */}
         <nav
           aria-label="Employee workspace navigation"
-          className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md z-40 bg-white rounded-t-3xl shadow-[0_-4px_20px_rgba(0,0,0,0.06)] border-t border-slate-100 px-2 h-[72px] grid grid-cols-5 items-center"
+          className="fixed bottom-0 md:bottom-3 left-1/2 -translate-x-1/2 w-full max-w-md md:max-w-lg z-40 bg-[#171717]/95 backdrop-blur-md rounded-t-3xl md:rounded-full shadow-[0_-8px_28px_rgba(0,0,0,0.55)] md:shadow-[0_12px_36px_rgba(0,0,0,0.65)] border-t md:border border-white/[0.08] px-2 h-[72px] md:h-[64px] grid grid-cols-5 items-center"
         >
           {BOTTOM_NAV_ITEMS.map((item) => {
             const Icon = item.icon;
@@ -890,13 +907,13 @@ export default function StaffWorkspace({
                 }}
                 aria-label={item.label}
                 aria-current={isActive ? 'page' : undefined}
-                className="min-h-[48px] flex flex-col items-center justify-center focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1577C7]/40 rounded-2xl transition-transform active:scale-95"
+                className="min-h-[48px] flex flex-col items-center justify-center focus:outline-none focus-visible:ring-2 focus-visible:ring-[#A31C1B]/50 rounded-2xl transition-transform active:scale-95"
               >
                 <span
                   className={`flex items-center justify-center rounded-full transition-all duration-150 ${
                     isActive
-                      ? 'w-11 h-11 bg-[#1577C7] text-white shadow-md shadow-[#1577C7]/30'
-                      : 'w-10 h-10 text-slate-400 hover:text-slate-700 hover:bg-slate-100/80'
+                      ? 'w-11 h-11 bg-[#A31C1B] text-[#F5F5F0] shadow-md shadow-[#A31C1B]/35'
+                      : 'w-10 h-10 text-[#9CA3AF] hover:text-[#F5F5F0] hover:bg-white/[0.06]'
                   }`}
                 >
                   <Icon className={isActive ? 'w-5 h-5 stroke-[2.2]' : 'w-5 h-5 stroke-[1.9]'} />

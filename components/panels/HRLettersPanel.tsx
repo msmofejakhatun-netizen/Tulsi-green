@@ -225,8 +225,8 @@ export default function HRLettersPanel({
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold text-slate-900">Automated HR Letters</h1>
-          <p className="text-xs text-slate-500 mt-0.5">
+          <h1 className="font-serif text-xl font-bold text-[#F5F5F0]">Automated HR Letters</h1>
+          <p className="text-xs text-[#9CA3AF] mt-0.5">
             Generate, preview, and export official A4 Offer, Appointment, Joining, and Experience Letters on your company letterhead
           </p>
         </div>
@@ -238,7 +238,7 @@ export default function HRLettersPanel({
               setFeedback(null);
               setCreateOpen(true);
             }}
-            className="min-h-[42px] px-4 py-2 rounded-xl bg-[#0F5132] hover:bg-[#15803D] text-white text-xs font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 self-start sm:self-auto"
+            className="min-h-[42px] px-4 py-2 rounded-xl bg-[#A31C1B] hover:bg-[#B92423] text-[#F5F5F0] text-xs font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 self-start sm:self-auto"
           >
             <Plus className="w-4 h-4" />
             <span>Generate New Letter</span>
@@ -251,15 +251,15 @@ export default function HRLettersPanel({
         {LETTER_TYPES.map((type) => (
           <div
             key={type}
-            className="bg-white border border-slate-200 rounded-xl p-4 flex items-center justify-between"
+            className="bg-[#171717] border border-white/[0.08] rounded-xl p-4 flex items-center justify-between shadow-[0_10px_28px_rgba(0,0,0,0.4)]"
           >
             <div>
-              <p className="text-xs text-slate-500 font-medium">{LETTER_TYPE_LABELS[type]}</p>
-              <p className="text-2xl font-bold font-mono tabular-nums text-slate-900 mt-1">
+              <p className="text-xs text-[#9CA3AF] font-medium">{LETTER_TYPE_LABELS[type]}</p>
+              <p className="text-2xl font-bold font-mono tabular-nums text-[#F5F5F0] mt-1">
                 {counts[type]}
               </p>
             </div>
-            <div className="w-9 h-9 rounded-lg bg-emerald-50 text-[#0F5132] flex items-center justify-center shrink-0">
+            <div className="w-9 h-9 rounded-lg bg-[#0F3322] border border-[#4D7C3E]/40 text-[#6EE7B7] flex items-center justify-center shrink-0">
               <FileBadge className="w-4 h-4" />
             </div>
           </div>
@@ -267,8 +267,8 @@ export default function HRLettersPanel({
       </div>
 
       {feedback && (
-        <div className="flex items-center gap-2 p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800">
-          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+        <div className="flex items-center gap-2 p-3.5 rounded-xl bg-[#0F3322] border border-[#4D7C3E]/40 text-xs text-[#86EFAC]">
+          <CheckCircle2 className="w-4 h-4 text-[#6EE7B7] shrink-0" />
           <span>{feedback}</span>
         </div>
       )}
@@ -276,7 +276,7 @@ export default function HRLettersPanel({
       {error && (
         <div
           role="alert"
-          className="flex items-start gap-2 p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700"
+          className="flex items-start gap-2 p-3.5 rounded-xl bg-[#A31C1B]/20 border border-[#A31C1B]/45 text-xs text-[#FCA5A5]"
         >
           <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
           <span>{error}</span>
@@ -286,13 +286,13 @@ export default function HRLettersPanel({
       {/* Search & Filter Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center gap-3">
         <div className="relative flex-1">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <Search className="w-4 h-4 text-[#6B7280] absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search by employee name, EMP code, or reference no..."
-            className="w-full pl-10 pr-3.5 py-2.5 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-[#15803D]"
+            className="w-full pl-10 pr-3.5 py-2.5 text-xs bg-[#0D1410] border border-[#F5F5F0]/14 text-[#F5F5F0] placeholder:text-[#6B7280] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#4D7C3E]/30 focus:border-[#4D7C3E]"
           />
         </div>
         <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
@@ -303,8 +303,8 @@ export default function HRLettersPanel({
               onClick={() => setTypeFilter(t)}
               className={`px-3 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
                 typeFilter === t
-                  ? 'bg-[#0F5132] text-white'
-                  : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+                  ? 'bg-[#A31C1B] text-[#F5F5F0]'
+                  : 'bg-[#171717] border border-white/[0.08] text-[#9CA3AF] hover:bg-white/[0.05] hover:text-[#F5F5F0]'
               }`}
             >
               {t === 'all' ? 'All Letters' : LETTER_TYPE_LABELS[t].replace(' Letter', '')}
@@ -314,18 +314,18 @@ export default function HRLettersPanel({
       </div>
 
       {/* Letters Table */}
-      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+      <div className="bg-[#171717] border border-white/[0.08] rounded-xl overflow-hidden shadow-[0_10px_28px_rgba(0,0,0,0.4)]">
         {loading ? (
           <div className="p-6 space-y-3">
             {[1, 2, 3].map((i) => (
-              <div key={i} className="h-14 bg-slate-100 rounded-lg animate-pulse" />
+              <div key={i} className="h-14 bg-white/[0.05] rounded-lg animate-pulse" />
             ))}
           </div>
         ) : filteredLetters.length === 0 ? (
           <div className="p-10 text-center space-y-2">
-            <FileText className="w-8 h-8 text-slate-300 mx-auto" />
-            <p className="text-sm font-semibold text-slate-700">No HR letters generated yet</p>
-            <p className="text-xs text-slate-500">
+            <FileText className="w-8 h-8 text-[#6B7280] mx-auto" />
+            <p className="text-sm font-semibold text-[#F5F5F0]">No HR letters generated yet</p>
+            <p className="text-xs text-[#9CA3AF]">
               Generate Offer, Appointment, Joining, or Experience letters using the button above or
               by approving pending employee onboarding applications.
             </p>
@@ -333,7 +333,7 @@ export default function HRLettersPanel({
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
+              <thead className="bg-[#0D1410] border-b border-white/[0.08] text-[#9CA3AF]">
                 <tr>
                   <th className="px-4 py-3 font-semibold">Employee</th>
                   <th className="px-4 py-3 font-semibold">Letter Type</th>
@@ -342,25 +342,25 @@ export default function HRLettersPanel({
                   <th className="px-4 py-3 font-semibold text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200">
+              <tbody className="divide-y divide-white/[0.06]">
                 {filteredLetters.map((item) => (
-                  <tr key={item.id} className="hover:bg-slate-50/70">
+                  <tr key={item.id} className="hover:bg-white/[0.03] transition-colors">
                     <td className="px-4 py-3">
-                      <p className="font-semibold text-slate-900">
+                      <p className="font-semibold text-[#F5F5F0]">
                         {item.content_json?.employee_name || item.users?.full_name || 'Employee'}
                       </p>
-                      <p className="text-[11px] font-mono text-slate-500">
+                      <p className="text-[11px] font-mono text-[#9CA3AF]">
                         {item.content_json?.emp_code || item.users?.emp_code || '—'} ·{' '}
                         {item.content_json?.designation || item.users?.designation || 'Staff'}
                       </p>
                     </td>
-                    <td className="px-4 py-3 font-semibold text-[#0F5132]">
+                    <td className="px-4 py-3 font-semibold text-[#86EFAC]">
                       {LETTER_TYPE_LABELS[item.letter_type]}
                     </td>
-                    <td className="px-4 py-3 font-mono tabular-nums text-slate-700">
+                    <td className="px-4 py-3 font-mono tabular-nums text-[#D1D5DB]">
                       {item.content_json?.reference_no || '—'}
                     </td>
-                    <td className="px-4 py-3 font-mono tabular-nums text-slate-600">
+                    <td className="px-4 py-3 font-mono tabular-nums text-[#9CA3AF]">
                       {item.issue_date}
                     </td>
                     <td className="px-4 py-3">
@@ -368,7 +368,7 @@ export default function HRLettersPanel({
                         <button
                           type="button"
                           onClick={() => setPreviewLetter(item)}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-[#0F5132] font-semibold transition-colors whitespace-nowrap"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0F3322] border border-[#4D7C3E]/40 hover:bg-[#1F5E3B] text-[#6EE7B7] hover:text-[#F5F5F0] font-semibold transition-colors whitespace-nowrap"
                         >
                           <Printer className="w-3.5 h-3.5" />
                           <span>Preview / PDF</span>
@@ -378,7 +378,7 @@ export default function HRLettersPanel({
                             type="button"
                             disabled={deletingId === item.id}
                             onClick={() => handleDeleteLetter(item.id)}
-                            className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors"
+                            className="p-1.5 rounded-lg text-[#9CA3AF] hover:text-[#FCA5A5] hover:bg-[#A31C1B]/20 transition-colors"
                             aria-label="Delete letter"
                           >
                             {deletingId === item.id ? (
@@ -401,17 +401,17 @@ export default function HRLettersPanel({
       {/* Generate New Letter Modal */}
       {createOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4 overflow-y-auto"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4 overflow-y-auto"
           role="dialog"
           aria-modal="true"
         >
-          <div className="bg-white border border-slate-200 rounded-2xl w-full max-w-lg shadow-xl overflow-hidden">
-            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
-              <h2 className="text-base font-bold text-slate-900">Generate Official HR Letter</h2>
+          <div className="bg-[#171717] border border-white/[0.08] rounded-2xl w-full max-w-lg shadow-[0_12px_36px_rgba(0,0,0,0.6)] overflow-hidden">
+            <div className="px-6 py-4 border-b border-white/[0.08] flex items-center justify-between">
+              <h2 className="font-serif text-base font-bold text-[#F5F5F0]">Generate Official HR Letter</h2>
               <button
                 type="button"
                 onClick={() => setCreateOpen(false)}
-                className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100"
+                className="p-1.5 rounded-lg text-[#9CA3AF] hover:bg-white/[0.06] hover:text-[#F5F5F0]"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -419,17 +419,17 @@ export default function HRLettersPanel({
 
             <form onSubmit={handleGenerateLetter} className="p-6 space-y-4">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                <label className="block text-xs font-semibold text-[#D1D5DB] mb-1">
                   Select Employee
                 </label>
                 <select
                   required
                   value={selectedUserId}
                   onChange={(e) => setSelectedUserId(e.target.value)}
-                  className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl bg-white focus:outline-none focus:border-[#15803D]"
+                  className="w-full px-3.5 py-2.5 text-sm bg-[#0D1410] border border-[#F5F5F0]/14 text-[#F5F5F0] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#4D7C3E]/30 focus:border-[#4D7C3E]"
                 >
                   {employees.map((emp) => (
-                    <option key={emp.id} value={emp.id}>
+                    <option key={emp.id} value={emp.id} className="bg-[#171717] text-[#F5F5F0]">
                       {emp.full_name} ({getDisplayEmpCode(emp)}) — {emp.designation || emp.role}
                     </option>
                   ))}
@@ -438,16 +438,16 @@ export default function HRLettersPanel({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  <label className="block text-xs font-semibold text-[#D1D5DB] mb-1">
                     Letter Type
                   </label>
                   <select
                     value={letterType}
                     onChange={(e) => setLetterType(e.target.value as HrLetterType)}
-                    className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl bg-white focus:outline-none focus:border-[#15803D]"
+                    className="w-full px-3.5 py-2.5 text-sm bg-[#0D1410] border border-[#F5F5F0]/14 text-[#F5F5F0] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#4D7C3E]/30 focus:border-[#4D7C3E]"
                   >
                     {LETTER_TYPES.map((t) => (
-                      <option key={t} value={t}>
+                      <option key={t} value={t} className="bg-[#171717] text-[#F5F5F0]">
                         {LETTER_TYPE_LABELS[t]}
                       </option>
                     ))}
@@ -455,7 +455,7 @@ export default function HRLettersPanel({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  <label className="block text-xs font-semibold text-[#D1D5DB] mb-1">
                     Issue Date
                   </label>
                   <input
@@ -463,27 +463,27 @@ export default function HRLettersPanel({
                     required
                     value={issueDate}
                     onChange={(e) => setIssueDate(e.target.value)}
-                    className="w-full px-3.5 py-2.5 text-sm font-mono border border-slate-200 rounded-xl focus:outline-none focus:border-[#15803D]"
+                    className="w-full px-3.5 py-2.5 text-sm font-mono bg-[#0D1410] border border-[#F5F5F0]/14 text-[#F5F5F0] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#4D7C3E]/30 focus:border-[#4D7C3E]"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  <label className="block text-xs font-semibold text-[#D1D5DB] mb-1">
                     Reporting Manager
                   </label>
                   <input
                     type="text"
                     value={reportingManager}
                     onChange={(e) => setReportingManager(e.target.value)}
-                    className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:border-[#15803D]"
+                    className="w-full px-3.5 py-2.5 text-sm bg-[#0D1410] border border-[#F5F5F0]/14 text-[#F5F5F0] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#4D7C3E]/30 focus:border-[#4D7C3E]"
                   />
                 </div>
 
                 {letterType === 'experience' ? (
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    <label className="block text-xs font-semibold text-[#D1D5DB] mb-1">
                       Last Working / Relieving Date
                     </label>
                     <input
@@ -491,12 +491,12 @@ export default function HRLettersPanel({
                       required
                       value={relievingDate}
                       onChange={(e) => setRelievingDate(e.target.value)}
-                      className="w-full px-3.5 py-2.5 text-sm font-mono border border-slate-200 rounded-xl focus:outline-none focus:border-[#15803D]"
+                      className="w-full px-3.5 py-2.5 text-sm font-mono bg-[#0D1410] border border-[#F5F5F0]/14 text-[#F5F5F0] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#4D7C3E]/30 focus:border-[#4D7C3E]"
                     />
                   </div>
                 ) : (
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    <label className="block text-xs font-semibold text-[#D1D5DB] mb-1">
                       Probation Period (Days)
                     </label>
                     <input
@@ -505,7 +505,7 @@ export default function HRLettersPanel({
                       max={365}
                       value={probationDays}
                       onChange={(e) => setProbationDays(e.target.value)}
-                      className="w-full px-3.5 py-2.5 text-sm font-mono border border-slate-200 rounded-xl focus:outline-none focus:border-[#15803D]"
+                      className="w-full px-3.5 py-2.5 text-sm font-mono bg-[#0D1410] border border-[#F5F5F0]/14 text-[#F5F5F0] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#4D7C3E]/30 focus:border-[#4D7C3E]"
                     />
                   </div>
                 )}
@@ -513,20 +513,20 @@ export default function HRLettersPanel({
 
               {letterType !== 'experience' && (
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  <label className="block text-xs font-semibold text-[#D1D5DB] mb-1">
                     Working Hours &amp; Shift Terms
                   </label>
                   <input
                     type="text"
                     value={workingHours}
                     onChange={(e) => setWorkingHours(e.target.value)}
-                    className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:border-[#15803D]"
+                    className="w-full px-3.5 py-2.5 text-sm bg-[#0D1410] border border-[#F5F5F0]/14 text-[#F5F5F0] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#4D7C3E]/30 focus:border-[#4D7C3E]"
                   />
                 </div>
               )}
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                <label className="block text-xs font-semibold text-[#D1D5DB] mb-1">
                   Additional HR Remarks / Clauses (Optional)
                 </label>
                 <textarea
@@ -534,7 +534,7 @@ export default function HRLettersPanel({
                   value={customRemarks}
                   onChange={(e) => setCustomRemarks(e.target.value)}
                   placeholder="Optional custom note printed on the official letter..."
-                  className="w-full px-3.5 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:border-[#15803D]"
+                  className="w-full px-3.5 py-2 text-sm bg-[#0D1410] border border-[#F5F5F0]/14 text-[#F5F5F0] placeholder:text-[#6B7280] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#4D7C3E]/30 focus:border-[#4D7C3E]"
                 />
               </div>
 
@@ -542,14 +542,14 @@ export default function HRLettersPanel({
                 <button
                   type="button"
                   onClick={() => setCreateOpen(false)}
-                  className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  className="px-4 py-2 rounded-xl border border-white/[0.08] bg-white/[0.05] text-xs font-semibold text-[#D1D5DB] hover:bg-white/[0.1]"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="min-h-[40px] px-4 py-2 rounded-xl bg-[#0F5132] hover:bg-[#15803D] disabled:bg-slate-400 text-white text-xs font-semibold inline-flex items-center gap-2"
+                  className="min-h-[40px] px-4 py-2 rounded-xl bg-[#A31C1B] hover:bg-[#B92423] disabled:opacity-50 text-[#F5F5F0] text-xs font-semibold inline-flex items-center gap-2"
                 >
                   {submitting ? (
                     <Loader2 className="w-4 h-4 animate-spin" />

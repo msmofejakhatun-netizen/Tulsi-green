@@ -191,15 +191,15 @@ export default function BranchesPanel({ isAdmin }: BranchesPanelProps) {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl font-bold text-slate-900">Branches &amp; Geofence Zones</h2>
-          <p className="text-sm text-slate-500 mt-0.5">
+          <h2 className="font-serif text-xl font-bold text-[#F5F5F0]">Branches &amp; Geofence Zones</h2>
+          <p className="text-sm text-[#9CA3AF] mt-0.5">
             Configure outlet GPS coordinates and allowed check-in radius in meters
           </p>
         </div>
         <button
           type="button"
           onClick={openAddModal}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#0F5132] hover:bg-[#15803D] text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0 self-start sm:self-auto"
+          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#A31C1B] hover:bg-[#B92423] text-[#F5F5F0] text-xs font-semibold transition-colors whitespace-nowrap shrink-0 self-start sm:self-auto"
         >
           <Plus className="w-4 h-4" />
           <span>Add Branch Location</span>
@@ -207,14 +207,14 @@ export default function BranchesPanel({ isAdmin }: BranchesPanelProps) {
       </div>
 
       {feedback && (
-        <div className="flex items-center gap-2.5 p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-sm text-emerald-800">
-          <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
+        <div className="flex items-center gap-2.5 p-3.5 rounded-xl bg-[#0F3322] border border-[#4D7C3E]/40 text-sm text-[#86EFAC]">
+          <CheckCircle2 className="w-4 h-4 shrink-0 text-[#6EE7B7]" />
           <span>{feedback}</span>
         </div>
       )}
 
       {error && (
-        <div className="flex items-center gap-2.5 p-3.5 rounded-xl bg-red-50 border border-red-200 text-sm text-red-700">
+        <div className="flex items-center gap-2.5 p-3.5 rounded-xl bg-[#A31C1B]/20 border border-[#A31C1B]/45 text-sm text-[#FCA5A5]">
           <AlertCircle className="w-4 h-4 shrink-0" />
           <span>{error}</span>
         </div>
@@ -223,20 +223,20 @@ export default function BranchesPanel({ isAdmin }: BranchesPanelProps) {
       {loading ? (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {[1, 2, 3].map((i) => (
-            <div key={i} className="h-44 bg-white border border-slate-200 rounded-xl animate-pulse" />
+            <div key={i} className="h-44 bg-[#171717] border border-white/[0.08] rounded-xl animate-pulse" />
           ))}
         </div>
       ) : branches.length === 0 ? (
-        <div className="bg-white border border-slate-200 rounded-xl p-12 text-center">
-          <MapPin className="w-8 h-8 text-slate-300 mx-auto mb-3" />
-          <p className="text-sm font-semibold text-slate-800">No branches configured yet</p>
-          <p className="text-xs text-slate-500 mt-1 mb-4">
+        <div className="bg-[#171717] border border-white/[0.08] shadow-[0_10px_28px_rgba(0,0,0,0.4)] rounded-xl p-12 text-center">
+          <MapPin className="w-8 h-8 text-[#6B7280] mx-auto mb-3" />
+          <p className="text-sm font-semibold text-[#F5F5F0]">No branches configured yet</p>
+          <p className="text-xs text-[#9CA3AF] mt-1 mb-4">
             Add your first store or office location to enable GPS geofence attendance validation.
           </p>
           <button
             type="button"
             onClick={openAddModal}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#0F5132] hover:bg-[#15803D] text-white text-xs font-semibold transition-colors"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#A31C1B] hover:bg-[#B92423] text-[#F5F5F0] text-xs font-semibold transition-colors"
           >
             <Plus className="w-4 h-4" />
             <span>Create First Branch</span>
@@ -247,43 +247,43 @@ export default function BranchesPanel({ isAdmin }: BranchesPanelProps) {
           {branches.map((branch) => (
             <div
               key={branch.id}
-              className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col justify-between gap-4"
+              className="bg-[#171717] border border-white/[0.08] shadow-[0_10px_28px_rgba(0,0,0,0.4)] rounded-xl p-5 flex flex-col justify-between gap-4"
             >
               <div>
                 <div className="flex items-start justify-between gap-3">
                   <div>
-                    <h3 className="font-semibold text-slate-900">{branch.name}</h3>
-                    <p className="text-xs text-slate-500 mt-0.5">
+                    <h3 className="font-semibold text-[#F5F5F0]">{branch.name}</h3>
+                    <p className="text-xs text-[#9CA3AF] mt-0.5">
                       {branch.address || 'No street address specified'}
                     </p>
                   </div>
-                  <span className="text-xs font-mono tabular-nums font-semibold text-slate-700 shrink-0">
+                  <span className="text-xs font-mono tabular-nums font-semibold text-[#86EFAC] bg-[#0F3322] border border-[#4D7C3E]/40 px-2 py-0.5 rounded-md shrink-0">
                     {branch.radius_meters}m zone
                   </span>
                 </div>
 
-                <div className="mt-4 pt-3 border-t border-slate-100 grid grid-cols-2 gap-3 text-xs">
+                <div className="mt-4 pt-3 border-t border-white/[0.08] grid grid-cols-2 gap-3 text-xs">
                   <div>
-                    <p className="text-slate-400">Latitude</p>
-                    <p className="font-mono tabular-nums text-slate-800 mt-0.5">
+                    <p className="text-[#9CA3AF]">Latitude</p>
+                    <p className="font-mono tabular-nums text-[#F5F5F0] mt-0.5">
                       {branch.latitude.toFixed(6)}
                     </p>
                   </div>
                   <div>
-                    <p className="text-slate-400">Longitude</p>
-                    <p className="font-mono tabular-nums text-slate-800 mt-0.5">
+                    <p className="text-[#9CA3AF]">Longitude</p>
+                    <p className="font-mono tabular-nums text-[#F5F5F0] mt-0.5">
                       {branch.longitude.toFixed(6)}
                     </p>
                   </div>
                 </div>
               </div>
 
-              <div className="flex items-center justify-between pt-3 border-t border-slate-100">
+              <div className="flex items-center justify-between pt-3 border-t border-white/[0.08]">
                 <a
                   href={getGoogleMapsUrl(branch.latitude, branch.longitude)}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 text-xs font-medium text-[#0F5132] hover:underline"
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-[#86EFAC] hover:underline"
                 >
                   <ExternalLink className="w-3.5 h-3.5" />
                   <span>View on Map</span>
@@ -293,7 +293,7 @@ export default function BranchesPanel({ isAdmin }: BranchesPanelProps) {
                   <button
                     type="button"
                     onClick={() => openEditModal(branch)}
-                    className="p-2 rounded-lg border border-slate-200 text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition-colors"
+                    className="p-2 rounded-lg border border-white/[0.08] bg-white/[0.04] text-[#D1D5DB] hover:text-[#F5F5F0] hover:bg-white/[0.1] transition-colors"
                     aria-label={`Edit ${branch.name}`}
                   >
                     <Edit3 className="w-3.5 h-3.5" />
@@ -302,7 +302,7 @@ export default function BranchesPanel({ isAdmin }: BranchesPanelProps) {
                     <button
                       type="button"
                       onClick={() => handleDeleteBranch(branch)}
-                      className="p-2 rounded-lg border border-slate-200 text-slate-600 hover:text-red-600 hover:bg-red-50 transition-colors"
+                      className="p-2 rounded-lg border border-white/[0.08] bg-white/[0.04] text-[#9CA3AF] hover:text-[#FCA5A5] hover:bg-[#A31C1B]/20 transition-colors"
                       aria-label={`Delete ${branch.name}`}
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -318,19 +318,19 @@ export default function BranchesPanel({ isAdmin }: BranchesPanelProps) {
       {/* Add / Edit Branch Modal */}
       {modalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
           role="dialog"
           aria-modal="true"
         >
-          <div className="bg-white border border-slate-200 rounded-xl w-full max-w-lg shadow-xl">
-            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200">
-              <h3 className="text-base font-semibold text-slate-900">
+          <div className="bg-[#171717] border border-white/[0.08] rounded-xl w-full max-w-lg shadow-[0_12px_36px_rgba(0,0,0,0.6)]">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-white/[0.08]">
+              <h3 className="font-serif text-base font-semibold text-[#F5F5F0]">
                 {editingBranch ? `Edit Branch — ${editingBranch.name}` : 'Add Branch & Geofence'}
               </h3>
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
-                className="p-2 rounded-lg text-slate-500 hover:bg-slate-100"
+                className="p-2 rounded-lg text-[#9CA3AF] hover:bg-white/[0.08] hover:text-[#F5F5F0]"
                 aria-label="Close modal"
               >
                 <X className="w-5 h-5" />
@@ -339,14 +339,14 @@ export default function BranchesPanel({ isAdmin }: BranchesPanelProps) {
 
             <form onSubmit={handleSaveBranch} className="p-6 space-y-4">
               {formError && (
-                <div className="flex items-start gap-2 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">
+                <div className="flex items-start gap-2 p-3 rounded-lg bg-[#A31C1B]/20 border border-[#A31C1B]/45 text-xs text-[#FCA5A5]">
                   <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                   <span>{formError}</span>
                 </div>
               )}
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                <label className="block text-xs font-semibold text-[#D1D5DB] mb-1">
                   Branch / Outlet Name
                 </label>
                 <input
@@ -355,12 +355,12 @@ export default function BranchesPanel({ isAdmin }: BranchesPanelProps) {
                   value={form.name}
                   onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
                   placeholder="e.g. Koramangala Flagship Outlet"
-                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-[#15803D]"
+                  className="w-full px-3 py-2 text-sm bg-[#0D1410] border border-[#F5F5F0]/14 text-[#F5F5F0] placeholder:text-[#6B7280] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#4D7C3E]/30 focus:border-[#4D7C3E]"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                <label className="block text-xs font-semibold text-[#D1D5DB] mb-1">
                   Address
                 </label>
                 <input
@@ -368,18 +368,18 @@ export default function BranchesPanel({ isAdmin }: BranchesPanelProps) {
                   value={form.address}
                   onChange={(e) => setForm((f) => ({ ...f, address: e.target.value }))}
                   placeholder="Street, area, city"
-                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-[#15803D]"
+                  className="w-full px-3 py-2 text-sm bg-[#0D1410] border border-[#F5F5F0]/14 text-[#F5F5F0] placeholder:text-[#6B7280] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#4D7C3E]/30 focus:border-[#4D7C3E]"
                 />
               </div>
 
               <div className="pt-1">
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-xs font-semibold text-slate-700">GPS Coordinates</span>
+                  <span className="text-xs font-semibold text-[#D1D5DB]">GPS Coordinates</span>
                   <button
                     type="button"
                     onClick={handleCaptureLiveLocation}
                     disabled={capturingGps}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:bg-slate-400 text-white text-xs font-medium transition-colors"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1F5E3B] hover:bg-[#277349] disabled:opacity-40 text-[#F5F5F0] text-xs font-medium transition-colors"
                   >
                     {capturingGps ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -392,7 +392,7 @@ export default function BranchesPanel({ isAdmin }: BranchesPanelProps) {
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-[11px] text-slate-500 mb-1">Latitude</label>
+                    <label className="block text-[11px] text-[#9CA3AF] mb-1">Latitude</label>
                     <input
                       type="number"
                       step="any"
@@ -400,11 +400,11 @@ export default function BranchesPanel({ isAdmin }: BranchesPanelProps) {
                       value={form.latitude}
                       onChange={(e) => setForm((f) => ({ ...f, latitude: e.target.value }))}
                       placeholder="23.022500"
-                      className="w-full px-3 py-2 text-sm font-mono tabular-nums border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-[#15803D]"
+                      className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-[#0D1410] border border-[#F5F5F0]/14 text-[#F5F5F0] placeholder:text-[#6B7280] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#4D7C3E]/30 focus:border-[#4D7C3E]"
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] text-slate-500 mb-1">Longitude</label>
+                    <label className="block text-[11px] text-[#9CA3AF] mb-1">Longitude</label>
                     <input
                       type="number"
                       step="any"
@@ -412,14 +412,14 @@ export default function BranchesPanel({ isAdmin }: BranchesPanelProps) {
                       value={form.longitude}
                       onChange={(e) => setForm((f) => ({ ...f, longitude: e.target.value }))}
                       placeholder="72.571400"
-                      className="w-full px-3 py-2 text-sm font-mono tabular-nums border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-[#15803D]"
+                      className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-[#0D1410] border border-[#F5F5F0]/14 text-[#F5F5F0] placeholder:text-[#6B7280] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#4D7C3E]/30 focus:border-[#4D7C3E]"
                     />
                   </div>
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                <label className="block text-xs font-semibold text-[#D1D5DB] mb-1.5">
                   Geofence Radius (meters)
                 </label>
                 <div className="flex flex-wrap items-center gap-2">
@@ -430,8 +430,8 @@ export default function BranchesPanel({ isAdmin }: BranchesPanelProps) {
                       onClick={() => setForm((f) => ({ ...f, radius_meters: String(preset) }))}
                       className={`px-3 py-1.5 text-xs font-mono tabular-nums rounded-lg border transition-colors ${
                         Number(form.radius_meters) === preset
-                          ? 'bg-emerald-50 border-[#15803D] text-[#0F5132] font-semibold'
-                          : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                          ? 'bg-[#0F3322] border-[#4D7C3E] text-[#86EFAC] font-semibold'
+                          : 'border-white/[0.08] bg-white/[0.04] text-[#D1D5DB] hover:bg-white/[0.1]'
                       }`}
                     >
                       {preset}m
@@ -444,23 +444,23 @@ export default function BranchesPanel({ isAdmin }: BranchesPanelProps) {
                     required
                     value={form.radius_meters}
                     onChange={(e) => setForm((f) => ({ ...f, radius_meters: e.target.value }))}
-                    className="w-24 px-3 py-1.5 text-xs font-mono tabular-nums border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-[#15803D]"
+                    className="w-24 px-3 py-1.5 text-xs font-mono tabular-nums bg-[#0D1410] border border-[#F5F5F0]/14 text-[#F5F5F0] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#4D7C3E]/30 focus:border-[#4D7C3E]"
                   />
                 </div>
               </div>
 
-              <div className="pt-4 border-t border-slate-200 flex items-center justify-end gap-3">
+              <div className="pt-4 border-t border-white/[0.08] flex items-center justify-end gap-3">
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}
-                  className="px-4 py-2 text-xs font-medium rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50"
+                  className="px-4 py-2 text-xs font-medium rounded-lg border border-white/[0.08] bg-white/[0.05] text-[#D1D5DB] hover:bg-white/[0.1]"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={saving}
-                  className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg bg-[#0F5132] hover:bg-[#15803D] disabled:bg-slate-400 text-white transition-colors"
+                  className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg bg-[#A31C1B] hover:bg-[#B92423] disabled:opacity-40 text-[#F5F5F0] transition-colors"
                 >
                   {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                   <span>{editingBranch ? 'Save Branch' : 'Create Branch'}</span>

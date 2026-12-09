@@ -170,8 +170,8 @@ export function AdvanceProofCaptureField({
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between gap-2">
-        <label className="block text-xs font-medium text-slate-700">{label}</label>
-        <span className="text-[11px] text-slate-400">{requiredHint}</span>
+        <label className="block text-xs font-medium text-[#D1D5DB]">{label}</label>
+        <span className="text-[11px] text-[#9CA3AF]">{requiredHint}</span>
       </div>
 
       {/* Hidden inputs: one with capture="environment" for mobile camera, one standard file picker */}
@@ -198,15 +198,15 @@ export function AdvanceProofCaptureField({
       />
 
       {error && (
-        <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">
+        <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-[#A31C1B]/15 border border-[#A31C1B]/45 text-xs text-[#FCA5A5]">
           <AlertCircle className="w-3.5 h-3.5 shrink-0" />
           <span>{error}</span>
         </div>
       )}
 
       {cameraOpen ? (
-        <div className="rounded-xl border border-slate-300 bg-slate-950 overflow-hidden space-y-2 p-2">
-          <div className="relative aspect-[4/3] w-full rounded-lg overflow-hidden bg-slate-900">
+        <div className="rounded-xl border border-white/[0.12] bg-[#06110C] overflow-hidden space-y-2 p-2">
+          <div className="relative aspect-[4/3] w-full rounded-lg overflow-hidden bg-black">
             <video
               ref={videoRef}
               playsInline
@@ -215,7 +215,7 @@ export function AdvanceProofCaptureField({
               className="w-full h-full object-cover"
             />
             {!cameraReady && (
-              <div className="absolute inset-0 flex items-center justify-center text-xs text-slate-300">
+              <div className="absolute inset-0 flex items-center justify-center text-xs text-[#9CA3AF]">
                 Starting camera...
               </div>
             )}
@@ -228,7 +228,7 @@ export function AdvanceProofCaptureField({
                 stopCamera();
                 setCameraOpen(false);
               }}
-              className="px-3 py-1.5 rounded-lg border border-slate-600 text-slate-200 text-xs font-medium hover:bg-slate-800"
+              className="px-3 py-1.5 rounded-lg border border-white/[0.12] text-[#D1D5DB] text-xs font-medium hover:bg-white/[0.08]"
             >
               Cancel
             </button>
@@ -236,7 +236,7 @@ export function AdvanceProofCaptureField({
               type="button"
               disabled={!cameraReady}
               onClick={handleSnapLivePhoto}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#0F5132] hover:bg-[#15803D] disabled:bg-slate-600 text-white text-xs font-semibold"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#1F5E3B] hover:bg-[#277349] border border-[#4D7C3E]/40 disabled:bg-white/10 disabled:border-transparent text-[#F5F5F0] text-xs font-semibold"
             >
               <Check className="w-3.5 h-3.5" />
               <span>Capture Photo</span>
@@ -244,34 +244,34 @@ export function AdvanceProofCaptureField({
           </div>
         </div>
       ) : previewUrl ? (
-        <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-2.5 flex items-center gap-3">
+        <div className="rounded-xl border border-[#4D7C3E]/40 bg-[#0F3322]/45 p-2.5 flex items-center gap-3">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={previewUrl}
             alt="Advance proof preview"
-            className="w-16 h-16 rounded-lg object-cover border border-slate-200 bg-white shrink-0"
+            className="w-16 h-16 rounded-lg object-cover border border-white/[0.12] bg-[#06110C] shrink-0"
           />
           <div className="min-w-0 flex-1">
-            <p className="text-xs font-semibold text-slate-900 truncate">
+            <p className="text-xs font-semibold text-[#F5F5F0] truncate">
               {file instanceof File ? file.name : 'Captured Camera Proof'}
             </p>
-            <p className="text-[11px] text-slate-500 font-mono mt-0.5">
+            <p className="text-[11px] text-[#9CA3AF] font-mono mt-0.5">
               {file ? `${(file.size / 1024).toFixed(0)} KB · Ready to upload` : 'Ready'}
             </p>
             <div className="flex items-center gap-2 mt-1.5">
               <button
                 type="button"
                 onClick={handleOpenLiveCamera}
-                className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0F5132] hover:underline"
+                className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#86EFAC] hover:underline"
               >
                 <RotateCcw className="w-3 h-3" />
                 <span>Retake</span>
               </button>
-              <span className="text-slate-300">·</span>
+              <span className="text-white/20">·</span>
               <button
                 type="button"
                 onClick={handleClear}
-                className="text-[11px] font-semibold text-red-600 hover:underline"
+                className="text-[11px] font-semibold text-[#FCA5A5] hover:underline"
               >
                 Remove
               </button>
@@ -283,7 +283,7 @@ export function AdvanceProofCaptureField({
           <button
             type="button"
             onClick={handleOpenLiveCamera}
-            className="min-h-[42px] px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-emerald-50 hover:border-emerald-300 text-slate-700 hover:text-[#0F5132] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
+            className="min-h-[42px] px-3 py-2 rounded-xl border border-white/[0.08] bg-[#0D1410] hover:bg-[#0F3322]/60 hover:border-[#4D7C3E]/45 text-[#D1D5DB] hover:text-[#86EFAC] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
           >
             <Camera className="w-3.5 h-3.5" />
             <span>Live Camera</span>
@@ -291,7 +291,7 @@ export function AdvanceProofCaptureField({
           <button
             type="button"
             onClick={() => mobileCamInputRef.current?.click()}
-            className="min-h-[42px] px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-emerald-50 hover:border-emerald-300 text-slate-700 hover:text-[#0F5132] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
+            className="min-h-[42px] px-3 py-2 rounded-xl border border-white/[0.08] bg-[#0D1410] hover:bg-[#0F3322]/60 hover:border-[#4D7C3E]/45 text-[#D1D5DB] hover:text-[#86EFAC] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
           >
             <ImageIcon className="w-3.5 h-3.5" />
             <span>Device Camera</span>
@@ -299,7 +299,7 @@ export function AdvanceProofCaptureField({
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="min-h-[42px] px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-emerald-50 hover:border-emerald-300 text-slate-700 hover:text-[#0F5132] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
+            className="min-h-[42px] px-3 py-2 rounded-xl border border-white/[0.08] bg-[#0D1410] hover:bg-[#0F3322]/60 hover:border-[#4D7C3E]/45 text-[#D1D5DB] hover:text-[#86EFAC] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
           >
             <Upload className="w-3.5 h-3.5" />
             <span>Upload Image</span>
@@ -327,21 +327,21 @@ export function AdvancePhotoViewerModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/65 backdrop-blur-sm p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#06110C]/85 backdrop-blur-sm p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="advance-proof-viewer-title"
     >
-      <div className="bg-white border border-slate-200 rounded-2xl w-full max-w-lg shadow-xl overflow-hidden flex flex-col max-h-[90vh]">
-        <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-3">
+      <div className="bg-[#171717] border border-white/[0.08] rounded-2xl w-full max-w-lg shadow-[0_16px_44px_rgba(0,0,0,0.65)] overflow-hidden flex flex-col max-h-[90vh]">
+        <div className="px-5 py-4 border-b border-white/[0.08] flex items-center justify-between gap-3">
           <div className="min-w-0">
             <h3
               id="advance-proof-viewer-title"
-              className="text-base font-bold text-slate-900 truncate"
+              className="font-serif text-base font-bold text-[#F5F5F0] truncate"
             >
               Advance Photo Proof
             </h3>
-            <p className="text-xs text-slate-500 mt-0.5 truncate">
+            <p className="text-xs text-[#9CA3AF] mt-0.5 truncate">
               {advance.users?.full_name || 'Staff Advance'} ·{' '}
               {formatAdvanceDate(advance.advance_date)}
             </p>
@@ -350,17 +350,17 @@ export function AdvancePhotoViewerModal({
             type="button"
             onClick={onClose}
             aria-label="Close photo proof viewer"
-            className="p-2 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100"
+            className="p-2 rounded-lg text-[#9CA3AF] hover:text-[#F5F5F0] hover:bg-white/[0.06]"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         <div className="p-5 overflow-y-auto space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-xl p-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 bg-[#0D1410] border border-white/[0.08] rounded-xl p-3.5">
             <div>
-              <p className="text-[11px] text-slate-500">Advance Amount</p>
-              <p className="text-lg font-bold font-mono tabular-nums text-slate-900">
+              <p className="text-[11px] text-[#9CA3AF]">Advance Amount</p>
+              <p className="text-lg font-bold font-mono tabular-nums text-[#F5F5F0]">
                 {formatCurrency(Number(advance.amount || 0))}
               </p>
             </div>
@@ -379,30 +379,30 @@ export function AdvancePhotoViewerModal({
           </div>
 
           <div className="grid grid-cols-2 gap-3 text-xs">
-            <div className="p-3 rounded-xl border border-slate-200">
-              <p className="text-slate-500">Advance Date</p>
-              <p className="font-semibold font-mono text-slate-900 mt-0.5">
+            <div className="p-3 rounded-xl border border-white/[0.08] bg-[#0D1410]">
+              <p className="text-[#9CA3AF]">Advance Date</p>
+              <p className="font-semibold font-mono text-[#F5F5F0] mt-0.5">
                 {formatAdvanceDate(advance.advance_date)}
               </p>
             </div>
-            <div className="p-3 rounded-xl border border-slate-200">
-              <p className="text-slate-500">Deduction Month</p>
-              <p className="font-semibold font-mono text-slate-900 mt-0.5">
+            <div className="p-3 rounded-xl border border-white/[0.08] bg-[#0D1410]">
+              <p className="text-[#9CA3AF]">Deduction Month</p>
+              <p className="font-semibold font-mono text-[#F5F5F0] mt-0.5">
                 {formatMonthLabel(advance.deduct_month)}
               </p>
             </div>
           </div>
 
           {advance.reason && (
-            <div className="p-3 rounded-xl border border-slate-200 text-xs">
-              <p className="text-slate-500 mb-0.5">Reason / Note</p>
-              <p className="text-slate-800">{advance.reason}</p>
+            <div className="p-3 rounded-xl border border-white/[0.08] bg-[#0D1410] text-xs">
+              <p className="text-[#9CA3AF] mb-0.5">Reason / Note</p>
+              <p className="text-[#F5F5F0]">{advance.reason}</p>
             </div>
           )}
 
           {hasValidPhoto && advance.photo_url ? (
             <div className="space-y-2">
-              <div className="rounded-xl border border-slate-200 bg-slate-950 overflow-hidden">
+              <div className="rounded-xl border border-white/[0.08] bg-[#06110C] overflow-hidden">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={advance.photo_url}
@@ -415,7 +415,7 @@ export function AdvancePhotoViewerModal({
                   href={advance.photo_url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0F5132] hover:underline"
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#86EFAC] hover:underline"
                 >
                   <ExternalLink className="w-3.5 h-3.5" />
                   <span>Open Full Image</span>
@@ -423,7 +423,7 @@ export function AdvancePhotoViewerModal({
               </div>
             </div>
           ) : (
-            <div className="p-8 rounded-xl border border-dashed border-slate-200 text-center text-xs text-slate-500">
+            <div className="p-8 rounded-xl border border-dashed border-white/[0.12] bg-[#0D1410]/60 text-center text-xs text-[#9CA3AF]">
               No photo proof attached to this advance entry.
             </div>
           )}
