@@ -121,31 +121,31 @@ export default function ManagerPermissionsPanel() {
   return (
     <div className="space-y-6 max-w-3xl">
       <div>
-        <h2 className="font-serif text-xl font-bold text-[#F5F5F0]">Manager Permissions Matrix</h2>
-        <p className="text-sm text-[#9CA3AF] mt-0.5">
+        <h2 className="font-serif text-xl font-bold text-slate-900">Manager Permissions Matrix</h2>
+        <p className="text-sm text-slate-600 mt-0.5">
           Control which capabilities are visible and executable when any Manager logs in. Changes
           take effect immediately via Supabase Row Level Security.
         </p>
       </div>
 
       {feedback && (
-        <div className="flex items-center gap-2.5 p-3.5 rounded-xl bg-[#0F3322] border border-[#4D7C3E]/40 text-sm text-[#86EFAC]">
-          <CheckCircle2 className="w-4 h-4 shrink-0 text-[#6EE7B7]" />
+        <div className="flex items-center gap-2.5 p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-sm text-[#15803D]">
+          <CheckCircle2 className="w-4 h-4 shrink-0 text-[#15803D]" />
           <span>{feedback}</span>
         </div>
       )}
 
       {error && (
-        <div className="flex items-center gap-2.5 p-3.5 rounded-xl bg-[#A31C1B]/20 border border-[#A31C1B]/45 text-sm text-[#FCA5A5]">
+        <div className="flex items-center gap-2.5 p-3.5 rounded-xl bg-red-50 border border-red-200 text-sm text-[#A31C1B]">
           <AlertCircle className="w-4 h-4 shrink-0" />
           <span>{error}</span>
         </div>
       )}
 
-      <div className="bg-[#171717] border border-white/[0.08] rounded-xl divide-y divide-white/[0.06] overflow-hidden shadow-[0_10px_28px_rgba(0,0,0,0.4)]">
-        <div className="px-6 py-4 bg-[#0D1410] flex items-center gap-2.5">
-          <Shield className="w-4 h-4 text-[#6EE7B7]" />
-          <span className="text-xs font-semibold text-[#F5F5F0]">
+      <div className="bg-white border border-slate-200 rounded-xl divide-y divide-slate-100 overflow-hidden shadow-xs">
+        <div className="px-6 py-4 bg-slate-50 border-b border-slate-200 flex items-center gap-2.5">
+          <Shield className="w-4 h-4 text-[#15803D]" />
+          <span className="text-xs font-semibold text-slate-900">
             Global Manager Role Capabilities
           </span>
         </div>
@@ -153,7 +153,7 @@ export default function ManagerPermissionsPanel() {
         {loading || !permissions ? (
           <div className="p-6 space-y-4">
             {[1, 2, 3, 4, 5].map((i) => (
-              <div key={i} className="h-14 bg-white/[0.05] rounded-lg animate-pulse" />
+              <div key={i} className="h-14 bg-slate-100 rounded-lg animate-pulse" />
             ))}
           </div>
         ) : (
@@ -164,20 +164,20 @@ export default function ManagerPermissionsPanel() {
             return (
               <div
                 key={item.key}
-                className="px-6 py-5 hover:bg-white/[0.02] transition-colors flex items-center justify-between gap-6"
+                className="px-6 py-5 hover:bg-slate-50 transition-colors flex items-center justify-between gap-6"
               >
                 <div className="min-w-0">
-                  <p className="text-sm font-semibold text-[#F5F5F0]">{item.title}</p>
-                  <p className="text-xs text-[#9CA3AF] mt-1 leading-relaxed">
+                  <p className="text-sm font-semibold text-slate-900">{item.title}</p>
+                  <p className="text-xs text-slate-600 mt-1 leading-relaxed">
                     {item.description}
                   </p>
                 </div>
 
                 <div className="flex items-center gap-3 shrink-0">
-                  {isSaving && <Loader2 className="w-4 h-4 animate-spin text-[#9CA3AF]" />}
+                  {isSaving && <Loader2 className="w-4 h-4 animate-spin text-slate-400" />}
                   <span
                     className={`text-xs font-mono font-semibold w-7 text-right ${
-                      checked ? 'text-[#6EE7B7]' : 'text-[#6B7280]'
+                      checked ? 'text-[#15803D]' : 'text-slate-400'
                     }`}
                   >
                     {checked ? 'ON' : 'OFF'}
@@ -189,12 +189,12 @@ export default function ManagerPermissionsPanel() {
                     aria-label={item.title}
                     disabled={isSaving}
                     onClick={() => handleToggle(item.key)}
-                    className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#4D7C3E] ${
-                      checked ? 'bg-[#1F5E3B]' : 'bg-[#2A2A2A] border border-white/[0.1]'
+                    className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#15803D] ${
+                      checked ? 'bg-[#15803D]' : 'bg-slate-200 border border-slate-300'
                     }`}
                   >
                     <span
-                      className={`inline-block h-4 w-4 transform rounded-full bg-[#F5F5F0] shadow-xs transition-transform ${
+                      className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform ${
                         checked ? 'translate-x-6' : 'translate-x-1'
                       }`}
                     />

@@ -189,7 +189,7 @@ function AdminWorkspace({
         {activeTab === 'company_plan' && <CompanyPlanPanel profile={profile} />}
       </DashboardShell>
 
-      <SetupGuideModal open={setupOpen} onClose={() => setSetupOpen(false)} />
+      <SetupGuideModal open={setupOpen} onClose={() => setSetupOpen(false)} theme="light" />
     </>
   );
 }

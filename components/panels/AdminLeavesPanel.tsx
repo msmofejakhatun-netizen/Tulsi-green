@@ -404,8 +404,8 @@ export default function AdminLeavesPanel({
       {/* Page Title & Quick Action */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="font-serif text-xl font-bold text-[#F5F5F0]">Employee Leaves</h1>
-          <p className="text-xs text-[#9CA3AF] mt-0.5">
+          <h1 className="font-serif text-xl font-bold text-slate-900">Employee Leaves</h1>
+          <p className="text-xs text-slate-600 mt-0.5">
             Control staff leave availability, inspect &amp; edit employee quotas, and review requests
           </p>
         </div>
@@ -420,7 +420,7 @@ export default function AdminLeavesPanel({
               }));
               setGrantModalOpen(true);
             }}
-            className="min-h-[42px] px-4 py-2 rounded-xl bg-[#A31C1B] hover:bg-[#B92423] text-[#F5F5F0] text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap shrink-0"
+            className="min-h-[42px] px-4 py-2 rounded-xl bg-[#A31C1B] hover:bg-[#B92423] text-white text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap shrink-0 shadow-xs"
           >
             <Plus className="w-4 h-4" />
             <span>Grant / Log Leave</span>
@@ -429,29 +429,29 @@ export default function AdminLeavesPanel({
       </div>
 
       {/* Master Feature Switch Card */}
-      <section className="bg-[#171717] border border-white/[0.08] shadow-[0_10px_28px_rgba(0,0,0,0.4)] rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <section className="bg-white border border-slate-200 shadow-xs rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-start gap-3.5">
           <div
             className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${
               leavesEnabled
-                ? 'bg-[#0F3322] border border-[#4D7C3E]/40 text-[#86EFAC]'
-                : 'bg-white/[0.06] border border-white/[0.08] text-[#9CA3AF]'
+                ? 'bg-emerald-50 border border-emerald-200 text-[#15803D]'
+                : 'bg-slate-100 border border-slate-200 text-slate-500'
             }`}
           >
             <Power className="w-5 h-5" />
           </div>
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2.5">
-              <h2 className="font-serif text-sm font-bold text-[#F5F5F0]">Employee Leaves Module</h2>
+              <h2 className="font-serif text-sm font-bold text-slate-900">Employee Leaves Module</h2>
               <span
                 className={`text-xs font-bold ${
-                  leavesEnabled ? 'text-[#6EE7B7]' : 'text-[#FCA5A5]'
+                  leavesEnabled ? 'text-[#15803D]' : 'text-[#A31C1B]'
                 }`}
               >
                 {leavesEnabled ? 'Enabled' : 'Disabled'}
               </span>
             </div>
-            <p className="text-xs text-[#9CA3AF] leading-relaxed max-w-xl">
+            <p className="text-xs text-slate-600 leading-relaxed max-w-xl">
               {leavesEnabled
                 ? 'Staff can view leave balances and submit leave requests from their Tulsi Greens mobile dashboard.'
                 : 'Leaves tab, quick action, and leave balance cards are hidden from all staff dashboards in real time.'}
@@ -468,12 +468,12 @@ export default function AdminLeavesPanel({
               aria-label="Toggle Employee Leaves Module"
               disabled={togglingModule || loading}
               onClick={handleToggleMasterLeaves}
-              className={`relative inline-flex h-7 w-13 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4D7C3E] disabled:opacity-60 ${
-                leavesEnabled ? 'bg-[#1F5E3B]' : 'bg-white/20'
+              className={`relative inline-flex h-7 w-13 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#15803D] disabled:opacity-60 ${
+                leavesEnabled ? 'bg-[#15803D]' : 'bg-slate-300'
               }`}
             >
               <span
-                className={`pointer-events-none inline-block h-6 w-6 transform rounded-full bg-[#F5F5F0] shadow-sm ring-0 transition duration-200 ${
+                className={`pointer-events-none inline-block h-6 w-6 transform rounded-full bg-white shadow-sm ring-0 transition duration-200 ${
                   leavesEnabled ? 'translate-x-6' : 'translate-x-0'
                 }`}
               />
@@ -484,8 +484,8 @@ export default function AdminLeavesPanel({
               onClick={handleToggleMasterLeaves}
               className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-semibold border transition-colors whitespace-nowrap ${
                 leavesEnabled
-                  ? 'border-[#A31C1B]/45 bg-[#A31C1B]/20 text-[#FCA5A5] hover:bg-[#A31C1B]/35'
-                  : 'border-[#4D7C3E]/40 bg-[#1F5E3B] text-[#F5F5F0] hover:bg-[#277349]'
+                  ? 'border-red-200 bg-red-50 text-[#A31C1B] hover:bg-red-100'
+                  : 'border-[#15803D] bg-[#15803D] text-white hover:bg-[#166534]'
               }`}
             >
               {togglingModule
@@ -496,13 +496,13 @@ export default function AdminLeavesPanel({
             </button>
           </div>
         ) : (
-          <span className="text-xs text-[#6B7280] shrink-0">Managed by Admin</span>
+          <span className="text-xs text-slate-500 shrink-0">Managed by Admin</span>
         )}
       </section>
 
       {feedback && (
-        <div className="flex items-center gap-2 p-3.5 rounded-xl bg-[#0F3322] border border-[#4D7C3E]/40 text-xs text-[#86EFAC]">
-          <CheckCircle2 className="w-4 h-4 text-[#6EE7B7] shrink-0" />
+        <div className="flex items-center gap-2 p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-[#15803D]">
+          <CheckCircle2 className="w-4 h-4 text-[#15803D] shrink-0" />
           <span>{feedback}</span>
         </div>
       )}
@@ -510,7 +510,7 @@ export default function AdminLeavesPanel({
       {error && (
         <div
           role="alert"
-          className="flex items-start gap-2 p-3.5 rounded-xl bg-[#A31C1B]/20 border border-[#A31C1B]/45 text-xs text-[#FCA5A5]"
+          className="flex items-start gap-2 p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs text-[#A31C1B]"
         >
           <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
           <span>{error}</span>
@@ -522,29 +522,29 @@ export default function AdminLeavesPanel({
           {[1, 2, 3, 4].map((i) => (
             <div
               key={i}
-              className="h-32 bg-[#171717] border border-white/[0.08] rounded-2xl animate-pulse"
+              className="h-32 bg-white border border-slate-200 rounded-2xl animate-pulse"
             />
           ))}
         </div>
       ) : (
         <>
-          {/* Section 1: Employee Leave Balance Inspector (Exact Staff Card Layout) */}
+          {/* Section 1: Employee Leave Balance Inspector */}
           <section className="space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 flex-wrap">
                 <div className="flex items-center gap-2">
-                  <Users className="w-4 h-4 text-[#86EFAC]" />
-                  <h2 className="font-serif text-sm font-bold text-[#F5F5F0]">Employee Leave Balances</h2>
+                  <Users className="w-4 h-4 text-[#15803D]" />
+                  <h2 className="font-serif text-sm font-bold text-slate-900">Employee Leave Balances</h2>
                 </div>
 
-                <div className="inline-flex items-center gap-1 p-1 bg-[#0D1410] border border-white/[0.08] rounded-lg">
+                <div className="inline-flex items-center gap-1 p-1 bg-slate-100 border border-slate-200 rounded-lg">
                   <button
                     type="button"
                     onClick={() => setBalanceViewMode('single')}
                     className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-colors whitespace-nowrap ${
                       balanceViewMode === 'single'
-                        ? 'bg-[#A31C1B] text-[#F5F5F0] shadow-xs'
-                        : 'text-[#9CA3AF] hover:text-[#F5F5F0]'
+                        ? 'bg-[#A31C1B] text-white shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
                     }`}
                   >
                     Employee View
@@ -554,8 +554,8 @@ export default function AdminLeavesPanel({
                     onClick={() => setBalanceViewMode('all')}
                     className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-colors whitespace-nowrap ${
                       balanceViewMode === 'all'
-                        ? 'bg-[#A31C1B] text-[#F5F5F0] shadow-xs'
-                        : 'text-[#9CA3AF] hover:text-[#F5F5F0]'
+                        ? 'bg-[#A31C1B] text-white shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
                     }`}
                   >
                     All Staff ({employees.length})
@@ -567,10 +567,10 @@ export default function AdminLeavesPanel({
                     aria-label="Select employee to inspect leave balance"
                     value={selectedUserId}
                     onChange={(e) => setSelectedUserId(e.target.value)}
-                    className="min-h-[38px] px-3 py-1.5 text-xs font-semibold border border-[#F5F5F0]/14 rounded-xl bg-[#0D1410] text-[#F5F5F0] focus:outline-none focus:ring-2 focus:ring-[#4D7C3E]/30 focus:border-[#4D7C3E]"
+                    className="min-h-[38px] px-3 py-1.5 text-xs font-semibold border border-slate-300 rounded-xl bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0E68B3]/20 focus:border-[#0E68B3]"
                   >
                     {employees.map((emp) => (
-                      <option key={emp.id} value={emp.id} className="bg-[#171717] text-[#F5F5F0]">
+                      <option key={emp.id} value={emp.id}>
                         {emp.full_name} ({emp.role}
                         {emp.branches?.name ? ` · ${emp.branches.name}` : ''})
                       </option>
@@ -583,16 +583,16 @@ export default function AdminLeavesPanel({
                 <button
                   type="button"
                   onClick={openEditQuotaModal}
-                  className="min-h-[38px] px-3.5 py-1.5 rounded-xl border border-white/[0.08] bg-[#171717] hover:bg-white/[0.08] text-[#F5F5F0] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap w-fit"
+                  className="min-h-[38px] px-3.5 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap w-fit shadow-xs"
                 >
-                  <Edit3 className="w-3.5 h-3.5 text-[#86EFAC]" />
+                  <Edit3 className="w-3.5 h-3.5 text-[#15803D]" />
                   <span>Edit Leave Quota</span>
                 </button>
               )}
             </div>
 
             {employees.length === 0 ? (
-              <div className="bg-[#171717] border border-white/[0.08] rounded-2xl p-6 text-center text-xs text-[#9CA3AF]">
+              <div className="bg-white border border-slate-200 rounded-2xl p-6 text-center text-xs text-slate-500">
                 No employees found. Create staff members in Staff &amp; Users first.
               </div>
             ) : balanceViewMode === 'single' && selectedEmployee ? (
@@ -600,11 +600,11 @@ export default function AdminLeavesPanel({
                 {selectedCategories.map((cat) => (
                   <article
                     key={cat.type}
-                    className="bg-[#171717] border border-white/[0.08] shadow-[0_10px_28px_rgba(0,0,0,0.4)] rounded-2xl p-4 space-y-3"
+                    className="bg-white border border-slate-200 shadow-xs rounded-2xl p-4 space-y-3"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <h3 className="text-sm font-bold text-[#F5F5F0]">{cat.label}</h3>
-                      <p className="text-sm font-bold font-mono tabular-nums text-[#86EFAC]">
+                      <h3 className="text-sm font-bold text-slate-900">{cat.label}</h3>
+                      <p className="text-sm font-bold font-mono tabular-nums text-[#15803D]">
                         {cat.available !== null
                           ? `${cat.available} ${cat.available === 1 ? 'day' : 'days'} left`
                           : `${cat.used} ${cat.used === 1 ? 'day' : 'days'} taken`}
@@ -612,9 +612,9 @@ export default function AdminLeavesPanel({
                     </div>
 
                     {cat.total !== null && cat.total > 0 ? (
-                      <div className="w-full h-1.5 bg-white/[0.08] rounded-full overflow-hidden">
+                      <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
                         <div
-                          className="h-full bg-[#4D7C3E] rounded-full transition-all"
+                          className="h-full bg-[#15803D] rounded-full transition-all"
                           style={{
                             width: `${Math.min(
                               100,
@@ -624,25 +624,25 @@ export default function AdminLeavesPanel({
                         />
                       </div>
                     ) : (
-                      <div className="w-full h-1.5 bg-white/[0.08] rounded-full" />
+                      <div className="w-full h-1.5 bg-slate-100 rounded-full" />
                     )}
 
                     <div className="grid grid-cols-3 gap-2 pt-1 text-xs">
                       <div>
-                        <p className="text-[11px] text-[#9CA3AF]">Total</p>
-                        <p className="font-mono tabular-nums font-semibold text-[#F5F5F0] mt-0.5">
+                        <p className="text-[11px] text-slate-500">Total</p>
+                        <p className="font-mono tabular-nums font-semibold text-slate-900 mt-0.5">
                           {cat.total !== null ? `${cat.total}d` : 'As needed'}
                         </p>
                       </div>
                       <div>
-                        <p className="text-[11px] text-[#9CA3AF]">Used</p>
-                        <p className="font-mono tabular-nums font-semibold text-[#F5F5F0] mt-0.5">
+                        <p className="text-[11px] text-slate-500">Used</p>
+                        <p className="font-mono tabular-nums font-semibold text-slate-900 mt-0.5">
                           {cat.used}d
                         </p>
                       </div>
                       <div className="text-right">
-                        <p className="text-[11px] text-[#9CA3AF]">Pending</p>
-                        <p className="font-mono tabular-nums font-semibold text-amber-300 mt-0.5">
+                        <p className="text-[11px] text-slate-500">Pending</p>
+                        <p className="font-mono tabular-nums font-semibold text-amber-700 mt-0.5">
                           {cat.pending}d
                         </p>
                       </div>
@@ -659,7 +659,7 @@ export default function AdminLeavesPanel({
                   return (
                     <article
                       key={emp.id}
-                      className="bg-[#171717] border border-white/[0.08] shadow-[0_10px_28px_rgba(0,0,0,0.4)] rounded-2xl p-4 space-y-3"
+                      className="bg-white border border-slate-200 shadow-xs rounded-2xl p-4 space-y-3"
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
@@ -669,11 +669,11 @@ export default function AdminLeavesPanel({
                               setSelectedUserId(emp.id);
                               setBalanceViewMode('single');
                             }}
-                            className="text-sm font-bold text-[#F5F5F0] hover:text-[#86EFAC] truncate block text-left"
+                            className="text-sm font-bold text-slate-900 hover:text-[#0E68B3] truncate block text-left"
                           >
                             {emp.full_name}
                           </button>
-                          <p className="text-[11px] text-[#9CA3AF] capitalize truncate">
+                          <p className="text-[11px] text-slate-500 capitalize truncate">
                             {emp.role}
                             {emp.branches?.name ? ` · ${emp.branches.name}` : ''}
                           </p>
@@ -682,24 +682,24 @@ export default function AdminLeavesPanel({
                           <button
                             type="button"
                             onClick={() => openEditQuotaModalFor(emp)}
-                            className="px-2.5 py-1 rounded-lg border border-white/[0.08] bg-white/[0.05] hover:bg-white/[0.1] text-[11px] font-semibold text-[#D1D5DB] inline-flex items-center gap-1 shrink-0 whitespace-nowrap"
+                            className="px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[11px] font-semibold text-slate-700 inline-flex items-center gap-1 shrink-0 whitespace-nowrap"
                           >
-                            <Edit3 className="w-3 h-3 text-[#86EFAC]" />
+                            <Edit3 className="w-3 h-3 text-[#15803D]" />
                             <span>Edit Quota</span>
                           </button>
                         )}
                       </div>
 
-                      <div className="grid grid-cols-4 gap-2 pt-2 border-t border-white/[0.08] text-xs">
+                      <div className="grid grid-cols-4 gap-2 pt-2 border-t border-slate-100 text-xs">
                         {empSummary.map((cat) => (
                           <div key={cat.type}>
-                            <p className="text-[10px] text-[#9CA3AF]">
+                            <p className="text-[10px] text-slate-500">
                               {cat.label.replace(' Leave', '')}
                             </p>
-                            <p className="font-mono tabular-nums font-bold text-[#86EFAC] mt-0.5">
+                            <p className="font-mono tabular-nums font-bold text-[#15803D] mt-0.5">
                               {cat.available !== null ? `${cat.available}d` : `${cat.used}d`}
                             </p>
-                            <p className="text-[10px] font-mono tabular-nums text-[#6B7280]">
+                            <p className="text-[10px] font-mono tabular-nums text-slate-400">
                               {cat.total !== null ? `of ${cat.total}d` : 'taken'}
                             </p>
                           </div>
@@ -713,28 +713,28 @@ export default function AdminLeavesPanel({
           </section>
 
           {/* Section 2: All Employee Leave Requests */}
-          <section className="bg-[#171717] border border-white/[0.08] shadow-[0_10px_28px_rgba(0,0,0,0.4)] rounded-2xl overflow-hidden">
-            <div className="px-5 py-4 border-b border-white/[0.08] flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <section className="bg-white border border-slate-200 shadow-xs rounded-2xl overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-200 flex flex-col md:flex-row md:items-center justify-between gap-3">
               <div>
-                <h2 className="font-serif text-sm font-bold text-[#F5F5F0]">All Employee Leave Requests</h2>
-                <p className="text-xs text-[#9CA3AF] mt-0.5 font-mono tabular-nums">
+                <h2 className="font-serif text-sm font-bold text-slate-900">All Employee Leave Requests</h2>
+                <p className="text-xs text-slate-500 mt-0.5 font-mono tabular-nums">
                   {pendingCount} pending · {leaveRequests.length} total requests
                 </p>
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
                 <div className="relative">
-                  <Search className="w-3.5 h-3.5 text-[#9CA3AF] absolute left-3 top-1/2 -translate-y-1/2" />
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Search employee or type..."
-                    className="pl-8 pr-3 py-1.5 text-xs bg-[#0D1410] border border-[#F5F5F0]/14 text-[#F5F5F0] placeholder:text-[#6B7280] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#4D7C3E]/30 focus:border-[#4D7C3E]"
+                    className="pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-300 text-slate-900 placeholder:text-slate-400 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0E68B3]/20 focus:border-[#0E68B3]"
                   />
                 </div>
 
-                <div className="inline-flex items-center gap-1 p-1 bg-[#0D1410] border border-white/[0.08] rounded-lg">
+                <div className="inline-flex items-center gap-1 p-1 bg-slate-100 border border-slate-200 rounded-lg">
                   {(['all', 'pending', 'approved', 'rejected'] as const).map((status) => (
                     <button
                       key={status}
@@ -742,8 +742,8 @@ export default function AdminLeavesPanel({
                       onClick={() => setStatusFilter(status)}
                       className={`px-2.5 py-1 rounded-md text-xs font-semibold capitalize transition-colors whitespace-nowrap ${
                         statusFilter === status
-                          ? 'bg-[#A31C1B] text-[#F5F5F0] shadow-xs'
-                          : 'text-[#9CA3AF] hover:text-[#F5F5F0]'
+                          ? 'bg-[#A31C1B] text-white shadow-xs'
+                          : 'text-slate-600 hover:text-slate-900'
                       }`}
                     >
                       {status}
@@ -755,16 +755,16 @@ export default function AdminLeavesPanel({
 
             {filteredRequests.length === 0 ? (
               <div className="p-10 text-center space-y-2">
-                <CalendarOff className="w-8 h-8 text-[#6B7280] mx-auto" />
-                <p className="text-sm font-semibold text-[#D1D5DB]">No matching leave requests</p>
-                <p className="text-xs text-[#9CA3AF]">
+                <CalendarOff className="w-8 h-8 text-slate-400 mx-auto" />
+                <p className="text-sm font-semibold text-slate-700">No matching leave requests</p>
+                <p className="text-xs text-slate-500">
                   Leave requests submitted by staff or granted by Admin will appear here.
                 </p>
               </div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
-                  <thead className="bg-[#0D1410] border-b border-white/[0.08] text-[#9CA3AF]">
+                  <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
                     <tr>
                       <th className="px-5 py-3 font-semibold">Employee</th>
                       <th className="px-4 py-3 font-semibold">Leave Type</th>
@@ -776,9 +776,9 @@ export default function AdminLeavesPanel({
                       )}
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-white/[0.06]">
+                  <tbody className="divide-y divide-slate-100">
                     {filteredRequests.map((req) => (
-                      <tr key={req.id} className="hover:bg-white/[0.03] transition-colors">
+                      <tr key={req.id} className="hover:bg-slate-50 transition-colors">
                         <td className="px-5 py-3.5">
                           <button
                             type="button"
@@ -786,36 +786,36 @@ export default function AdminLeavesPanel({
                               setSelectedUserId(req.user_id);
                               setBalanceViewMode('single');
                             }}
-                            className="font-semibold text-[#F5F5F0] hover:text-[#86EFAC] text-left transition-colors"
+                            className="font-semibold text-slate-900 hover:text-[#0E68B3] text-left transition-colors"
                           >
                             {req.users?.full_name || 'Employee'}
                           </button>
-                          <p className="text-[11px] text-[#9CA3AF] capitalize">
+                          <p className="text-[11px] text-slate-500 capitalize">
                             {req.users?.role || 'staff'}
                             {req.users?.branches?.name ? ` · ${req.users.branches.name}` : ''}
                           </p>
                         </td>
-                        <td className="px-4 py-3.5 capitalize font-semibold text-[#F5F5F0] whitespace-nowrap">
+                        <td className="px-4 py-3.5 capitalize font-semibold text-slate-900 whitespace-nowrap">
                           {req.leave_type} Leave
                         </td>
-                        <td className="px-4 py-3.5 font-mono tabular-nums text-[#D1D5DB] whitespace-nowrap">
+                        <td className="px-4 py-3.5 font-mono tabular-nums text-slate-700 whitespace-nowrap">
                           {formatShortDate(req.start_date)}
                           {req.end_date !== req.start_date
                             ? ` – ${formatShortDate(req.end_date)}`
                             : ''}{' '}
-                          · <strong className="text-[#F5F5F0]">{req.days_count}d</strong>
+                          · <strong className="text-slate-900">{req.days_count}d</strong>
                         </td>
-                        <td className="px-4 py-3.5 text-[#9CA3AF] max-w-xs truncate">
+                        <td className="px-4 py-3.5 text-slate-600 max-w-xs truncate">
                           {req.reason || '—'}
                         </td>
                         <td className="px-4 py-3.5 capitalize font-bold whitespace-nowrap">
                           <span
                             className={
                               req.status === 'approved'
-                                ? 'text-[#6EE7B7]'
+                                ? 'text-[#15803D]'
                                 : req.status === 'rejected'
-                                  ? 'text-[#FCA5A5]'
-                                  : 'text-amber-300'
+                                  ? 'text-[#A31C1B]'
+                                  : 'text-amber-700'
                             }
                           >
                             {req.status}
@@ -829,7 +829,7 @@ export default function AdminLeavesPanel({
                                   type="button"
                                   disabled={updatingRequestId === req.id}
                                   onClick={() => handleUpdateLeaveStatus(req.id, 'approved')}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#1F5E3B] hover:bg-[#277349] disabled:opacity-60 text-[#F5F5F0] font-semibold transition-colors"
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#15803D] hover:bg-[#166534] disabled:opacity-60 text-white font-semibold transition-colors"
                                 >
                                   <Check className="w-3.5 h-3.5" />
                                   <span>Approve</span>
@@ -838,14 +838,14 @@ export default function AdminLeavesPanel({
                                   type="button"
                                   disabled={updatingRequestId === req.id}
                                   onClick={() => handleUpdateLeaveStatus(req.id, 'rejected')}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#A31C1B]/45 bg-[#A31C1B]/20 text-[#FCA5A5] hover:bg-[#A31C1B]/35 disabled:opacity-60 font-semibold transition-colors"
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-red-200 bg-red-50 text-[#A31C1B] hover:bg-red-100 disabled:opacity-60 font-semibold transition-colors"
                                 >
                                   <X className="w-3.5 h-3.5" />
                                   <span>Reject</span>
                                 </button>
                               </div>
                             ) : (
-                              <span className="text-[#6B7280]">Reviewed</span>
+                              <span className="text-slate-400">Reviewed</span>
                             )}
                           </td>
                         )}
@@ -862,24 +862,24 @@ export default function AdminLeavesPanel({
       {/* Edit Leave Quota Modal */}
       {quotaModalOpen && selectedEmployee && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="edit-quota-title"
         >
-          <div className="bg-[#171717] border border-white/[0.08] rounded-2xl w-full max-w-md shadow-[0_12px_36px_rgba(0,0,0,0.6)] overflow-hidden">
-            <div className="px-5 py-4 border-b border-white/[0.08] flex items-center justify-between">
+          <div className="bg-white border border-slate-200 rounded-2xl w-full max-w-md shadow-2xl overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
               <div>
-                <h2 id="edit-quota-title" className="font-serif text-base font-bold text-[#F5F5F0]">
+                <h2 id="edit-quota-title" className="font-serif text-base font-bold text-slate-900">
                   Edit Leave Quota
                 </h2>
-                <p className="text-xs text-[#9CA3AF] mt-0.5">{selectedEmployee.full_name}</p>
+                <p className="text-xs text-slate-500 mt-0.5">{selectedEmployee.full_name}</p>
               </div>
               <button
                 type="button"
                 onClick={() => setQuotaModalOpen(false)}
                 aria-label="Close quota editor"
-                className="p-2 rounded-lg text-[#9CA3AF] hover:bg-white/[0.08] hover:text-[#F5F5F0]"
+                className="p-2 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -888,7 +888,7 @@ export default function AdminLeavesPanel({
             <form onSubmit={handleSaveQuota} className="p-5 space-y-4">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-[#D1D5DB] mb-1">
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
                     Casual Total (Days)
                   </label>
                   <input
@@ -899,11 +899,11 @@ export default function AdminLeavesPanel({
                     onChange={(e) =>
                       setQuotaForm((prev) => ({ ...prev, casual_total: e.target.value }))
                     }
-                    className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-[#0D1410] border border-[#F5F5F0]/14 text-[#F5F5F0] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#4D7C3E]/30 focus:border-[#4D7C3E]"
+                    className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-white border border-slate-300 text-slate-900 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#0E68B3]/20 focus:border-[#0E68B3]"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-[#D1D5DB] mb-1">
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
                     Paid Total (Days)
                   </label>
                   <input
@@ -914,11 +914,11 @@ export default function AdminLeavesPanel({
                     onChange={(e) =>
                       setQuotaForm((prev) => ({ ...prev, paid_total: e.target.value }))
                     }
-                    className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-[#0D1410] border border-[#F5F5F0]/14 text-[#F5F5F0] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#4D7C3E]/30 focus:border-[#4D7C3E]"
+                    className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-white border border-slate-300 text-slate-900 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#0E68B3]/20 focus:border-[#0E68B3]"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-[#D1D5DB] mb-1">
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
                     Sick Total (Days)
                   </label>
                   <input
@@ -929,11 +929,11 @@ export default function AdminLeavesPanel({
                     onChange={(e) =>
                       setQuotaForm((prev) => ({ ...prev, sick_total: e.target.value }))
                     }
-                    className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-[#0D1410] border border-[#F5F5F0]/14 text-[#F5F5F0] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#4D7C3E]/30 focus:border-[#4D7C3E]"
+                    className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-white border border-slate-300 text-slate-900 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#0E68B3]/20 focus:border-[#0E68B3]"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-[#D1D5DB] mb-1">
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
                     Unpaid Used (Days)
                   </label>
                   <input
@@ -944,7 +944,7 @@ export default function AdminLeavesPanel({
                     onChange={(e) =>
                       setQuotaForm((prev) => ({ ...prev, unpaid_used: e.target.value }))
                     }
-                    className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-[#0D1410] border border-[#F5F5F0]/14 text-[#F5F5F0] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#4D7C3E]/30 focus:border-[#4D7C3E]"
+                    className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-white border border-slate-300 text-slate-900 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#0E68B3]/20 focus:border-[#0E68B3]"
                   />
                 </div>
               </div>
@@ -953,14 +953,14 @@ export default function AdminLeavesPanel({
                 <button
                   type="button"
                   onClick={() => setQuotaModalOpen(false)}
-                  className="flex-1 min-h-[42px] px-4 py-2 rounded-xl border border-white/[0.08] bg-white/[0.05] text-xs font-semibold text-[#D1D5DB] hover:bg-white/[0.1]"
+                  className="flex-1 min-h-[42px] px-4 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={savingQuota}
-                  className="flex-1 min-h-[42px] inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-[#A31C1B] hover:bg-[#B92423] disabled:opacity-40 text-[#F5F5F0] text-xs font-semibold"
+                  className="flex-1 min-h-[42px] inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-[#A31C1B] hover:bg-[#B92423] disabled:opacity-40 text-white text-xs font-semibold"
                 >
                   {savingQuota ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
                   <span>Save Quota</span>
@@ -974,18 +974,18 @@ export default function AdminLeavesPanel({
       {/* Grant / Log Leave Modal */}
       {grantModalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="grant-leave-title"
         >
-          <div className="bg-[#171717] border border-white/[0.08] rounded-2xl w-full max-w-md shadow-[0_12px_36px_rgba(0,0,0,0.6)] overflow-hidden">
-            <div className="px-5 py-4 border-b border-white/[0.08] flex items-center justify-between">
+          <div className="bg-white border border-slate-200 rounded-2xl w-full max-w-md shadow-2xl overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
               <div>
-                <h2 id="grant-leave-title" className="font-serif text-base font-bold text-[#F5F5F0]">
+                <h2 id="grant-leave-title" className="font-serif text-base font-bold text-slate-900">
                   Grant / Log Employee Leave
                 </h2>
-                <p className="text-xs text-[#9CA3AF] mt-0.5">
+                <p className="text-xs text-slate-500 mt-0.5">
                   Directly assign or log a leave record in Supabase
                 </p>
               </div>
@@ -993,7 +993,7 @@ export default function AdminLeavesPanel({
                 type="button"
                 onClick={() => setGrantModalOpen(false)}
                 aria-label="Close grant leave modal"
-                className="p-2 rounded-lg text-[#9CA3AF] hover:bg-white/[0.08] hover:text-[#F5F5F0]"
+                className="p-2 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1001,17 +1001,17 @@ export default function AdminLeavesPanel({
 
             <form onSubmit={handleGrantLeave} className="p-5 space-y-4">
               <div>
-                <label className="block text-xs font-semibold text-[#D1D5DB] mb-1">Employee</label>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Employee</label>
                 <select
                   required
                   value={grantForm.user_id}
                   onChange={(e) =>
                     setGrantForm((prev) => ({ ...prev, user_id: e.target.value }))
                   }
-                  className="w-full px-3 py-2.5 text-xs bg-[#0D1410] border border-[#F5F5F0]/14 text-[#F5F5F0] rounded-xl focus:outline-none focus:border-[#4D7C3E]"
+                  className="w-full px-3 py-2.5 text-xs bg-white border border-slate-300 text-slate-900 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#0E68B3]/20 focus:border-[#0E68B3]"
                 >
                   {employees.map((emp) => (
-                    <option key={emp.id} value={emp.id} className="bg-[#171717] text-[#F5F5F0]">
+                    <option key={emp.id} value={emp.id}>
                       {emp.full_name} ({emp.role})
                     </option>
                   ))}
@@ -1020,7 +1020,7 @@ export default function AdminLeavesPanel({
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-[#D1D5DB] mb-1">
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
                     Leave Type
                   </label>
                   <select
@@ -1031,10 +1031,10 @@ export default function AdminLeavesPanel({
                         leave_type: e.target.value as LeaveType,
                       }))
                     }
-                    className="w-full px-3 py-2.5 text-xs bg-[#0D1410] border border-[#F5F5F0]/14 text-[#F5F5F0] rounded-xl focus:outline-none focus:border-[#4D7C3E]"
+                    className="w-full px-3 py-2.5 text-xs bg-white border border-slate-300 text-slate-900 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#0E68B3]/20 focus:border-[#0E68B3]"
                   >
                     {LEAVE_TYPES.map((lt) => (
-                      <option key={lt.value} value={lt.value} className="bg-[#171717] text-[#F5F5F0]">
+                      <option key={lt.value} value={lt.value}>
                         {lt.label}
                       </option>
                     ))}
@@ -1042,7 +1042,7 @@ export default function AdminLeavesPanel({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-[#D1D5DB] mb-1">Status</label>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Status</label>
                   <select
                     value={grantForm.status}
                     onChange={(e) =>
@@ -1051,17 +1051,17 @@ export default function AdminLeavesPanel({
                         status: e.target.value as 'approved' | 'pending',
                       }))
                     }
-                    className="w-full px-3 py-2.5 text-xs bg-[#0D1410] border border-[#F5F5F0]/14 text-[#F5F5F0] rounded-xl focus:outline-none focus:border-[#4D7C3E]"
+                    className="w-full px-3 py-2.5 text-xs bg-white border border-slate-300 text-slate-900 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#0E68B3]/20 focus:border-[#0E68B3]"
                   >
-                    <option value="approved" className="bg-[#171717] text-[#F5F5F0]">Approved Immediately</option>
-                    <option value="pending" className="bg-[#171717] text-[#F5F5F0]">Pending Review</option>
+                    <option value="approved">Approved Immediately</option>
+                    <option value="pending">Pending Review</option>
                   </select>
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-[#D1D5DB] mb-1">
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
                     Start Date
                   </label>
                   <input
@@ -1076,11 +1076,11 @@ export default function AdminLeavesPanel({
                           e.target.value > prev.end_date ? e.target.value : prev.end_date,
                       }))
                     }
-                    className="w-full px-3 py-2 text-xs font-mono tabular-nums bg-[#0D1410] border border-[#F5F5F0]/14 text-[#F5F5F0] rounded-xl focus:outline-none focus:border-[#4D7C3E]"
+                    className="w-full px-3 py-2 text-xs font-mono tabular-nums bg-white border border-slate-300 text-slate-900 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#0E68B3]/20 focus:border-[#0E68B3]"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-[#D1D5DB] mb-1">
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
                     End Date
                   </label>
                   <input
@@ -1091,23 +1091,23 @@ export default function AdminLeavesPanel({
                     onChange={(e) =>
                       setGrantForm((prev) => ({ ...prev, end_date: e.target.value }))
                     }
-                    className="w-full px-3 py-2 text-xs font-mono tabular-nums bg-[#0D1410] border border-[#F5F5F0]/14 text-[#F5F5F0] rounded-xl focus:outline-none focus:border-[#4D7C3E]"
+                    className="w-full px-3 py-2 text-xs font-mono tabular-nums bg-white border border-slate-300 text-slate-900 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#0E68B3]/20 focus:border-[#0E68B3]"
                   />
                 </div>
               </div>
 
-              <div className="flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-[#0F3322] border border-[#4D7C3E]/40 text-xs">
-                <span className="text-[#86EFAC] font-medium inline-flex items-center gap-1.5">
-                  <CalendarDays className="w-3.5 h-3.5 text-[#6EE7B7]" />
+              <div className="flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs">
+                <span className="text-[#15803D] font-medium inline-flex items-center gap-1.5">
+                  <CalendarDays className="w-3.5 h-3.5 text-[#15803D]" />
                   Duration
                 </span>
-                <span className="font-mono tabular-nums font-bold text-[#F5F5F0]">
+                <span className="font-mono tabular-nums font-bold text-slate-900">
                   {grantDaysCount > 0 ? `${grantDaysCount} days` : 'Invalid range'}
                 </span>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-[#D1D5DB] mb-1">Reason</label>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Reason</label>
                 <textarea
                   rows={2}
                   value={grantForm.reason}
@@ -1115,7 +1115,7 @@ export default function AdminLeavesPanel({
                     setGrantForm((prev) => ({ ...prev, reason: e.target.value }))
                   }
                   placeholder="Optional note or reason..."
-                  className="w-full px-3 py-2 text-xs bg-[#0D1410] border border-[#F5F5F0]/14 text-[#F5F5F0] placeholder:text-[#6B7280] rounded-xl resize-none focus:outline-none focus:border-[#4D7C3E]"
+                  className="w-full px-3 py-2 text-xs bg-white border border-slate-300 text-slate-900 placeholder:text-slate-400 rounded-xl resize-none focus:outline-none focus:ring-2 focus:ring-[#0E68B3]/20 focus:border-[#0E68B3]"
                 />
               </div>
 
@@ -1123,14 +1123,14 @@ export default function AdminLeavesPanel({
                 <button
                   type="button"
                   onClick={() => setGrantModalOpen(false)}
-                  className="flex-1 min-h-[42px] px-4 py-2 rounded-xl border border-white/[0.08] bg-white/[0.05] text-xs font-semibold text-[#D1D5DB] hover:bg-white/[0.1]"
+                  className="flex-1 min-h-[42px] px-4 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={savingGrant || grantDaysCount <= 0}
-                  className="flex-1 min-h-[42px] inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-[#A31C1B] hover:bg-[#B92423] disabled:opacity-40 text-[#F5F5F0] text-xs font-semibold"
+                  className="flex-1 min-h-[42px] inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-[#A31C1B] hover:bg-[#B92423] disabled:opacity-40 text-white text-xs font-semibold"
                 >
                   {savingGrant ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
                   <span>Save Leave</span>

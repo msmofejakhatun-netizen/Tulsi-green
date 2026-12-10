@@ -38,13 +38,16 @@ interface SalarySlipModalProps {
   slip: SalarySlipData | null;
   companySettings?: CompanySettings | null;
   onClose: () => void;
+  theme?: 'dark' | 'light';
 }
 
 export default function SalarySlipModal({
   slip,
   companySettings,
   onClose,
+  theme = 'dark',
 }: SalarySlipModalProps) {
+  const isLight = theme === 'light';
   const [fetchedSettings, setFetchedSettings] = useState<CompanySettings | null>(null);
   const [fetchedAdvancesState, setFetchedAdvancesState] = useState<{
     key: string;
@@ -120,22 +123,43 @@ export default function SalarySlipModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#06110C]/85 backdrop-blur-sm p-4 overflow-y-auto"
+      className={`fixed inset-0 z-50 flex items-center justify-center p-4 overflow-y-auto ${
+        isLight
+          ? 'bg-slate-900/50 backdrop-blur-xs'
+          : 'bg-[#06110C]/85 backdrop-blur-sm'
+      }`}
       role="dialog"
       aria-modal="true"
       aria-labelledby="salary-slip-title"
     >
-      <div className="bg-white border border-white/[0.12] rounded-2xl w-full max-w-2xl shadow-[0_16px_44px_rgba(0,0,0,0.65)] overflow-hidden print-only-slip">
+      <div
+        className={`bg-white rounded-2xl w-full max-w-2xl overflow-hidden print-only-slip ${
+          isLight
+            ? 'border border-slate-200 shadow-2xl'
+            : 'border border-white/[0.12] shadow-[0_16px_44px_rgba(0,0,0,0.65)]'
+        }`}
+      >
         {/* Modal Top Toolbar (hidden on print) */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-white/[0.08] bg-[#171717] no-print">
-          <h2 id="salary-slip-title" className="font-serif text-base font-semibold text-[#F5F5F0]">
+        <div
+          className={`flex items-center justify-between px-6 py-4 border-b no-print ${
+            isLight
+              ? 'border-slate-200 bg-white'
+              : 'border-white/[0.08] bg-[#171717]'
+          }`}
+        >
+          <h2
+            id="salary-slip-title"
+            className={`font-serif text-base font-semibold ${
+              isLight ? 'text-slate-900' : 'text-[#F5F5F0]'
+            }`}
+          >
             Employee Salary Slip
           </h2>
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => window.print()}
-              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-[#A31C1B] hover:bg-[#B92423] text-[#F5F5F0] text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-[#A31C1B] hover:bg-[#B92423] text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
             >
               <Printer className="w-4 h-4" />
               <span>Print / Save PDF</span>
@@ -143,7 +167,11 @@ export default function SalarySlipModal({
             <button
               type="button"
               onClick={onClose}
-              className="p-2 rounded-lg text-[#9CA3AF] hover:text-[#F5F5F0] hover:bg-white/[0.08] transition-colors"
+              className={`p-2 rounded-lg transition-colors ${
+                isLight
+                  ? 'text-slate-500 hover:text-slate-900 hover:bg-slate-100'
+                  : 'text-[#9CA3AF] hover:text-[#F5F5F0] hover:bg-white/[0.08]'
+              }`}
               aria-label="Close salary slip"
             >
               <X className="w-5 h-5" />

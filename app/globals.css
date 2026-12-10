@@ -40,6 +40,18 @@
   .tabular-nums {
     font-variant-numeric: tabular-nums;
   }
+
+  .admin-light-theme {
+    color-scheme: light;
+    background-color: #f8fafc;
+    color: #0f172a;
+  }
+
+  .admin-light-theme input,
+  .admin-light-theme select,
+  .admin-light-theme textarea {
+    color-scheme: light;
+  }
 }
 
 @media print {

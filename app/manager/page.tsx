@@ -222,12 +222,12 @@ function ManagerWorkspace({
             }
             pendingDeviceRequests={pendingDeviceCount}
           />
-          <div className="bg-[#171717] border border-white/[0.08] rounded-xl p-4 flex items-center justify-between gap-4 text-xs text-[#9CA3AF]">
+          <div className="bg-white border border-slate-200 shadow-xs rounded-xl p-4 flex items-center justify-between gap-4 text-xs text-slate-600">
             <div className="flex items-center gap-2.5">
-              <ShieldAlert className="w-4 h-4 text-[#86EFAC] shrink-0" />
+              <ShieldAlert className="w-4 h-4 text-[#15803D] shrink-0" />
               <span>
                 Active Permissions:{' '}
-                <strong className="text-[#F5F5F0]">
+                <strong className="text-slate-900">
                   {[
                     permissions.can_manage_staff && 'Staff & Onboarding',
                     permissions.can_manage_letters && 'HR Letters',

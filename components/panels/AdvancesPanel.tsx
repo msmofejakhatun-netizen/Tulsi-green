@@ -413,8 +413,8 @@ export default function AdvancesPanel({
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="font-serif text-xl font-bold text-[#F5F5F0]">Staff Advance Payments</h2>
-          <p className="text-sm text-[#9CA3AF] mt-0.5">
+          <h2 className="font-serif text-xl font-bold text-slate-900">Staff Advance Payments</h2>
+          <p className="text-sm text-slate-600 mt-0.5">
             Track salary advances with photo proof and auto-deduct them in monthly payroll.
           </p>
         </div>
@@ -426,7 +426,7 @@ export default function AdvancesPanel({
               resetGiveModal();
               setModalOpen(true);
             }}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#A31C1B] hover:bg-[#B92423] text-[#F5F5F0] text-xs font-semibold transition-colors whitespace-nowrap shrink-0 self-start sm:self-auto"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#A31C1B] hover:bg-[#B92423] text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0 self-start sm:self-auto shadow-xs"
           >
             <Plus className="w-4 h-4" />
             <span>Give Advance</span>
@@ -435,14 +435,14 @@ export default function AdvancesPanel({
       </div>
 
       {feedback && (
-        <div className="flex items-center gap-2.5 p-3.5 rounded-xl bg-[#0F3322] border border-[#4D7C3E]/40 text-sm text-[#86EFAC]">
-          <CheckCircle2 className="w-4 h-4 shrink-0 text-[#6EE7B7]" />
+        <div className="flex items-center gap-2.5 p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-sm text-[#15803D]">
+          <CheckCircle2 className="w-4 h-4 shrink-0 text-[#15803D]" />
           <span>{feedback}</span>
         </div>
       )}
 
       {error && (
-        <div className="flex items-center gap-2.5 p-3.5 rounded-xl bg-[#A31C1B]/20 border border-[#A31C1B]/45 text-sm text-[#FCA5A5]">
+        <div className="flex items-center gap-2.5 p-3.5 rounded-xl bg-red-50 border border-red-200 text-sm text-[#A31C1B]">
           <AlertCircle className="w-4 h-4 shrink-0" />
           <span>{error}</span>
         </div>
@@ -450,56 +450,56 @@ export default function AdvancesPanel({
 
       {/* Summary KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="bg-[#171717] border border-white/[0.08] shadow-[0_10px_28px_rgba(0,0,0,0.4)] rounded-xl p-4">
+        <div className="bg-white border border-slate-200 shadow-xs rounded-xl p-4">
           <div className="flex items-center justify-between">
-            <p className="text-xs font-medium text-[#9CA3AF]">
+            <p className="text-xs font-medium text-slate-600">
               Total Advance Given ({formatMonthLabel(currentMonth)})
             </p>
-            <Banknote className="w-4 h-4 text-[#86EFAC]" />
+            <Banknote className="w-4 h-4 text-[#15803D]" />
           </div>
-          <p className="text-2xl font-bold font-mono tabular-nums text-[#F5F5F0] mt-2">
+          <p className="text-2xl font-bold font-mono tabular-nums text-slate-900 mt-2">
             {formatCurrency(kpis.totalGivenThisMonth)}
           </p>
-          <p className="text-[11px] text-[#9CA3AF] mt-1">Approved &amp; deducted this month</p>
+          <p className="text-[11px] text-slate-500 mt-1">Approved &amp; deducted this month</p>
         </div>
 
-        <div className="bg-[#171717] border border-white/[0.08] shadow-[0_10px_28px_rgba(0,0,0,0.4)] rounded-xl p-4">
+        <div className="bg-white border border-slate-200 shadow-xs rounded-xl p-4">
           <div className="flex items-center justify-between">
-            <p className="text-xs font-medium text-[#9CA3AF]">Pending Deduction</p>
-            <Clock className="w-4 h-4 text-[#6EE7B7]" />
+            <p className="text-xs font-medium text-slate-600">Pending Deduction</p>
+            <Clock className="w-4 h-4 text-[#0E68B3]" />
           </div>
-          <p className="text-2xl font-bold font-mono tabular-nums text-[#86EFAC] mt-2">
+          <p className="text-2xl font-bold font-mono tabular-nums text-[#0E68B3] mt-2">
             {formatCurrency(kpis.pendingDeduction)}
           </p>
-          <p className="text-[11px] text-[#9CA3AF] mt-1">
+          <p className="text-[11px] text-slate-500 mt-1">
             Approved advances queued for payroll deduction
           </p>
         </div>
 
-        <div className="bg-[#171717] border border-white/[0.08] shadow-[0_10px_28px_rgba(0,0,0,0.4)] rounded-xl p-4">
+        <div className="bg-white border border-slate-200 shadow-xs rounded-xl p-4">
           <div className="flex items-center justify-between">
-            <p className="text-xs font-medium text-[#9CA3AF]">Pending Requests</p>
-            <AlertCircle className="w-4 h-4 text-amber-400" />
+            <p className="text-xs font-medium text-slate-600">Pending Requests</p>
+            <AlertCircle className="w-4 h-4 text-amber-600" />
           </div>
-          <p className="text-2xl font-bold font-mono tabular-nums text-amber-300 mt-2">
+          <p className="text-2xl font-bold font-mono tabular-nums text-amber-700 mt-2">
             {kpis.pendingRequestsCount}
           </p>
-          <p className="text-[11px] text-[#9CA3AF] mt-1 font-mono tabular-nums">
+          <p className="text-[11px] text-slate-500 mt-1 font-mono tabular-nums">
             Total requested: {formatCurrency(kpis.pendingRequestsAmount)}
           </p>
         </div>
       </div>
 
       {/* Filters */}
-      <div className="bg-[#171717] border border-white/[0.08] shadow-[0_10px_28px_rgba(0,0,0,0.4)] rounded-xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+      <div className="bg-white border border-slate-200 shadow-xs rounded-xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div className="relative flex-1 max-w-sm">
-          <Search className="w-4 h-4 text-[#9CA3AF] absolute left-3 top-1/2 -translate-y-1/2" />
+          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search staff name, code, mode, note..."
-            className="w-full pl-9 pr-3 py-2 text-xs bg-[#0D1410] border border-[#F5F5F0]/14 text-[#F5F5F0] placeholder:text-[#6B7280] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#4D7C3E]/30 focus:border-[#4D7C3E]"
+            className="w-full pl-9 pr-3 py-2 text-xs bg-white border border-slate-300 text-slate-900 placeholder:text-slate-400 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0E68B3]/20 focus:border-[#0E68B3]"
           />
         </div>
 
@@ -507,13 +507,13 @@ export default function AdvancesPanel({
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value as 'all' | AdvanceStatus)}
-            className="px-3 py-2 text-xs bg-[#0D1410] border border-[#F5F5F0]/14 text-[#F5F5F0] rounded-lg focus:outline-none focus:border-[#4D7C3E]"
+            className="px-3 py-2 text-xs bg-white border border-slate-300 text-slate-900 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0E68B3]/20 focus:border-[#0E68B3]"
           >
-            <option value="all" className="bg-[#171717] text-[#F5F5F0]">All Statuses</option>
-            <option value="pending" className="bg-[#171717] text-[#F5F5F0]">Pending Requests</option>
-            <option value="approved" className="bg-[#171717] text-[#F5F5F0]">Approved (To Deduct)</option>
-            <option value="deducted" className="bg-[#171717] text-[#F5F5F0]">Deducted</option>
-            <option value="rejected" className="bg-[#171717] text-[#F5F5F0]">Rejected</option>
+            <option value="all">All Statuses</option>
+            <option value="pending">Pending Requests</option>
+            <option value="approved">Approved (To Deduct)</option>
+            <option value="deducted">Deducted</option>
+            <option value="rejected">Rejected</option>
           </select>
 
           <div className="flex items-center gap-1.5">
@@ -522,13 +522,13 @@ export default function AdvancesPanel({
               value={monthFilter}
               onChange={(e) => setMonthFilter(e.target.value)}
               aria-label="Filter by deduction month"
-              className="px-3 py-1.5 text-xs font-mono bg-[#0D1410] border border-[#F5F5F0]/14 text-[#F5F5F0] rounded-lg focus:outline-none focus:border-[#4D7C3E]"
+              className="px-3 py-1.5 text-xs font-mono bg-white border border-slate-300 text-slate-900 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0E68B3]/20 focus:border-[#0E68B3]"
             />
             {monthFilter && (
               <button
                 type="button"
                 onClick={() => setMonthFilter('')}
-                className="text-xs text-[#9CA3AF] hover:text-[#F5F5F0] px-2 py-1"
+                className="text-xs text-slate-500 hover:text-slate-900 px-2 py-1"
               >
                 Clear
               </button>
@@ -538,25 +538,25 @@ export default function AdvancesPanel({
       </div>
 
       {/* Advance Ledger */}
-      <div className="bg-[#171717] border border-white/[0.08] shadow-[0_10px_28px_rgba(0,0,0,0.4)] rounded-xl overflow-hidden">
+      <div className="bg-white border border-slate-200 shadow-xs rounded-xl overflow-hidden">
         {loading ? (
           <div className="p-6 space-y-3">
             {[1, 2, 3, 4].map((r) => (
-              <div key={r} className="h-14 bg-white/[0.05] rounded-lg animate-pulse" />
+              <div key={r} className="h-14 bg-slate-100 rounded-lg animate-pulse" />
             ))}
           </div>
         ) : filteredAdvances.length === 0 ? (
           <div className="p-12 text-center space-y-2">
-            <Banknote className="w-8 h-8 text-[#6B7280] mx-auto" />
-            <p className="text-sm font-semibold text-[#D1D5DB]">No advance records found</p>
-            <p className="text-xs text-[#9CA3AF]">
+            <Banknote className="w-8 h-8 text-slate-400 mx-auto" />
+            <p className="text-sm font-semibold text-slate-700">No advance records found</p>
+            <p className="text-xs text-slate-500">
               Record a new advance payment or adjust your filters to view past entries.
             </p>
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
-              <thead className="bg-[#0D1410] border-b border-white/[0.08] text-xs text-[#9CA3AF]">
+              <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
                 <tr>
                   <th className="text-left font-semibold px-4 py-3">Staff Member</th>
                   <th className="text-right font-semibold px-4 py-3">Amount</th>
@@ -567,39 +567,39 @@ export default function AdvancesPanel({
                   <th className="text-right font-semibold px-4 py-3">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-white/[0.06]">
+              <tbody className="divide-y divide-slate-100">
                 {filteredAdvances.map((adv) => {
-                  const statusMeta = getAdvanceStatusStyle(adv.status);
-                  const modeClass = getPaymentModeStyle(adv.payment_mode);
+                  const statusMeta = getAdvanceStatusStyle(adv.status, 'light');
+                  const modeClass = getPaymentModeStyle(adv.payment_mode, 'light');
                   const hasPhoto = isSafeHttpUrl(adv.photo_url);
                   const isBusy = busyId === adv.id;
 
                   return (
-                    <tr key={adv.id} className="hover:bg-white/[0.03] transition-colors">
+                    <tr key={adv.id} className="hover:bg-slate-50 transition-colors">
                       <td className="px-4 py-3">
-                        <p className="font-semibold text-[#F5F5F0]">
+                        <p className="font-semibold text-slate-900">
                           {adv.users?.full_name || 'Unknown Staff'}
                         </p>
-                        <p className="text-xs text-[#9CA3AF]">
+                        <p className="text-xs text-slate-500">
                           {adv.users ? getDisplayEmpCode(adv.users) : '—'}
                           {adv.users?.branches?.name ? ` · ${adv.users.branches.name}` : ''}
                         </p>
                         {adv.reason && (
-                          <p className="text-xs text-[#D1D5DB] mt-0.5 line-clamp-1">
+                          <p className="text-xs text-slate-600 mt-0.5 line-clamp-1">
                             {adv.reason}
                           </p>
                         )}
                       </td>
 
-                      <td className="px-4 py-3 text-right font-mono tabular-nums font-bold text-[#F5F5F0] whitespace-nowrap">
+                      <td className="px-4 py-3 text-right font-mono tabular-nums font-bold text-slate-900 whitespace-nowrap">
                         {formatCurrency(Number(adv.amount || 0))}
                       </td>
 
                       <td className="px-4 py-3 text-xs whitespace-nowrap">
-                        <p className="font-mono text-[#F5F5F0] font-medium">
+                        <p className="font-mono text-slate-900 font-medium">
                           {formatAdvanceDate(adv.advance_date)}
                         </p>
-                        <p className="text-[#9CA3AF] font-mono">
+                        <p className="text-slate-500 font-mono">
                           Deduct: {formatMonthLabel(adv.deduct_month)}
                         </p>
                       </td>
@@ -617,15 +617,15 @@ export default function AdvancesPanel({
                           <button
                             type="button"
                             onClick={() => setViewingAdvance(adv)}
-                            className="inline-flex items-center gap-2 px-2 py-1 rounded-lg border border-white/[0.08] bg-white/[0.04] hover:border-[#4D7C3E]/50 hover:bg-[#0F3322]/50 transition-colors"
+                            className="inline-flex items-center gap-2 px-2 py-1 rounded-lg border border-slate-200 bg-white hover:border-sky-200 hover:bg-sky-50 transition-colors"
                           >
                             {/* eslint-disable-next-line @next/next/no-img-element */}
                             <img
                               src={adv.photo_url}
                               alt="Proof"
-                              className="w-7 h-7 rounded object-cover border border-white/[0.12]"
+                              className="w-7 h-7 rounded object-cover border border-slate-200"
                             />
-                            <span className="text-xs font-medium text-[#86EFAC] inline-flex items-center gap-1">
+                            <span className="text-xs font-medium text-[#0E68B3] inline-flex items-center gap-1">
                               <Eye className="w-3.5 h-3.5" />
                               View
                             </span>
@@ -634,7 +634,7 @@ export default function AdvancesPanel({
                           <button
                             type="button"
                             onClick={() => setViewingAdvance(adv)}
-                            className="inline-flex items-center gap-1 text-xs text-[#9CA3AF] hover:text-[#F5F5F0]"
+                            className="inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-900"
                           >
                             <ImageIcon className="w-3.5 h-3.5" />
                             <span>Details</span>
@@ -659,7 +659,7 @@ export default function AdvancesPanel({
                                   type="button"
                                   disabled={isBusy}
                                   onClick={() => handleUpdateStatus(adv, 'approved')}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#1F5E3B] hover:bg-[#277349] disabled:opacity-60 text-[#F5F5F0] text-xs font-semibold"
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#15803D] hover:bg-[#166534] disabled:opacity-60 text-white text-xs font-semibold"
                                 >
                                   <CheckCircle2 className="w-3.5 h-3.5" />
                                   <span>Approve</span>
@@ -668,7 +668,7 @@ export default function AdvancesPanel({
                                   type="button"
                                   disabled={isBusy}
                                   onClick={() => handleUpdateStatus(adv, 'rejected')}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[#A31C1B]/45 bg-[#A31C1B]/20 text-[#FCA5A5] hover:bg-[#A31C1B]/35 disabled:opacity-60 text-xs font-semibold"
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-red-200 bg-red-50 text-[#A31C1B] hover:bg-red-100 disabled:opacity-60 text-xs font-semibold"
                                 >
                                   <XCircle className="w-3.5 h-3.5" />
                                   <span>Reject</span>
@@ -680,9 +680,9 @@ export default function AdvancesPanel({
                                 type="button"
                                 disabled={isBusy}
                                 onClick={() => handleUpdateStatus(adv, 'deducted')}
-                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-white/[0.08] bg-white/[0.05] hover:bg-white/[0.1] disabled:opacity-60 text-[#D1D5DB] text-xs font-semibold"
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-60 text-slate-700 text-xs font-semibold"
                               >
-                                <CheckCheck className="w-3.5 h-3.5 text-[#86EFAC]" />
+                                <CheckCheck className="w-3.5 h-3.5 text-[#15803D]" />
                                 <span>Mark Deducted</span>
                               </button>
                             )}
@@ -692,14 +692,14 @@ export default function AdvancesPanel({
                                 disabled={isBusy}
                                 onClick={() => handleDeleteAdvance(adv)}
                                 aria-label="Delete advance record"
-                                className="p-1.5 rounded-lg text-[#9CA3AF] hover:text-[#FCA5A5] hover:bg-[#A31C1B]/20 disabled:opacity-60"
+                                className="p-1.5 rounded-lg text-slate-400 hover:text-[#A31C1B] hover:bg-red-50 disabled:opacity-60"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>
                             )}
                           </div>
                         ) : (
-                          <span className="text-xs text-[#6B7280]">Read-Only</span>
+                          <span className="text-xs text-slate-400">Read-Only</span>
                         )}
                       </td>
                     </tr>
@@ -714,18 +714,18 @@ export default function AdvancesPanel({
       {/* Give Advance Modal */}
       {modalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4 overflow-y-auto"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4 overflow-y-auto"
           role="dialog"
           aria-modal="true"
           aria-labelledby="give-advance-title"
         >
-          <div className="bg-[#171717] border border-white/[0.08] rounded-2xl w-full max-w-lg shadow-[0_12px_36px_rgba(0,0,0,0.6)] overflow-hidden my-auto">
-            <div className="px-6 py-4 border-b border-white/[0.08] flex items-center justify-between">
+          <div className="bg-white border border-slate-200 rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden my-auto">
+            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
               <div>
-                <h3 id="give-advance-title" className="font-serif text-base font-bold text-[#F5F5F0]">
+                <h3 id="give-advance-title" className="font-serif text-base font-bold text-slate-900">
                   Give Staff Advance
                 </h3>
-                <p className="text-xs text-[#9CA3AF] mt-0.5">
+                <p className="text-xs text-slate-500 mt-0.5">
                   Approved immediately &amp; queued for monthly payroll auto-deduction
                 </p>
               </div>
@@ -733,7 +733,7 @@ export default function AdvancesPanel({
                 type="button"
                 onClick={() => setModalOpen(false)}
                 aria-label="Close give advance modal"
-                className="p-2 rounded-lg text-[#9CA3AF] hover:text-[#F5F5F0] hover:bg-white/[0.08]"
+                className="p-2 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -741,18 +741,18 @@ export default function AdvancesPanel({
 
             <form onSubmit={handleGiveAdvance} className="p-6 space-y-4 max-h-[82vh] overflow-y-auto">
               <div>
-                <label className="block text-xs font-medium text-[#D1D5DB] mb-1">
+                <label className="block text-xs font-medium text-slate-700 mb-1">
                   Staff Member
                 </label>
                 <select
                   required
                   value={selectedUserId}
                   onChange={(e) => setSelectedUserId(e.target.value)}
-                  className="w-full px-3 py-2 text-sm bg-[#0D1410] border border-[#F5F5F0]/14 text-[#F5F5F0] rounded-lg focus:outline-none focus:border-[#4D7C3E]"
+                  className="w-full px-3 py-2 text-sm bg-white border border-slate-300 text-slate-900 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0E68B3]/20 focus:border-[#0E68B3]"
                 >
-                  <option value="" className="bg-[#171717] text-[#F5F5F0]">Select staff member...</option>
+                  <option value="">Select staff member...</option>
                   {staffList.map((u) => (
-                    <option key={u.id} value={u.id} className="bg-[#171717] text-[#F5F5F0]">
+                    <option key={u.id} value={u.id}>
                       {u.full_name} ({getDisplayEmpCode(u)})
                       {u.branches?.name ? ` · ${u.branches.name}` : ''}
                     </option>
@@ -762,7 +762,7 @@ export default function AdvancesPanel({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-[#D1D5DB] mb-1">
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
                     Advance Amount (₹)
                   </label>
                   <input
@@ -773,21 +773,21 @@ export default function AdvancesPanel({
                     value={amountInput}
                     onChange={(e) => setAmountInput(e.target.value)}
                     placeholder="e.g. 2500"
-                    className="w-full px-3 py-2 text-sm font-mono bg-[#0D1410] border border-[#F5F5F0]/14 text-[#F5F5F0] placeholder:text-[#6B7280] rounded-lg focus:outline-none focus:border-[#4D7C3E]"
+                    className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-300 text-slate-900 placeholder:text-slate-400 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0E68B3]/20 focus:border-[#0E68B3]"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-[#D1D5DB] mb-1">
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
                     Payment Mode
                   </label>
                   <select
                     value={paymentMode}
                     onChange={(e) => setPaymentMode(e.target.value as AdvancePaymentMode)}
-                    className="w-full px-3 py-2 text-sm bg-[#0D1410] border border-[#F5F5F0]/14 text-[#F5F5F0] rounded-lg focus:outline-none focus:border-[#4D7C3E]"
+                    className="w-full px-3 py-2 text-sm bg-white border border-slate-300 text-slate-900 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0E68B3]/20 focus:border-[#0E68B3]"
                   >
                     {ADVANCE_PAYMENT_MODES.map((m) => (
-                      <option key={m} value={m} className="bg-[#171717] text-[#F5F5F0]">
+                      <option key={m} value={m}>
                         {m}
                       </option>
                     ))}
@@ -797,7 +797,7 @@ export default function AdvancesPanel({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-[#D1D5DB] mb-1">
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
                     Advance Date
                   </label>
                   <input
@@ -805,12 +805,12 @@ export default function AdvancesPanel({
                     required
                     value={advanceDate}
                     onChange={(e) => setAdvanceDate(e.target.value)}
-                    className="w-full px-3 py-2 text-sm font-mono bg-[#0D1410] border border-[#F5F5F0]/14 text-[#F5F5F0] rounded-lg focus:outline-none focus:border-[#4D7C3E]"
+                    className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-300 text-slate-900 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0E68B3]/20 focus:border-[#0E68B3]"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-[#D1D5DB] mb-1">
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
                     Deduction Month (Payroll)
                   </label>
                   <input
@@ -818,13 +818,13 @@ export default function AdvancesPanel({
                     required
                     value={deductMonth}
                     onChange={(e) => setDeductMonth(e.target.value)}
-                    className="w-full px-3 py-2 text-sm font-mono bg-[#0D1410] border border-[#F5F5F0]/14 text-[#F5F5F0] rounded-lg focus:outline-none focus:border-[#4D7C3E]"
+                    className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-300 text-slate-900 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0E68B3]/20 focus:border-[#0E68B3]"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-[#D1D5DB] mb-1">
+                <label className="block text-xs font-medium text-slate-700 mb-1">
                   Reason / Note
                 </label>
                 <textarea
@@ -832,11 +832,12 @@ export default function AdvancesPanel({
                   value={reason}
                   onChange={(e) => setReason(e.target.value)}
                   placeholder="e.g. Medical emergency, cash handover voucher #104..."
-                  className="w-full px-3 py-2 text-sm bg-[#0D1410] border border-[#F5F5F0]/14 text-[#F5F5F0] placeholder:text-[#6B7280] rounded-lg resize-none focus:outline-none focus:border-[#4D7C3E]"
+                  className="w-full px-3 py-2 text-sm bg-white border border-slate-300 text-slate-900 placeholder:text-slate-400 rounded-lg resize-none focus:outline-none focus:ring-2 focus:ring-[#0E68B3]/20 focus:border-[#0E68B3]"
                 />
               </div>
 
               <AdvanceProofCaptureField
+                theme="light"
                 file={proofFile}
                 previewUrl={proofPreviewUrl}
                 onChange={(f, url) => {
@@ -845,18 +846,18 @@ export default function AdvancesPanel({
                 }}
               />
 
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-white/[0.08]">
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200">
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}
-                  className="px-4 py-2 rounded-lg border border-white/[0.08] bg-white/[0.05] text-[#D1D5DB] text-xs font-semibold hover:bg-white/[0.1]"
+                  className="px-4 py-2 rounded-lg border border-slate-200 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#A31C1B] hover:bg-[#B92423] disabled:opacity-40 text-[#F5F5F0] text-xs font-semibold"
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#A31C1B] hover:bg-[#B92423] disabled:opacity-40 text-white text-xs font-semibold shadow-xs"
                 >
                   {submitting ? (
                     <>
@@ -878,6 +879,7 @@ export default function AdvancesPanel({
 
       {/* Photo Proof Viewer Modal */}
       <AdvancePhotoViewerModal
+        theme="light"
         advance={viewingAdvance}
         onClose={() => setViewingAdvance(null)}
       />

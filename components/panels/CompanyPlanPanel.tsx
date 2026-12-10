@@ -284,8 +284,8 @@ export default function CompanyPlanPanel({ profile }: CompanyPlanPanelProps) {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="font-serif text-xl font-bold text-[#F5F5F0]">Admin Settings &amp; Company</h1>
-        <p className="text-xs text-[#9CA3AF] mt-0.5">
+        <h1 className="font-serif text-xl font-bold text-slate-900">Admin Settings &amp; Company</h1>
+        <p className="text-xs text-slate-600 mt-0.5">
           Configure global attendance duty-hour rules, official HR letterhead branding, authorized digital signature, and onboarding links
         </p>
       </div>
@@ -294,8 +294,8 @@ export default function CompanyPlanPanel({ profile }: CompanyPlanPanelProps) {
       <AttendanceSettingsCard canEdit />
 
       {feedback && (
-        <div className="flex items-center gap-2 p-3.5 rounded-xl bg-[#0F3322] border border-[#4D7C3E]/40 text-xs text-[#86EFAC]">
-          <CheckCircle2 className="w-4 h-4 text-[#6EE7B7] shrink-0" />
+        <div className="flex items-center gap-2 p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-[#15803D]">
+          <CheckCircle2 className="w-4 h-4 text-[#15803D] shrink-0" />
           <span>{feedback}</span>
         </div>
       )}
@@ -303,7 +303,7 @@ export default function CompanyPlanPanel({ profile }: CompanyPlanPanelProps) {
       {error && (
         <div
           role="alert"
-          className="flex items-start gap-2 p-3.5 rounded-xl bg-[#A31C1B]/20 border border-[#A31C1B]/45 text-xs text-[#FCA5A5]"
+          className="flex items-start gap-2 p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs text-[#A31C1B]"
         >
           <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
           <span>{error}</span>
@@ -312,25 +312,25 @@ export default function CompanyPlanPanel({ profile }: CompanyPlanPanelProps) {
 
       {loading ? (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <div className="lg:col-span-7 h-96 bg-[#171717] border border-white/[0.08] rounded-xl animate-pulse" />
-          <div className="lg:col-span-5 h-96 bg-[#171717] border border-white/[0.08] rounded-xl animate-pulse" />
+          <div className="lg:col-span-7 h-96 bg-white border border-slate-200 rounded-xl animate-pulse" />
+          <div className="lg:col-span-5 h-96 bg-white border border-slate-200 rounded-xl animate-pulse" />
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Left Column: Company & Letterhead Settings Form */}
           <form
             onSubmit={handleSaveSettings}
-            className="lg:col-span-7 bg-[#171717] border border-white/[0.08] shadow-[0_10px_28px_rgba(0,0,0,0.4)] rounded-xl p-6 space-y-5"
+            className="lg:col-span-7 bg-white border border-slate-200 shadow-xs rounded-xl p-6 space-y-5"
           >
-            <div className="flex items-center gap-3 pb-4 border-b border-white/[0.08]">
-              <div className="w-10 h-10 rounded-xl bg-[#0F3322] border border-[#4D7C3E]/40 text-[#86EFAC] flex items-center justify-center shrink-0">
+            <div className="flex items-center gap-3 pb-4 border-b border-slate-200">
+              <div className="w-10 h-10 rounded-xl bg-emerald-50 border border-emerald-200 text-[#15803D] flex items-center justify-center shrink-0">
                 <FileBadge className="w-5 h-5" />
               </div>
               <div>
-                <h2 className="font-serif text-sm font-bold text-[#F5F5F0]">
+                <h2 className="font-serif text-sm font-bold text-slate-900">
                   Official Company &amp; HR Letterhead
                 </h2>
-                <p className="text-xs text-[#9CA3AF]">
+                <p className="text-xs text-slate-500">
                   Applied automatically to Offer, Appointment, Joining, Experience Letters, Salary Slips &amp; ID Cards
                 </p>
               </div>
@@ -338,8 +338,8 @@ export default function CompanyPlanPanel({ profile }: CompanyPlanPanelProps) {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="sm:col-span-2">
-                <label className="block text-xs font-semibold text-[#D1D5DB] mb-1.5">
-                  Registered Company / Organization Name <span className="text-[#FCA5A5]">*</span>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  Registered Company / Organization Name <span className="text-[#A31C1B]">*</span>
                 </label>
                 <input
                   type="text"
@@ -347,12 +347,12 @@ export default function CompanyPlanPanel({ profile }: CompanyPlanPanelProps) {
                   value={companyName}
                   onChange={(e) => setCompanyName(e.target.value)}
                   placeholder="Tulsi Greens Pvt. Ltd."
-                  className="w-full px-3.5 py-2.5 text-sm bg-[#0D1410] border border-[#F5F5F0]/14 text-[#F5F5F0] placeholder:text-[#6B7280] rounded-xl focus:outline-none focus:border-[#4D7C3E]"
+                  className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-300 text-slate-900 placeholder:text-slate-400 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#0E68B3]/20 focus:border-[#0E68B3]"
                 />
               </div>
 
               <div className="sm:col-span-2">
-                <label className="block text-xs font-semibold text-[#D1D5DB] mb-1.5">
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                   Corporate / Registered Office Address
                 </label>
                 <input
@@ -360,12 +360,12 @@ export default function CompanyPlanPanel({ profile }: CompanyPlanPanelProps) {
                   value={address}
                   onChange={(e) => setAddress(e.target.value)}
                   placeholder="123 Business Park, MG Road, Bengaluru 560001"
-                  className="w-full px-3.5 py-2.5 text-sm bg-[#0D1410] border border-[#F5F5F0]/14 text-[#F5F5F0] placeholder:text-[#6B7280] rounded-xl focus:outline-none focus:border-[#4D7C3E]"
+                  className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-300 text-slate-900 placeholder:text-slate-400 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#0E68B3]/20 focus:border-[#0E68B3]"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-[#D1D5DB] mb-1.5">
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                   Official Contact Phone
                 </label>
                 <input
@@ -373,12 +373,12 @@ export default function CompanyPlanPanel({ profile }: CompanyPlanPanelProps) {
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
                   placeholder="+91 98765 43210"
-                  className="w-full px-3.5 py-2.5 text-sm font-mono bg-[#0D1410] border border-[#F5F5F0]/14 text-[#F5F5F0] placeholder:text-[#6B7280] rounded-xl focus:outline-none focus:border-[#4D7C3E]"
+                  className="w-full px-3.5 py-2.5 text-sm font-mono bg-white border border-slate-300 text-slate-900 placeholder:text-slate-400 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#0E68B3]/20 focus:border-[#0E68B3]"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-[#D1D5DB] mb-1.5">
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                   Official HR Email
                 </label>
                 <input
@@ -386,12 +386,12 @@ export default function CompanyPlanPanel({ profile }: CompanyPlanPanelProps) {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="hr@tulsigreen.com"
-                  className="w-full px-3.5 py-2.5 text-sm bg-[#0D1410] border border-[#F5F5F0]/14 text-[#F5F5F0] placeholder:text-[#6B7280] rounded-xl focus:outline-none focus:border-[#4D7C3E]"
+                  className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-300 text-slate-900 placeholder:text-slate-400 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#0E68B3]/20 focus:border-[#0E68B3]"
                 />
               </div>
 
               <div className="sm:col-span-2">
-                <label className="block text-xs font-semibold text-[#D1D5DB] mb-1.5">
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                   GSTIN / CIN Registration Number (Optional)
                 </label>
                 <input
@@ -399,12 +399,12 @@ export default function CompanyPlanPanel({ profile }: CompanyPlanPanelProps) {
                   value={gstCin}
                   onChange={(e) => setGstCin(e.target.value.toUpperCase())}
                   placeholder="e.g. 29AABCT1234F1Z5"
-                  className="w-full px-3.5 py-2.5 text-sm font-mono uppercase bg-[#0D1410] border border-[#F5F5F0]/14 text-[#F5F5F0] placeholder:text-[#6B7280] rounded-xl focus:outline-none focus:border-[#4D7C3E]"
+                  className="w-full px-3.5 py-2.5 text-sm font-mono uppercase bg-white border border-slate-300 text-slate-900 placeholder:text-slate-400 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#0E68B3]/20 focus:border-[#0E68B3]"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-[#D1D5DB] mb-1.5">
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                   HR Signatory Name
                 </label>
                 <input
@@ -412,12 +412,12 @@ export default function CompanyPlanPanel({ profile }: CompanyPlanPanelProps) {
                   value={hrName}
                   onChange={(e) => setHrName(e.target.value)}
                   placeholder="e.g. Ananya Deshmukh"
-                  className="w-full px-3.5 py-2.5 text-sm bg-[#0D1410] border border-[#F5F5F0]/14 text-[#F5F5F0] placeholder:text-[#6B7280] rounded-xl focus:outline-none focus:border-[#4D7C3E]"
+                  className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-300 text-slate-900 placeholder:text-slate-400 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#0E68B3]/20 focus:border-[#0E68B3]"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-[#D1D5DB] mb-1.5">
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                   Signatory Designation
                 </label>
                 <input
@@ -425,13 +425,13 @@ export default function CompanyPlanPanel({ profile }: CompanyPlanPanelProps) {
                   value={hrDesignation}
                   onChange={(e) => setHrDesignation(e.target.value)}
                   placeholder="e.g. Head of HR / Director"
-                  className="w-full px-3.5 py-2.5 text-sm bg-[#0D1410] border border-[#F5F5F0]/14 text-[#F5F5F0] placeholder:text-[#6B7280] rounded-xl focus:outline-none focus:border-[#4D7C3E]"
+                  className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-300 text-slate-900 placeholder:text-slate-400 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#0E68B3]/20 focus:border-[#0E68B3]"
                 />
               </div>
             </div>
 
             {/* Company Logo Upload */}
-            <div className="p-4 rounded-xl border border-white/[0.08] bg-[#0D1410] space-y-3">
+            <div className="p-4 rounded-xl border border-slate-200 bg-slate-50 space-y-3">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
                   {isSafeHttpUrl(logoUrl) ? (
@@ -439,21 +439,21 @@ export default function CompanyPlanPanel({ profile }: CompanyPlanPanelProps) {
                     <img
                       src={logoUrl}
                       alt="Company logo preview"
-                      className="w-12 h-12 rounded-lg object-contain bg-[#F5F5F0] border border-white/15 p-1 shrink-0"
+                      className="w-12 h-12 rounded-lg object-contain bg-white border border-slate-200 p-1 shrink-0"
                     />
                   ) : (
-                    <div className="w-12 h-12 rounded-lg bg-[#171717] border border-white/[0.08] text-[#9CA3AF] flex items-center justify-center shrink-0">
+                    <div className="w-12 h-12 rounded-lg bg-white border border-slate-200 text-slate-400 flex items-center justify-center shrink-0">
                       <ImageIcon className="w-5 h-5" />
                     </div>
                   )}
                   <div>
-                    <p className="text-xs font-bold text-[#F5F5F0]">Company Logo</p>
-                    <p className="text-[11px] text-[#9CA3AF]">
+                    <p className="text-xs font-bold text-slate-900">Company Logo</p>
+                    <p className="text-[11px] text-slate-500">
                       PNG, JPG, or WEBP (uploaded to Supabase Storage)
                     </p>
                   </div>
                 </div>
-                <label className="min-h-[38px] px-3.5 py-2 rounded-lg bg-white/[0.06] border border-white/[0.08] hover:bg-white/[0.12] text-xs font-semibold text-[#F5F5F0] inline-flex items-center gap-1.5 cursor-pointer shrink-0">
+                <label className="min-h-[38px] px-3.5 py-2 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 cursor-pointer shrink-0 shadow-xs">
                   {uploadingAsset === 'logo' ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
                   ) : (
@@ -474,12 +474,12 @@ export default function CompanyPlanPanel({ profile }: CompanyPlanPanelProps) {
                 value={logoUrl}
                 onChange={(e) => setLogoUrl(e.target.value)}
                 placeholder="Or paste https:// logo URL"
-                className="w-full px-3 py-2 text-xs font-mono border border-[#F5F5F0]/14 rounded-lg bg-[#171717] text-[#F5F5F0] placeholder:text-[#6B7280] focus:outline-none focus:border-[#4D7C3E]"
+                className="w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-lg bg-white text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0E68B3]/20 focus:border-[#0E68B3]"
               />
             </div>
 
             {/* Digital Signature & Stamp Upload */}
-            <div className="p-4 rounded-xl border border-white/[0.08] bg-[#0D1410] space-y-3">
+            <div className="p-4 rounded-xl border border-slate-200 bg-slate-50 space-y-3">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
                   {isSafeHttpUrl(signatureUrl) ? (
@@ -487,23 +487,23 @@ export default function CompanyPlanPanel({ profile }: CompanyPlanPanelProps) {
                     <img
                       src={signatureUrl}
                       alt="Digital signature preview"
-                      className="h-12 max-w-[120px] rounded-lg object-contain bg-[#F5F5F0] border border-white/15 p-1 shrink-0"
+                      className="h-12 max-w-[120px] rounded-lg object-contain bg-white border border-slate-200 p-1 shrink-0"
                     />
                   ) : (
-                    <div className="w-12 h-12 rounded-lg bg-[#171717] border border-white/[0.08] text-[#9CA3AF] flex items-center justify-center shrink-0">
+                    <div className="w-12 h-12 rounded-lg bg-white border border-slate-200 text-slate-400 flex items-center justify-center shrink-0">
                       <PenTool className="w-5 h-5" />
                     </div>
                   )}
                   <div>
-                    <p className="text-xs font-bold text-[#F5F5F0]">
+                    <p className="text-xs font-bold text-slate-900">
                       Authorized Signatory Digital Signature &amp; Stamp
                     </p>
-                    <p className="text-[11px] text-[#9CA3AF]">
+                    <p className="text-[11px] text-slate-500">
                       Transparent PNG recommended for HR Letters &amp; Salary Slips
                     </p>
                   </div>
                 </div>
-                <label className="min-h-[38px] px-3.5 py-2 rounded-lg bg-white/[0.06] border border-white/[0.08] hover:bg-white/[0.12] text-xs font-semibold text-[#F5F5F0] inline-flex items-center gap-1.5 cursor-pointer shrink-0">
+                <label className="min-h-[38px] px-3.5 py-2 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 cursor-pointer shrink-0 shadow-xs">
                   {uploadingAsset === 'signature' ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
                   ) : (
@@ -524,16 +524,16 @@ export default function CompanyPlanPanel({ profile }: CompanyPlanPanelProps) {
                 value={signatureUrl}
                 onChange={(e) => setSignatureUrl(e.target.value)}
                 placeholder="Or paste https:// signature image URL"
-                className="w-full px-3 py-2 text-xs font-mono border border-[#F5F5F0]/14 rounded-lg bg-[#171717] text-[#F5F5F0] placeholder:text-[#6B7280] focus:outline-none focus:border-[#4D7C3E]"
+                className="w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-lg bg-white text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0E68B3]/20 focus:border-[#0E68B3]"
               />
             </div>
 
             <div className="pt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex items-center gap-2 text-xs text-[#9CA3AF]">
-                <ShieldCheck className="w-4 h-4 text-[#86EFAC] shrink-0" />
+              <div className="flex items-center gap-2 text-xs text-slate-500">
+                <ShieldCheck className="w-4 h-4 text-[#15803D] shrink-0" />
                 <span>
                   Tenant:{' '}
-                  <span className="font-mono text-[#D1D5DB]">
+                  <span className="font-mono text-slate-700">
                     {org ? org.id.slice(0, 12) : 'Default'}
                   </span>
                 </span>
@@ -541,7 +541,7 @@ export default function CompanyPlanPanel({ profile }: CompanyPlanPanelProps) {
               <button
                 type="submit"
                 disabled={saving}
-                className="min-h-[42px] px-4 py-2 rounded-xl bg-[#A31C1B] hover:bg-[#B92423] disabled:opacity-40 text-[#F5F5F0] text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap shrink-0"
+                className="min-h-[42px] px-4 py-2 rounded-xl bg-[#A31C1B] hover:bg-[#B92423] disabled:opacity-40 text-white text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap shrink-0 shadow-xs"
               >
                 {saving ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
@@ -556,42 +556,42 @@ export default function CompanyPlanPanel({ profile }: CompanyPlanPanelProps) {
           {/* Right Column: Plan Capacity + Employee Onboarding & PWA Invite Links */}
           <div className="lg:col-span-5 space-y-6">
             {/* Subscription Plan & Capacity */}
-            <section className="bg-[#171717] border border-white/[0.08] shadow-[0_10px_28px_rgba(0,0,0,0.4)] rounded-xl p-6 space-y-4">
+            <section className="bg-white border border-slate-200 shadow-xs rounded-xl p-6 space-y-4">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5">
-                  <div className="w-9 h-9 rounded-xl bg-[#0F3322] border border-[#4D7C3E]/40 text-[#86EFAC] flex items-center justify-center">
+                  <div className="w-9 h-9 rounded-xl bg-emerald-50 border border-emerald-200 text-[#15803D] flex items-center justify-center">
                     <Users className="w-4 h-4" />
                   </div>
                   <div>
-                    <h2 className="font-serif text-sm font-bold text-[#F5F5F0]">Subscription Plan</h2>
-                    <p className="text-xs text-[#86EFAC] font-semibold">
+                    <h2 className="font-serif text-sm font-bold text-slate-900">Subscription Plan</h2>
+                    <p className="text-xs text-[#15803D] font-semibold">
                       {org ? PLAN_LABELS[org.subscription_plan] : 'Active Workspace'}
                     </p>
                   </div>
                 </div>
-                <span className="text-xs font-mono tabular-nums font-semibold text-[#9CA3AF]">
+                <span className="text-xs font-mono tabular-nums font-semibold text-slate-500">
                   {branchCount} {branchCount === 1 ? 'branch' : 'branches'}
                 </span>
               </div>
 
-              <div className="space-y-2 pt-2 border-t border-white/[0.08]">
+              <div className="space-y-2 pt-2 border-t border-slate-100">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="text-[#9CA3AF] font-medium">Active Staff Capacity</span>
-                  <span className="font-mono tabular-nums font-bold text-[#F5F5F0]">
+                  <span className="text-slate-600 font-medium">Active Staff Capacity</span>
+                  <span className="font-mono tabular-nums font-bold text-slate-900">
                     {activeStaffCount} / {staffLimit} active
                   </span>
                 </div>
 
-                <div className="w-full h-2 bg-white/[0.08] rounded-full overflow-hidden">
+                <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
                   <div
                     className={`h-full rounded-full transition-all ${
-                      nearLimit ? 'bg-amber-500' : 'bg-[#4D7C3E]'
+                      nearLimit ? 'bg-amber-500' : 'bg-[#15803D]'
                     }`}
                     style={{ width: `${capacityPct}%` }}
                   />
                 </div>
 
-                <div className="flex items-center justify-between text-[11px] text-[#9CA3AF] font-mono tabular-nums">
+                <div className="flex items-center justify-between text-[11px] text-slate-500 font-mono tabular-nums">
                   <span>{totalUsersCount} total accounts</span>
                   <span>{Math.max(0, staffLimit - activeStaffCount)} seats remaining</span>
                 </div>
@@ -599,37 +599,37 @@ export default function CompanyPlanPanel({ profile }: CompanyPlanPanelProps) {
             </section>
 
             {/* Employee Onboarding & PWA Invite Links */}
-            <section className="bg-[#171717] border border-white/[0.08] shadow-[0_10px_28px_rgba(0,0,0,0.4)] rounded-xl p-6 space-y-4">
+            <section className="bg-white border border-slate-200 shadow-xs rounded-xl p-6 space-y-4">
               <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-[#0F3322] border border-[#4D7C3E]/40 text-[#86EFAC] flex items-center justify-center">
+                <div className="w-9 h-9 rounded-xl bg-emerald-50 border border-emerald-200 text-[#15803D] flex items-center justify-center">
                   <Smartphone className="w-4 h-4" />
                 </div>
                 <div>
-                  <h2 className="font-serif text-sm font-bold text-[#F5F5F0]">
+                  <h2 className="font-serif text-sm font-bold text-slate-900">
                     Onboarding &amp; App Invite Links
                   </h2>
-                  <p className="text-xs text-[#9CA3AF]">
+                  <p className="text-xs text-slate-500">
                     Share direct KYC self-signup or PWA install links with new hires
                   </p>
                 </div>
               </div>
 
               <div className="space-y-2">
-                <p className="text-[11px] font-semibold text-[#D1D5DB]">
+                <p className="text-[11px] font-semibold text-slate-700">
                   Employee Self-Signup &amp; KYC Portal
                 </p>
-                <div className="flex items-center gap-2 p-2.5 rounded-xl bg-[#0D1410] border border-white/[0.08]">
-                  <span className="text-xs font-mono text-[#D1D5DB] truncate flex-1 px-1">
+                <div className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+                  <span className="text-xs font-mono text-slate-700 truncate flex-1 px-1">
                     {signupUrl || 'Loading URL...'}
                   </span>
                   <button
                     type="button"
                     onClick={() => handleCopyLink(signupUrl, true)}
-                    className="min-h-[36px] px-3 py-1.5 rounded-lg bg-white/[0.06] border border-white/[0.08] hover:bg-white/[0.12] text-xs font-semibold text-[#F5F5F0] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                    className="min-h-[36px] px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
                   >
                     {copiedSignupLink ? (
                       <>
-                        <Check className="w-3.5 h-3.5 text-[#6EE7B7]" />
+                        <Check className="w-3.5 h-3.5 text-[#15803D]" />
                         <span>Copied</span>
                       </>
                     ) : (
@@ -643,21 +643,21 @@ export default function CompanyPlanPanel({ profile }: CompanyPlanPanelProps) {
               </div>
 
               <div className="space-y-2">
-                <p className="text-[11px] font-semibold text-[#D1D5DB]">
+                <p className="text-[11px] font-semibold text-slate-700">
                   PWA App Install Gateway
                 </p>
-                <div className="flex items-center gap-2 p-2.5 rounded-xl bg-[#0D1410] border border-white/[0.08]">
-                  <span className="text-xs font-mono text-[#D1D5DB] truncate flex-1 px-1">
+                <div className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+                  <span className="text-xs font-mono text-slate-700 truncate flex-1 px-1">
                     {inviteUrl || 'Loading workspace URL...'}
                   </span>
                   <button
                     type="button"
                     onClick={() => handleCopyLink(inviteUrl, false)}
-                    className="min-h-[36px] px-3 py-1.5 rounded-lg bg-white/[0.06] border border-white/[0.08] hover:bg-white/[0.12] text-xs font-semibold text-[#F5F5F0] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                    className="min-h-[36px] px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
                   >
                     {copiedLink ? (
                       <>
-                        <Check className="w-3.5 h-3.5 text-[#6EE7B7]" />
+                        <Check className="w-3.5 h-3.5 text-[#15803D]" />
                         <span>Copied</span>
                       </>
                     ) : (
@@ -674,7 +674,7 @@ export default function CompanyPlanPanel({ profile }: CompanyPlanPanelProps) {
                 href={whatsappShareHref}
                 target="_blank"
                 rel="noreferrer"
-                className="w-full min-h-[42px] px-4 py-2 rounded-xl bg-[#1F5E3B] hover:bg-[#277349] text-[#F5F5F0] text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors"
+                className="w-full min-h-[42px] px-4 py-2 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors shadow-xs"
               >
                 <Share2 className="w-4 h-4" />
                 <span>Share Onboarding &amp; App Link via WhatsApp</span>
@@ -682,12 +682,12 @@ export default function CompanyPlanPanel({ profile }: CompanyPlanPanelProps) {
             </section>
 
             {/* Quick Summary Note */}
-            <div className="p-4 rounded-xl bg-gradient-to-br from-[#0D261B] via-[#06110C] to-[#171717] border border-[#4D7C3E]/35 flex items-start gap-2.5 text-xs text-[#D1D5DB]">
-              <Building2 className="w-4 h-4 text-[#86EFAC] shrink-0 mt-0.5" />
+            <div className="p-4 rounded-xl bg-emerald-50/80 border border-emerald-200 flex items-start gap-2.5 text-xs text-slate-700">
+              <Building2 className="w-4 h-4 text-[#15803D] shrink-0 mt-0.5" />
               <p className="leading-relaxed">
                 Need to issue official Offer, Appointment, Joining, or Experience letters? Open the{' '}
-                <strong className="text-[#F5F5F0]">HR Letters</strong> tab or approve pending employees in{' '}
-                <strong className="text-[#F5F5F0]">Staff &amp; Onboarding</strong> to auto-generate their full letter suite.
+                <strong className="text-slate-900">HR Letters</strong> tab or approve pending employees in{' '}
+                <strong className="text-slate-900">Staff &amp; Onboarding</strong> to auto-generate their full letter suite.
               </p>
             </div>
           </div>

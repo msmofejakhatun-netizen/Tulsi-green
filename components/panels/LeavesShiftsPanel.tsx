@@ -107,24 +107,24 @@ export default function LeavesShiftsPanel({ canManageShifts }: LeavesShiftsPanel
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="font-serif text-xl font-bold text-[#F5F5F0]">
+          <h1 className="font-serif text-xl font-bold text-slate-900">
             {section === 'shifts' ? 'Shift Templates & Roster Builder' : 'Holidays & Notices'}
           </h1>
-          <p className="text-xs text-[#9CA3AF] mt-0.5">
+          <p className="text-xs text-slate-600 mt-0.5">
             {section === 'shifts'
               ? 'Create reusable shift templates, assign single or split shifts per day, and review weekly staff rosters'
               : 'Publish company holidays and announcements visible across all staff devices'}
           </p>
         </div>
 
-        <div className="inline-flex items-center gap-1 p-1 bg-[#0D1410] border border-white/[0.08] rounded-xl w-fit">
+        <div className="inline-flex items-center gap-1 p-1 bg-white border border-slate-200 rounded-xl w-fit shadow-xs">
           <button
             type="button"
             onClick={() => setSection('shifts')}
             className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors inline-flex items-center gap-1.5 whitespace-nowrap ${
               section === 'shifts'
-                ? 'bg-[#A31C1B] text-[#F5F5F0] shadow-xs'
-                : 'text-[#9CA3AF] hover:text-[#F5F5F0]'
+                ? 'bg-[#A31C1B] text-white shadow-xs'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
             }`}
           >
             <CalendarDays className="w-3.5 h-3.5" />
@@ -135,8 +135,8 @@ export default function LeavesShiftsPanel({ canManageShifts }: LeavesShiftsPanel
             onClick={() => setSection('notices')}
             className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors inline-flex items-center gap-1.5 whitespace-nowrap ${
               section === 'notices'
-                ? 'bg-[#A31C1B] text-[#F5F5F0] shadow-xs'
-                : 'text-[#9CA3AF] hover:text-[#F5F5F0]'
+                ? 'bg-[#A31C1B] text-white shadow-xs'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
             }`}
           >
             <Megaphone className="w-3.5 h-3.5" />
@@ -150,14 +150,14 @@ export default function LeavesShiftsPanel({ canManageShifts }: LeavesShiftsPanel
       ) : (
         <div className="space-y-4">
           {feedback && (
-            <div className="flex items-center gap-2 p-3.5 rounded-xl bg-[#0F3322] border border-[#4D7C3E]/40 text-xs text-[#86EFAC]">
-              <CheckCircle2 className="w-4 h-4 text-[#6EE7B7] shrink-0" />
+            <div className="flex items-center gap-2 p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-[#15803D]">
+              <CheckCircle2 className="w-4 h-4 text-[#15803D] shrink-0" />
               <span>{feedback}</span>
             </div>
           )}
 
           {error && (
-            <div className="flex items-start gap-2 p-3.5 rounded-xl bg-[#A31C1B]/20 border border-[#A31C1B]/45 text-xs text-[#FCA5A5]">
+            <div className="flex items-start gap-2 p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs text-[#A31C1B]">
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
               <span>{error}</span>
             </div>
@@ -167,56 +167,52 @@ export default function LeavesShiftsPanel({ canManageShifts }: LeavesShiftsPanel
             {canManageShifts && (
               <form
                 onSubmit={handlePublishAnnouncement}
-                className="lg:col-span-5 bg-[#171717] border border-white/[0.08] rounded-xl p-5 space-y-4 shadow-[0_10px_28px_rgba(0,0,0,0.4)]"
+                className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-5 space-y-4 shadow-xs"
               >
-                <h2 className="font-serif text-sm font-semibold text-[#F5F5F0]">
+                <h2 className="font-serif text-sm font-semibold text-slate-900">
                   Publish Holiday or Notice
                 </h2>
 
                 <div>
-                  <label className="block text-xs font-semibold text-[#D1D5DB] mb-1">
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
                     Category
                   </label>
                   <select
                     value={noticeCategory}
                     onChange={(e) => setNoticeCategory(e.target.value as AnnouncementCategory)}
-                    className="w-full px-3 py-2 text-xs bg-[#0D1410] border border-[#F5F5F0]/14 text-[#F5F5F0] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#4D7C3E]/30 focus:border-[#4D7C3E]"
+                    className="w-full px-3 py-2 text-xs bg-white border border-slate-300 text-slate-900 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0E68B3]/20 focus:border-[#0E68B3]"
                   >
-                    <option value="notice" className="bg-[#171717] text-[#F5F5F0]">
-                      Company Notice
-                    </option>
-                    <option value="holiday" className="bg-[#171717] text-[#F5F5F0]">
-                      Public / Company Holiday
-                    </option>
+                    <option value="notice">Company Notice</option>
+                    <option value="holiday">Public / Company Holiday</option>
                   </select>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-[#D1D5DB] mb-1">Title</label>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Title</label>
                   <input
                     type="text"
                     required
                     value={noticeTitle}
                     onChange={(e) => setNoticeTitle(e.target.value)}
                     placeholder="e.g., Diwali Holiday or Shift Policy Update"
-                    className="w-full px-3 py-2 text-xs bg-[#0D1410] border border-[#F5F5F0]/14 text-[#F5F5F0] placeholder:text-[#6B7280] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#4D7C3E]/30 focus:border-[#4D7C3E]"
+                    className="w-full px-3 py-2 text-xs bg-white border border-slate-300 text-slate-900 placeholder:text-slate-400 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0E68B3]/20 focus:border-[#0E68B3]"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-[#D1D5DB] mb-1">
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
                     Event / Holiday Date (Optional)
                   </label>
                   <input
                     type="date"
                     value={noticeEventDate}
                     onChange={(e) => setNoticeEventDate(e.target.value)}
-                    className="w-full px-3 py-2 text-xs font-mono bg-[#0D1410] border border-[#F5F5F0]/14 text-[#F5F5F0] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#4D7C3E]/30 focus:border-[#4D7C3E]"
+                    className="w-full px-3 py-2 text-xs font-mono bg-white border border-slate-300 text-slate-900 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0E68B3]/20 focus:border-[#0E68B3]"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-[#D1D5DB] mb-1">
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
                     Message
                   </label>
                   <textarea
@@ -224,14 +220,14 @@ export default function LeavesShiftsPanel({ canManageShifts }: LeavesShiftsPanel
                     value={noticeMessage}
                     onChange={(e) => setNoticeMessage(e.target.value)}
                     placeholder="Details visible to all employees..."
-                    className="w-full px-3 py-2 text-xs bg-[#0D1410] border border-[#F5F5F0]/14 text-[#F5F5F0] placeholder:text-[#6B7280] rounded-lg resize-none focus:outline-none focus:ring-2 focus:ring-[#4D7C3E]/30 focus:border-[#4D7C3E]"
+                    className="w-full px-3 py-2 text-xs bg-white border border-slate-300 text-slate-900 placeholder:text-slate-400 rounded-lg resize-none focus:outline-none focus:ring-2 focus:ring-[#0E68B3]/20 focus:border-[#0E68B3]"
                   />
                 </div>
 
                 <button
                   type="submit"
                   disabled={savingNotice}
-                  className="w-full min-h-[40px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-[#A31C1B] hover:bg-[#B92423] disabled:opacity-50 text-[#F5F5F0] text-xs font-semibold transition-colors"
+                  className="w-full min-h-[40px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-[#A31C1B] hover:bg-[#B92423] disabled:opacity-50 text-white text-xs font-semibold transition-colors"
                 >
                   {savingNotice ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
@@ -246,41 +242,41 @@ export default function LeavesShiftsPanel({ canManageShifts }: LeavesShiftsPanel
             <div
               className={`${
                 canManageShifts ? 'lg:col-span-7' : 'lg:col-span-12'
-              } bg-[#171717] border border-white/[0.08] rounded-xl overflow-hidden shadow-[0_10px_28px_rgba(0,0,0,0.4)]`}
+              } bg-white border border-slate-200 rounded-xl overflow-hidden shadow-xs`}
             >
-              <div className="px-5 py-4 border-b border-white/[0.08] bg-[#0D1410] flex items-center justify-between">
-                <h2 className="font-serif text-sm font-semibold text-[#F5F5F0]">
+              <div className="px-5 py-4 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
+                <h2 className="font-serif text-sm font-semibold text-slate-900">
                   Published Holidays &amp; Notices
                 </h2>
-                <span className="text-xs font-mono tabular-nums text-[#9CA3AF]">
+                <span className="text-xs font-mono tabular-nums text-slate-500">
                   {announcements.length} total
                 </span>
               </div>
 
               {loadingNotices ? (
-                <div className="p-10 text-center text-xs text-[#9CA3AF]">
+                <div className="p-10 text-center text-xs text-slate-500">
                   Loading holidays and notices...
                 </div>
               ) : announcements.length === 0 ? (
-                <div className="p-10 text-center text-xs text-[#9CA3AF]">
+                <div className="p-10 text-center text-xs text-slate-500">
                   No holidays or announcements published yet.
                 </div>
               ) : (
-                <div className="divide-y divide-white/[0.06]">
+                <div className="divide-y divide-slate-100">
                   {announcements.map((item) => (
                     <div
                       key={item.id}
-                      className="px-5 py-3.5 hover:bg-white/[0.02] transition-colors flex items-start justify-between gap-3 text-xs"
+                      className="px-5 py-3.5 hover:bg-slate-50 transition-colors flex items-start justify-between gap-3 text-xs"
                     >
                       <div className="space-y-1">
-                        <p className="font-semibold text-[#F5F5F0]">
+                        <p className="font-semibold text-slate-900">
                           {item.title}{' '}
-                          <span className="text-[11px] font-medium text-[#86EFAC] capitalize">
+                          <span className="text-[11px] font-medium text-[#15803D] capitalize">
                             · {item.category || 'notice'}
                           </span>
                         </p>
-                        {item.message && <p className="text-[#D1D5DB]">{item.message}</p>}
-                        <p className="text-[11px] font-mono tabular-nums text-[#6B7280]">
+                        {item.message && <p className="text-slate-600">{item.message}</p>}
+                        <p className="text-[11px] font-mono tabular-nums text-slate-400">
                           {item.event_date
                             ? formatShortDate(item.event_date)
                             : new Date(item.created_at).toLocaleDateString('en-IN')}
@@ -291,7 +287,7 @@ export default function LeavesShiftsPanel({ canManageShifts }: LeavesShiftsPanel
                           type="button"
                           onClick={() => handleDeleteAnnouncement(item.id)}
                           aria-label="Delete announcement"
-                          className="p-2 rounded-lg text-[#9CA3AF] hover:text-[#FCA5A5] hover:bg-[#A31C1B]/20 transition-colors shrink-0"
+                          className="p-2 rounded-lg text-slate-400 hover:text-[#A31C1B] hover:bg-red-50 transition-colors shrink-0"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>

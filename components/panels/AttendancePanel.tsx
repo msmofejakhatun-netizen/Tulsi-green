@@ -376,12 +376,12 @@ export default function AttendancePanel({
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="font-serif text-xl font-bold text-[#F5F5F0]">Attendance Verification Logs</h2>
-          <p className="text-sm text-[#9CA3AF] mt-0.5">
+          <h2 className="font-serif text-xl font-bold text-slate-900">Attendance Verification Logs</h2>
+          <p className="text-sm text-slate-600 mt-0.5">
             Inspect live GPS punch coordinates, WebRTC selfies, and approve daily shifts
           </p>
-          <p className="text-xs text-[#9CA3AF] mt-1 font-mono tabular-nums inline-flex items-center gap-1.5">
-            <Clock className="w-3.5 h-3.5 text-[#86EFAC]" />
+          <p className="text-xs text-slate-600 mt-1 font-mono tabular-nums inline-flex items-center gap-1.5">
+            <Clock className="w-3.5 h-3.5 text-[#15803D]" />
             <span>
               Active Rules: Full ≥ {formatHoursCompact(rules.full_day_hours)} · Half ≥{' '}
               {formatHoursCompact(rules.half_day_hours)} · Grace {rules.grace_minutes}m
@@ -398,8 +398,8 @@ export default function AttendancePanel({
               }
               className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-bold transition-colors whitespace-nowrap ${
                 approvalFilter === 'flagged'
-                  ? 'bg-[#A31C1B] border-[#A31C1B] text-[#F5F5F0]'
-                  : 'bg-[#A31C1B]/20 border-[#A31C1B]/45 text-[#FCA5A5] hover:bg-[#A31C1B]/30'
+                  ? 'bg-[#A31C1B] border-[#A31C1B] text-white'
+                  : 'bg-red-50 border-red-200 text-[#A31C1B] hover:bg-red-100'
               }`}
             >
               <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
@@ -413,7 +413,7 @@ export default function AttendancePanel({
             <button
               type="button"
               onClick={() => setManualModalOpen(true)}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#A31C1B] hover:bg-[#B92423] text-[#F5F5F0] text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#A31C1B] hover:bg-[#B92423] text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0 shadow-xs"
             >
               <Plus className="w-4 h-4" />
               <span>Mark Manual / Absent</span>
@@ -423,29 +423,29 @@ export default function AttendancePanel({
       </div>
 
       {feedback && (
-        <div className="flex items-center gap-2.5 p-3.5 rounded-xl bg-[#0F3322] border border-[#4D7C3E]/40 text-sm text-[#86EFAC]">
-          <CheckCircle2 className="w-4 h-4 shrink-0 text-[#6EE7B7]" />
+        <div className="flex items-center gap-2.5 p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-sm text-[#15803D]">
+          <CheckCircle2 className="w-4 h-4 shrink-0 text-[#15803D]" />
           <span>{feedback}</span>
         </div>
       )}
 
       {error && (
-        <div className="flex items-center gap-2.5 p-3.5 rounded-xl bg-[#A31C1B]/20 border border-[#A31C1B]/45 text-sm text-[#FCA5A5]">
+        <div className="flex items-center gap-2.5 p-3.5 rounded-xl bg-red-50 border border-red-200 text-sm text-[#A31C1B]">
           <AlertCircle className="w-4 h-4 shrink-0" />
           <span>{error}</span>
         </div>
       )}
 
       {/* Filter Bar */}
-      <div className="bg-[#171717] border border-white/[0.08] shadow-[0_10px_28px_rgba(0,0,0,0.4)] rounded-xl p-4 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-3">
+      <div className="bg-white border border-slate-200 shadow-xs rounded-xl p-4 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-3">
         <div className="relative">
-          <Search className="w-4 h-4 text-[#9CA3AF] absolute left-3 top-1/2 -translate-y-1/2" />
+          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search employee..."
-            className="w-full pl-9 pr-3 py-2 text-xs bg-[#0D1410] border border-[#F5F5F0]/14 text-[#F5F5F0] placeholder:text-[#6B7280] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#4D7C3E]/30 focus:border-[#4D7C3E]"
+            className="w-full pl-9 pr-3 py-2 text-xs bg-white border border-slate-300 text-slate-900 placeholder:text-slate-400 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0E68B3]/20 focus:border-[#0E68B3]"
           />
         </div>
 
@@ -453,24 +453,24 @@ export default function AttendancePanel({
           <select
             value={filterMode}
             onChange={(e) => setFilterMode(e.target.value as 'date' | 'month')}
-            className="px-2.5 py-2 text-xs bg-[#0D1410] border border-[#F5F5F0]/14 text-[#F5F5F0] rounded-lg focus:outline-none focus:border-[#4D7C3E]"
+            className="px-2.5 py-2 text-xs bg-white border border-slate-300 text-slate-900 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0E68B3]/20 focus:border-[#0E68B3]"
           >
-            <option value="month" className="bg-[#171717] text-[#F5F5F0]">Month</option>
-            <option value="date" className="bg-[#171717] text-[#F5F5F0]">Day</option>
+            <option value="month">Month</option>
+            <option value="date">Day</option>
           </select>
           {filterMode === 'month' ? (
             <input
               type="month"
               value={selectedMonth}
               onChange={(e) => setSelectedMonth(e.target.value)}
-              className="flex-1 px-2.5 py-2 text-xs font-mono bg-[#0D1410] border border-[#F5F5F0]/14 text-[#F5F5F0] rounded-lg focus:outline-none focus:border-[#4D7C3E]"
+              className="flex-1 px-2.5 py-2 text-xs font-mono bg-white border border-slate-300 text-slate-900 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0E68B3]/20 focus:border-[#0E68B3]"
             />
           ) : (
             <input
               type="date"
               value={selectedDate}
               onChange={(e) => setSelectedDate(e.target.value)}
-              className="flex-1 px-2.5 py-2 text-xs font-mono bg-[#0D1410] border border-[#F5F5F0]/14 text-[#F5F5F0] rounded-lg focus:outline-none focus:border-[#4D7C3E]"
+              className="flex-1 px-2.5 py-2 text-xs font-mono bg-white border border-slate-300 text-slate-900 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0E68B3]/20 focus:border-[#0E68B3]"
             />
           )}
         </div>
@@ -478,11 +478,11 @@ export default function AttendancePanel({
         <select
           value={branchFilter}
           onChange={(e) => setBranchFilter(e.target.value)}
-          className="px-3 py-2 text-xs bg-[#0D1410] border border-[#F5F5F0]/14 text-[#F5F5F0] rounded-lg focus:outline-none focus:border-[#4D7C3E]"
+          className="px-3 py-2 text-xs bg-white border border-slate-300 text-slate-900 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0E68B3]/20 focus:border-[#0E68B3]"
         >
-          <option value="all" className="bg-[#171717] text-[#F5F5F0]">All Branches</option>
+          <option value="all">All Branches</option>
           {branches.map((b) => (
-            <option key={b.id} value={b.id} className="bg-[#171717] text-[#F5F5F0]">
+            <option key={b.id} value={b.id}>
               {b.name}
             </option>
           ))}
@@ -491,14 +491,14 @@ export default function AttendancePanel({
         <select
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value as 'all' | AttendanceStatus)}
-          className="px-3 py-2 text-xs bg-[#0D1410] border border-[#F5F5F0]/14 text-[#F5F5F0] rounded-lg focus:outline-none focus:border-[#4D7C3E]"
+          className="px-3 py-2 text-xs bg-white border border-slate-300 text-slate-900 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0E68B3]/20 focus:border-[#0E68B3]"
         >
-          <option value="all" className="bg-[#171717] text-[#F5F5F0]">All Statuses</option>
-          <option value="present" className="bg-[#171717] text-[#F5F5F0]">Full Day (Present)</option>
-          <option value="half_day" className="bg-[#171717] text-[#F5F5F0]">Half-Day</option>
-          <option value="late" className="bg-[#171717] text-[#F5F5F0]">Late Marker</option>
-          <option value="invalid" className="bg-[#171717] text-[#F5F5F0]">Invalid / Incomplete</option>
-          <option value="absent" className="bg-[#171717] text-[#F5F5F0]">Absent</option>
+          <option value="all">All Statuses</option>
+          <option value="present">Full Day (Present)</option>
+          <option value="half_day">Half-Day</option>
+          <option value="late">Late Marker</option>
+          <option value="invalid">Invalid / Incomplete</option>
+          <option value="absent">Absent</option>
         </select>
 
         <select
@@ -506,36 +506,36 @@ export default function AttendancePanel({
           onChange={(e) =>
             setApprovalFilter(e.target.value as 'all' | ApprovalStatus | 'flagged')
           }
-          className="px-3 py-2 text-xs bg-[#0D1410] border border-[#F5F5F0]/14 text-[#F5F5F0] rounded-lg focus:outline-none focus:border-[#4D7C3E]"
+          className="px-3 py-2 text-xs bg-white border border-slate-300 text-slate-900 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0E68B3]/20 focus:border-[#0E68B3]"
         >
-          <option value="all" className="bg-[#171717] text-[#F5F5F0]">All Approvals</option>
-          <option value="pending" className="bg-[#171717] text-[#F5F5F0]">Pending Review</option>
-          <option value="approved" className="bg-[#171717] text-[#F5F5F0]">Approved</option>
-          <option value="rejected" className="bg-[#171717] text-[#F5F5F0]">Rejected</option>
-          <option value="flagged" className="bg-[#171717] text-[#F5F5F0]">Location Flagged</option>
+          <option value="all">All Approvals</option>
+          <option value="pending">Pending Review</option>
+          <option value="approved">Approved</option>
+          <option value="rejected">Rejected</option>
+          <option value="flagged">Location Flagged</option>
         </select>
       </div>
 
       {/* Logs Table */}
-      <div className="bg-[#171717] border border-white/[0.08] shadow-[0_10px_28px_rgba(0,0,0,0.4)] rounded-xl overflow-hidden">
+      <div className="bg-white border border-slate-200 shadow-xs rounded-xl overflow-hidden">
         {loading ? (
           <div className="p-6 space-y-3">
             {[1, 2, 3, 4].map((r) => (
-              <div key={r} className="h-12 bg-white/[0.05] rounded-lg animate-pulse" />
+              <div key={r} className="h-12 bg-slate-100 rounded-lg animate-pulse" />
             ))}
           </div>
         ) : filteredLogs.length === 0 ? (
           <div className="p-12 text-center">
-            <Calendar className="w-8 h-8 text-[#6B7280] mx-auto mb-2.5" />
-            <p className="text-sm font-medium text-[#D1D5DB]">No attendance logs found</p>
-            <p className="text-xs text-[#9CA3AF] mt-1">
+            <Calendar className="w-8 h-8 text-slate-400 mx-auto mb-2.5" />
+            <p className="text-sm font-medium text-slate-700">No attendance logs found</p>
+            <p className="text-xs text-slate-500 mt-1">
               Try selecting another month, day, or branch filter.
             </p>
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
-              <thead className="bg-[#0D1410] border-b border-white/[0.08] text-xs text-[#9CA3AF]">
+              <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
                 <tr>
                   <th className="text-left font-semibold px-4 py-3">Employee</th>
                   <th className="text-left font-semibold px-4 py-3">Date</th>
@@ -548,7 +548,7 @@ export default function AttendancePanel({
                   )}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-white/[0.06]">
+              <tbody className="divide-y divide-slate-100">
                 {filteredLogs.map(({ log, evaluated }) => {
                   const hasSelfie = Boolean(log.punch_in_selfie_url || log.punch_out_selfie_url);
                   const hasCoords =
@@ -566,8 +566,8 @@ export default function AttendancePanel({
                       key={log.id}
                       className={`transition-colors ${
                         isLocationFlagged
-                          ? 'bg-[#A31C1B]/12 hover:bg-[#A31C1B]/20'
-                          : 'hover:bg-white/[0.03]'
+                          ? 'bg-red-50/70 hover:bg-red-50'
+                          : 'hover:bg-slate-50'
                       }`}
                     >
                       <td className="px-4 py-3">
@@ -591,19 +591,19 @@ export default function AttendancePanel({
                           title="Open monthly attendance calendar"
                           className="group text-left"
                         >
-                          <p className="font-semibold text-[#F5F5F0] group-hover:text-[#86EFAC] inline-flex items-center gap-1.5 transition-colors">
+                          <p className="font-semibold text-slate-900 group-hover:text-[#0E68B3] inline-flex items-center gap-1.5 transition-colors">
                             <span>{log.users?.full_name || 'Employee'}</span>
-                            <CalendarDays className="w-3.5 h-3.5 text-[#9CA3AF] group-hover:text-[#86EFAC] shrink-0" />
+                            <CalendarDays className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#0E68B3] shrink-0" />
                           </p>
-                          <p className="text-xs text-[#9CA3AF]">
+                          <p className="text-xs text-slate-500">
                             {log.branches?.name || 'No branch'}
                           </p>
                         </button>
                       </td>
-                      <td className="px-4 py-3 font-mono tabular-nums text-xs text-[#D1D5DB] whitespace-nowrap">
+                      <td className="px-4 py-3 font-mono tabular-nums text-xs text-slate-700 whitespace-nowrap">
                         {log.date}
                       </td>
-                      <td className="px-4 py-3 font-mono tabular-nums text-xs text-[#D1D5DB] whitespace-nowrap">
+                      <td className="px-4 py-3 font-mono tabular-nums text-xs text-slate-700 whitespace-nowrap">
                         <div>
                           {log.punch_in_time
                             ? new Date(log.punch_in_time).toLocaleTimeString('en-IN', {
@@ -622,7 +622,7 @@ export default function AttendancePanel({
                               : 'Active'}
                         </div>
                         {evaluated.workedMinutes > 0 && (
-                          <div className="text-[11px] text-[#9CA3AF] mt-0.5">
+                          <div className="text-[11px] text-slate-500 mt-0.5">
                             {formatMinutesAsDuration(evaluated.workedMinutes)}
                             {evaluated.breakMinutes > 0
                               ? ` (−${evaluated.breakMinutes}m break)`
@@ -637,14 +637,14 @@ export default function AttendancePanel({
                               <button
                                 type="button"
                                 onClick={() => setSelfieModalLog(log)}
-                                className="inline-flex items-center gap-1.5 text-xs font-medium text-[#D1D5DB] hover:text-[#86EFAC] transition-colors whitespace-nowrap"
+                                className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 hover:text-[#0E68B3] transition-colors whitespace-nowrap"
                               >
                                 {log.punch_in_selfie_url ? (
                                   // eslint-disable-next-line @next/next/no-img-element
                                   <img
                                     src={log.punch_in_selfie_url}
                                     alt="Selfie thumbnail"
-                                    className="w-7 h-7 rounded-md object-cover border border-white/[0.12]"
+                                    className="w-7 h-7 rounded-md object-cover border border-slate-200"
                                     referrerPolicy="no-referrer"
                                   />
                                 ) : (
@@ -653,17 +653,17 @@ export default function AttendancePanel({
                                 <span>View Selfie</span>
                               </button>
                             ) : (
-                              <span className="text-xs text-[#6B7280]">No selfie</span>
+                              <span className="text-xs text-slate-400">No selfie</span>
                             )}
 
                             {hasCoords && (
                               <>
-                                <span className="text-white/25">·</span>
+                                <span className="text-slate-300">·</span>
                                 <a
                                   href={getGoogleMapsUrl(log.punch_in_lat!, log.punch_in_lng!)}
                                   target="_blank"
                                   rel="noopener noreferrer"
-                                  className="inline-flex items-center gap-1 text-xs font-medium text-[#86EFAC] hover:underline whitespace-nowrap"
+                                  className="inline-flex items-center gap-1 text-xs font-medium text-[#0E68B3] hover:underline whitespace-nowrap"
                                 >
                                   <MapPin className="w-3.5 h-3.5" />
                                   <span>
@@ -687,13 +687,13 @@ export default function AttendancePanel({
                                   log.suspicious_reason ||
                                   'Suspicious GPS / travel anomaly detected'
                                 }
-                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#A31C1B]/25 border border-[#A31C1B]/45 text-[11px] font-bold text-[#FCA5A5] hover:bg-[#A31C1B]/35 transition-colors whitespace-nowrap"
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-red-50 border border-red-200 text-[11px] font-bold text-[#A31C1B] hover:bg-red-100 transition-colors whitespace-nowrap"
                               >
                                 <ShieldAlert className="w-3 h-3 shrink-0" />
                                 <span>Location Flagged</span>
                               </button>
                               {log.suspicious_reason && (
-                                <p className="text-[11px] text-[#FCA5A5] leading-snug max-w-[260px]">
+                                <p className="text-[11px] text-[#A31C1B] leading-snug max-w-[260px]">
                                   {log.suspicious_reason}
                                 </p>
                               )}
@@ -709,32 +709,32 @@ export default function AttendancePanel({
                               onChange={(e) =>
                                 handleStatusUpdate(log.id, e.target.value as AttendanceStatus)
                               }
-                              className={`px-2 py-1 text-xs font-medium border rounded-md bg-[#0D1410] ${
+                              className={`px-2 py-1 text-xs font-medium border rounded-md bg-white ${
                                 evaluated.isInvalid
-                                  ? 'border-[#A31C1B]/55 text-[#FCA5A5]'
+                                  ? 'border-red-300 text-[#A31C1B]'
                                   : evaluated.attendanceStatus === 'half_day'
-                                    ? 'border-amber-500/45 text-amber-300'
+                                    ? 'border-amber-300 text-amber-800'
                                     : evaluated.attendanceStatus === 'absent'
-                                      ? 'border-[#A31C1B]/45 text-[#FCA5A5]'
-                                      : 'border-[#F5F5F0]/14 text-[#F5F5F0]'
+                                      ? 'border-red-300 text-[#A31C1B]'
+                                      : 'border-slate-300 text-slate-900'
                               }`}
                             >
-                              <option value="present" className="bg-[#171717] text-[#F5F5F0]">Full Day (Present)</option>
-                              <option value="half_day" className="bg-[#171717] text-[#F5F5F0]">Half-Day</option>
-                              <option value="invalid" className="bg-[#171717] text-[#F5F5F0]">Invalid / Incomplete</option>
-                              <option value="absent" className="bg-[#171717] text-[#F5F5F0]">Absent</option>
-                              {selectValue === 'late' && <option value="late" className="bg-[#171717] text-[#F5F5F0]">Full Day (Late)</option>}
+                              <option value="present">Full Day (Present)</option>
+                              <option value="half_day">Half-Day</option>
+                              <option value="invalid">Invalid / Incomplete</option>
+                              <option value="absent">Absent</option>
+                              {selectValue === 'late' && <option value="late">Full Day (Late)</option>}
                             </select>
                           ) : (
                             <span
                               className={`font-semibold ${
                                 evaluated.isInvalid
-                                  ? 'text-[#FCA5A5]'
+                                  ? 'text-[#A31C1B]'
                                   : evaluated.attendanceStatus === 'half_day'
-                                    ? 'text-amber-300'
+                                    ? 'text-amber-700'
                                     : evaluated.attendanceStatus === 'absent'
-                                      ? 'text-[#FCA5A5]'
-                                      : 'text-[#6EE7B7]'
+                                      ? 'text-[#A31C1B]'
+                                      : 'text-[#15803D]'
                               }`}
                             >
                               {evaluated.displayLabel}
@@ -744,12 +744,12 @@ export default function AttendancePanel({
                           {(evaluated.isLate || evaluated.isEarly) && (
                             <div className="flex flex-wrap items-center gap-1">
                               {evaluated.isLate && (
-                                <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-orange-950/75 border border-orange-500/35 text-[10px] font-semibold text-orange-300">
+                                <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-orange-50 border border-orange-200 text-[10px] font-semibold text-orange-700">
                                   Late{evaluated.lateMinutes > 0 ? ` (${evaluated.lateMinutes}m)` : ''}
                                 </span>
                               )}
                               {evaluated.isEarly && (
-                                <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-amber-950/75 border border-amber-500/35 text-[10px] font-semibold text-amber-300">
+                                <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-[10px] font-semibold text-amber-800">
                                   Early{evaluated.earlyMinutes > 0 ? ` (${evaluated.earlyMinutes}m)` : ''}
                                 </span>
                               )}
@@ -757,7 +757,7 @@ export default function AttendancePanel({
                           )}
 
                           {evaluated.statusReason && (
-                            <p className="inline-flex items-center gap-1 text-[11px] text-[#FCA5A5]">
+                            <p className="inline-flex items-center gap-1 text-[11px] text-[#A31C1B]">
                               <AlertTriangle className="w-3 h-3 shrink-0" />
                               <span>{evaluated.statusReason}</span>
                             </p>
@@ -768,10 +768,10 @@ export default function AttendancePanel({
                         <span
                           className={
                             log.approval_status === 'approved'
-                              ? 'text-[#6EE7B7]'
+                              ? 'text-[#15803D]'
                               : log.approval_status === 'rejected'
-                                ? 'text-[#FCA5A5]'
-                                : 'text-amber-300'
+                                ? 'text-[#A31C1B]'
+                                : 'text-amber-700'
                           }
                         >
                           {log.approval_status}
@@ -785,7 +785,7 @@ export default function AttendancePanel({
                               onClick={() => handleApprovalUpdate(log.id, 'approved')}
                               disabled={log.approval_status === 'approved'}
                               title="Approve"
-                              className="p-1.5 rounded-lg border border-white/[0.08] text-[#6EE7B7] hover:bg-[#0F3322] disabled:opacity-40 transition-colors"
+                              className="p-1.5 rounded-lg border border-slate-200 text-[#15803D] hover:bg-emerald-50 disabled:opacity-40 transition-colors"
                             >
                               <Check className="w-3.5 h-3.5" />
                             </button>
@@ -794,7 +794,7 @@ export default function AttendancePanel({
                               onClick={() => handleApprovalUpdate(log.id, 'rejected')}
                               disabled={log.approval_status === 'rejected'}
                               title="Reject"
-                              className="p-1.5 rounded-lg border border-white/[0.08] text-[#FCA5A5] hover:bg-[#A31C1B]/25 disabled:opacity-40 transition-colors"
+                              className="p-1.5 rounded-lg border border-slate-200 text-[#A31C1B] hover:bg-red-50 disabled:opacity-40 transition-colors"
                             >
                               <X className="w-3.5 h-3.5" />
                             </button>
@@ -813,25 +813,25 @@ export default function AttendancePanel({
       {/* Selfie & GPS Inspection Modal */}
       {selfieModalLog && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4 overflow-y-auto"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4 overflow-y-auto"
           role="dialog"
           aria-modal="true"
         >
-          <div className="bg-[#171717] border border-white/[0.08] rounded-xl w-full max-w-2xl shadow-[0_12px_36px_rgba(0,0,0,0.6)] overflow-hidden">
-            <div className="flex items-start justify-between gap-4 px-6 py-4 border-b border-white/[0.08]">
+          <div className="bg-white border border-slate-200 rounded-xl w-full max-w-2xl shadow-2xl overflow-hidden">
+            <div className="flex items-start justify-between gap-4 px-6 py-4 border-b border-slate-200">
               <div className="space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="font-serif text-base font-semibold text-[#F5F5F0]">
+                  <h3 className="font-serif text-base font-semibold text-slate-900">
                     Selfie &amp; Location Inspection — {selfieModalLog.users?.full_name}
                   </h3>
                   {selfieModalLog.is_location_suspicious && (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#A31C1B]/25 border border-[#A31C1B]/45 text-[11px] font-bold text-[#FCA5A5]">
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-red-50 border border-red-200 text-[11px] font-bold text-[#A31C1B]">
                       <ShieldAlert className="w-3 h-3 shrink-0" />
                       <span>Location Flagged</span>
                     </span>
                   )}
                 </div>
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#9CA3AF] font-mono tabular-nums">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-600 font-mono tabular-nums">
                   <span>Date: {selfieModalLog.date}</span>
                   {selfieModalLog.punch_in_lat !== null && selfieModalLog.punch_in_lng !== null && (
                     <>
@@ -851,7 +851,7 @@ export default function AttendancePanel({
                         )}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 font-sans font-semibold text-[#86EFAC] hover:underline"
+                        className="inline-flex items-center gap-1 font-sans font-semibold text-[#0E68B3] hover:underline"
                       >
                         <span>Open Map</span>
                         <ExternalLink className="w-3 h-3" />
@@ -863,7 +863,7 @@ export default function AttendancePanel({
               <button
                 type="button"
                 onClick={() => setSelfieModalLog(null)}
-                className="p-2 rounded-lg text-[#9CA3AF] hover:bg-white/[0.08] hover:text-[#F5F5F0] shrink-0"
+                className="p-2 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 shrink-0"
                 aria-label="Close selfie preview"
               >
                 <X className="w-5 h-5" />
@@ -871,10 +871,10 @@ export default function AttendancePanel({
             </div>
 
             {selfieModalLog.is_location_suspicious && (
-              <div className="mx-6 mt-5 flex items-start gap-2.5 p-3.5 rounded-xl bg-[#A31C1B]/20 border border-[#A31C1B]/45 text-xs text-[#FCA5A5]">
-                <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5 text-[#FCA5A5]" />
+              <div className="mx-6 mt-5 flex items-start gap-2.5 p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs text-[#A31C1B]">
+                <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5 text-[#A31C1B]" />
                 <div>
-                  <p className="font-bold text-[#F5F5F0]">Location Flagged for Review</p>
+                  <p className="font-bold text-slate-900">Location Flagged for Review</p>
                   <p className="mt-0.5 leading-relaxed">
                     {selfieModalLog.suspicious_reason ||
                       'GPS accuracy or travel speed anomaly detected during punch verification.'}
@@ -885,34 +885,34 @@ export default function AttendancePanel({
 
             <div className="p-6 grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-2">
-                <p className="text-xs font-semibold text-[#D1D5DB]">Punch-In Selfie</p>
+                <p className="text-xs font-semibold text-slate-700">Punch-In Selfie</p>
                 {selfieModalLog.punch_in_selfie_url ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
                     src={selfieModalLog.punch_in_selfie_url}
                     alt="Punch in selfie"
-                    className="w-full aspect-square object-cover rounded-xl border border-white/[0.08] bg-[#0D1410]"
+                    className="w-full aspect-square object-cover rounded-xl border border-slate-200 bg-slate-50"
                     referrerPolicy="no-referrer"
                   />
                 ) : (
-                  <div className="w-full aspect-square rounded-xl border border-white/[0.08] bg-[#0D1410] flex items-center justify-center text-xs text-[#6B7280]">
+                  <div className="w-full aspect-square rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-center text-xs text-slate-400">
                     No punch-in selfie
                   </div>
                 )}
               </div>
 
               <div className="space-y-2">
-                <p className="text-xs font-semibold text-[#D1D5DB]">Punch-Out Selfie</p>
+                <p className="text-xs font-semibold text-slate-700">Punch-Out Selfie</p>
                 {selfieModalLog.punch_out_selfie_url ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
                     src={selfieModalLog.punch_out_selfie_url}
                     alt="Punch out selfie"
-                    className="w-full aspect-square object-cover rounded-xl border border-white/[0.08] bg-[#0D1410]"
+                    className="w-full aspect-square object-cover rounded-xl border border-slate-200 bg-slate-50"
                     referrerPolicy="no-referrer"
                   />
                 ) : (
-                  <div className="w-full aspect-square rounded-xl border border-white/[0.08] bg-[#0D1410] flex items-center justify-center text-xs text-[#6B7280]">
+                  <div className="w-full aspect-square rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-center text-xs text-slate-400">
                     No punch-out selfie recorded
                   </div>
                 )}
@@ -920,10 +920,10 @@ export default function AttendancePanel({
             </div>
 
             {canApprove && (
-              <div className="px-6 py-3.5 border-t border-white/[0.08] bg-[#0D1410] flex items-center justify-between gap-3">
-                <span className="text-xs text-[#9CA3AF] capitalize">
+              <div className="px-6 py-3.5 border-t border-slate-200 bg-slate-50 flex items-center justify-between gap-3">
+                <span className="text-xs text-slate-600 capitalize">
                   Approval Status:{' '}
-                  <strong className="text-[#F5F5F0]">{selfieModalLog.approval_status}</strong>
+                  <strong className="text-slate-900">{selfieModalLog.approval_status}</strong>
                 </span>
                 <div className="flex items-center gap-2">
                   <button
@@ -935,7 +935,7 @@ export default function AttendancePanel({
                         prev ? { ...prev, approval_status: 'rejected' } : null
                       );
                     }}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#A31C1B]/45 bg-[#A31C1B]/20 hover:bg-[#A31C1B]/35 disabled:opacity-40 text-[#FCA5A5] text-xs font-semibold transition-colors"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 disabled:opacity-40 text-[#A31C1B] text-xs font-semibold transition-colors"
                   >
                     <X className="w-3.5 h-3.5" />
                     <span>Reject</span>
@@ -949,7 +949,7 @@ export default function AttendancePanel({
                         prev ? { ...prev, approval_status: 'approved' } : null
                       );
                     }}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1F5E3B] hover:bg-[#277349] disabled:opacity-40 text-[#F5F5F0] text-xs font-semibold transition-colors"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#15803D] hover:bg-[#166534] disabled:opacity-40 text-white text-xs font-semibold transition-colors"
                   >
                     <Check className="w-3.5 h-3.5" />
                     <span>Approve</span>
@@ -964,77 +964,77 @@ export default function AttendancePanel({
       {/* Manual / Absent Modal */}
       {manualModalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4"
           role="dialog"
           aria-modal="true"
         >
-          <div className="bg-[#171717] border border-white/[0.08] rounded-xl w-full max-w-md shadow-[0_12px_36px_rgba(0,0,0,0.6)]">
-            <div className="flex items-center justify-between px-6 py-4 border-b border-white/[0.08]">
-              <h3 className="font-serif text-base font-semibold text-[#F5F5F0]">Record Manual Attendance</h3>
+          <div className="bg-white border border-slate-200 rounded-xl w-full max-w-md shadow-2xl">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200">
+              <h3 className="font-serif text-base font-semibold text-slate-900">Record Manual Attendance</h3>
               <button
                 type="button"
                 onClick={() => setManualModalOpen(false)}
-                className="p-2 rounded-lg text-[#9CA3AF] hover:bg-white/[0.08] hover:text-[#F5F5F0]"
+                className="p-2 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
             <form onSubmit={handleCreateManualLog} className="p-6 space-y-4">
               <div>
-                <label className="block text-xs font-semibold text-[#D1D5DB] mb-1">
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
                   Employee
                 </label>
                 <select
                   required
                   value={manualUserId}
                   onChange={(e) => setManualUserId(e.target.value)}
-                  className="w-full px-3 py-2 text-sm bg-[#0D1410] border border-[#F5F5F0]/14 text-[#F5F5F0] rounded-lg focus:outline-none focus:border-[#4D7C3E]"
+                  className="w-full px-3 py-2 text-sm bg-white border border-slate-300 text-slate-900 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0E68B3]/20 focus:border-[#0E68B3]"
                 >
                   {users.map((u) => (
-                    <option key={u.id} value={u.id} className="bg-[#171717] text-[#F5F5F0]">
+                    <option key={u.id} value={u.id}>
                       {u.full_name} ({u.role})
                     </option>
                   ))}
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-semibold text-[#D1D5DB] mb-1">Date</label>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Date</label>
                 <input
                   type="date"
                   required
                   value={manualDate}
                   onChange={(e) => setManualDate(e.target.value)}
-                  className="w-full px-3 py-2 text-sm font-mono bg-[#0D1410] border border-[#F5F5F0]/14 text-[#F5F5F0] rounded-lg focus:outline-none focus:border-[#4D7C3E]"
+                  className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-300 text-slate-900 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0E68B3]/20 focus:border-[#0E68B3]"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-[#D1D5DB] mb-1">
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
                   Attendance Status
                 </label>
                 <select
                   value={manualStatus}
                   onChange={(e) => setManualStatus(e.target.value as AttendanceStatus)}
-                  className="w-full px-3 py-2 text-sm bg-[#0D1410] border border-[#F5F5F0]/14 text-[#F5F5F0] rounded-lg focus:outline-none focus:border-[#4D7C3E]"
+                  className="w-full px-3 py-2 text-sm bg-white border border-slate-300 text-slate-900 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0E68B3]/20 focus:border-[#0E68B3]"
                 >
-                  <option value="absent" className="bg-[#171717] text-[#F5F5F0]">Absent</option>
-                  <option value="present" className="bg-[#171717] text-[#F5F5F0]">Present (Full Day)</option>
-                  <option value="half_day" className="bg-[#171717] text-[#F5F5F0]">Half-Day</option>
-                  <option value="late" className="bg-[#171717] text-[#F5F5F0]">Late</option>
-                  <option value="invalid" className="bg-[#171717] text-[#F5F5F0]">Invalid / Incomplete</option>
+                  <option value="absent">Absent</option>
+                  <option value="present">Present (Full Day)</option>
+                  <option value="half_day">Half-Day</option>
+                  <option value="late">Late</option>
+                  <option value="invalid">Invalid / Incomplete</option>
                 </select>
               </div>
-              <div className="pt-3 border-t border-white/[0.08] flex justify-end gap-3">
+              <div className="pt-3 border-t border-slate-200 flex justify-end gap-3">
                 <button
                   type="button"
                   onClick={() => setManualModalOpen(false)}
-                  className="px-4 py-2 text-xs font-medium rounded-lg border border-white/[0.08] bg-white/[0.05] text-[#D1D5DB] hover:bg-white/[0.1]"
+                  className="px-4 py-2 text-xs font-medium rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={savingManual}
-                  className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg bg-[#A31C1B] hover:bg-[#B92423] text-[#F5F5F0]"
+                  className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg bg-[#A31C1B] hover:bg-[#B92423] text-white shadow-xs"
                 >
                   {savingManual && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                   <span>Save Entry</span>

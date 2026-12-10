@@ -145,31 +145,31 @@ export default function AttendanceSettingsCard({
   };
 
   return (
-    <section className="bg-[#171717] border border-white/[0.08] shadow-[0_10px_28px_rgba(0,0,0,0.4)] rounded-xl p-6 space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-white/[0.08]">
+    <section className="bg-white border border-slate-200 shadow-xs rounded-xl p-6 space-y-5">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-200">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-[#0F3322] border border-[#4D7C3E]/40 text-[#86EFAC] flex items-center justify-center shrink-0">
+          <div className="w-10 h-10 rounded-xl bg-emerald-50 border border-emerald-200 text-[#15803D] flex items-center justify-center shrink-0">
             <SlidersHorizontal className="w-5 h-5" />
           </div>
           <div>
-            <h2 className="font-serif text-sm font-bold text-[#F5F5F0]">
+            <h2 className="font-serif text-sm font-bold text-slate-900">
               Attendance &amp; Duty Hours Settings
             </h2>
-            <p className="text-xs text-[#9CA3AF]">
+            <p className="text-xs text-slate-600">
               Global thresholds persisted in Supabase for automatic Full Day, Half Day, Incomplete Invalidation &amp; Late/Early markers
             </p>
           </div>
         </div>
         {!loading && Number.isFinite(parsedFull) && Number.isFinite(parsedHalf) && (
-          <div className="text-[11px] font-mono tabular-nums text-[#86EFAC] bg-[#0F3322] border border-[#4D7C3E]/40 px-3 py-1.5 rounded-lg whitespace-nowrap self-start sm:self-auto">
+          <div className="text-[11px] font-mono tabular-nums text-[#15803D] bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-lg whitespace-nowrap self-start sm:self-auto">
             Full ≥ {parsedFull || 8}h · Half ≥ {parsedHalf || 4}h · Grace {Math.round(parsedGrace || 0)}m
           </div>
         )}
       </div>
 
       {feedback && (
-        <div className="flex items-center gap-2 p-3 rounded-xl bg-[#0F3322] border border-[#4D7C3E]/40 text-xs text-[#86EFAC]">
-          <CheckCircle2 className="w-4 h-4 text-[#6EE7B7] shrink-0" />
+        <div className="flex items-center gap-2 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-[#15803D]">
+          <CheckCircle2 className="w-4 h-4 text-[#15803D] shrink-0" />
           <span>{feedback}</span>
         </div>
       )}
@@ -177,7 +177,7 @@ export default function AttendanceSettingsCard({
       {error && (
         <div
           role="alert"
-          className="flex items-start gap-2 p-3 rounded-xl bg-[#A31C1B]/20 border border-[#A31C1B]/45 text-xs text-[#FCA5A5]"
+          className="flex items-start gap-2 p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-[#A31C1B]"
         >
           <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
           <span>{error}</span>
@@ -187,22 +187,22 @@ export default function AttendanceSettingsCard({
       {loading ? (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           {[1, 2, 3].map((i) => (
-            <div key={i} className="h-24 bg-white/[0.05] rounded-xl animate-pulse" />
+            <div key={i} className="h-24 bg-slate-100 rounded-xl animate-pulse" />
           ))}
         </div>
       ) : (
         <form onSubmit={handleSave} className="space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             {/* Full Day Minimum Hours */}
-            <div className="p-4 rounded-xl border border-white/[0.08] bg-[#0D1410] space-y-2.5">
+            <div className="p-4 rounded-xl border border-slate-200 bg-slate-50 space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <label
                   htmlFor="full-day-hours-input"
-                  className="text-xs font-bold text-[#F5F5F0]"
+                  className="text-xs font-bold text-slate-900"
                 >
                   Full Day Minimum Hours
                 </label>
-                <span className="text-[11px] font-mono tabular-nums font-semibold text-[#86EFAC]">
+                <span className="text-[11px] font-mono tabular-nums font-semibold text-[#15803D]">
                   {Number.isFinite(parsedFull) && parsedFull > 0
                     ? formatHoursAsHHMM(parsedFull)
                     : '08:00'}
@@ -218,7 +218,7 @@ export default function AttendanceSettingsCard({
                 disabled={!canEdit}
                 value={fullDayInput}
                 onChange={(e) => setFullDayInput(e.target.value)}
-                className="w-full px-3 py-2 text-sm font-mono tabular-nums border border-[#F5F5F0]/14 rounded-lg bg-[#171717] text-[#F5F5F0] focus:outline-none focus:ring-2 focus:ring-[#4D7C3E]/30 focus:border-[#4D7C3E] disabled:opacity-50"
+                className="w-full px-3 py-2 text-sm font-mono tabular-nums border border-slate-300 rounded-lg bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#15803D]/20 focus:border-[#15803D] disabled:opacity-50"
               />
               {canEdit && (
                 <div className="flex flex-wrap gap-1.5">
@@ -229,8 +229,8 @@ export default function AttendanceSettingsCard({
                       onClick={() => setFullDayInput(String(preset))}
                       className={`px-2 py-0.5 rounded-md text-[11px] font-mono font-semibold border transition-colors ${
                         Number(fullDayInput) === preset
-                          ? 'bg-[#A31C1B] text-[#F5F5F0] border-[#A31C1B]'
-                          : 'bg-white/[0.05] text-[#D1D5DB] border-white/[0.08] hover:bg-white/[0.1]'
+                          ? 'bg-[#A31C1B] text-white border-[#A31C1B]'
+                          : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
                       }`}
                     >
                       {preset}h
@@ -238,21 +238,21 @@ export default function AttendanceSettingsCard({
                   ))}
                 </div>
               )}
-              <p className="text-[11px] text-[#9CA3AF] leading-snug">
-                Worked ≥ this threshold marks status as <strong className="text-[#F5F5F0]">Present (Full Day)</strong>.
+              <p className="text-[11px] text-slate-600 leading-snug">
+                Worked ≥ this threshold marks status as <strong className="text-slate-900">Present (Full Day)</strong>.
               </p>
             </div>
 
             {/* Half Day Minimum Hours */}
-            <div className="p-4 rounded-xl border border-white/[0.08] bg-[#0D1410] space-y-2.5">
+            <div className="p-4 rounded-xl border border-slate-200 bg-slate-50 space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <label
                   htmlFor="half-day-hours-input"
-                  className="text-xs font-bold text-[#F5F5F0]"
+                  className="text-xs font-bold text-slate-900"
                 >
                   Half Day Minimum Hours
                 </label>
-                <span className="text-[11px] font-mono tabular-nums font-semibold text-amber-300">
+                <span className="text-[11px] font-mono tabular-nums font-semibold text-amber-700">
                   {Number.isFinite(parsedHalf) && parsedHalf > 0
                     ? formatHoursAsHHMM(parsedHalf)
                     : '04:00'}
@@ -268,7 +268,7 @@ export default function AttendanceSettingsCard({
                 disabled={!canEdit}
                 value={halfDayInput}
                 onChange={(e) => setHalfDayInput(e.target.value)}
-                className="w-full px-3 py-2 text-sm font-mono tabular-nums border border-[#F5F5F0]/14 rounded-lg bg-[#171717] text-[#F5F5F0] focus:outline-none focus:ring-2 focus:ring-[#4D7C3E]/30 focus:border-[#4D7C3E] disabled:opacity-50"
+                className="w-full px-3 py-2 text-sm font-mono tabular-nums border border-slate-300 rounded-lg bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#15803D]/20 focus:border-[#15803D] disabled:opacity-50"
               />
               {canEdit && (
                 <div className="flex flex-wrap gap-1.5">
@@ -279,8 +279,8 @@ export default function AttendanceSettingsCard({
                       onClick={() => setHalfDayInput(String(preset))}
                       className={`px-2 py-0.5 rounded-md text-[11px] font-mono font-semibold border transition-colors ${
                         Number(halfDayInput) === preset
-                          ? 'bg-amber-600 text-white border-amber-500'
-                          : 'bg-white/[0.05] text-[#D1D5DB] border-white/[0.08] hover:bg-white/[0.1]'
+                          ? 'bg-amber-600 text-white border-amber-600'
+                          : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
                       }`}
                     >
                       {preset}h
@@ -288,21 +288,21 @@ export default function AttendanceSettingsCard({
                   ))}
                 </div>
               )}
-              <p className="text-[11px] text-[#9CA3AF] leading-snug">
-                Below this duration marks duty as <strong className="text-[#F5F5F0]">Invalid / Punch Error</strong>.
+              <p className="text-[11px] text-slate-600 leading-snug">
+                Below this duration marks duty as <strong className="text-slate-900">Invalid / Punch Error</strong>.
               </p>
             </div>
 
             {/* Grace Period (Minutes) */}
-            <div className="p-4 rounded-xl border border-white/[0.08] bg-[#0D1410] space-y-2.5">
+            <div className="p-4 rounded-xl border border-slate-200 bg-slate-50 space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <label
                   htmlFor="grace-minutes-input"
-                  className="text-xs font-bold text-[#F5F5F0]"
+                  className="text-xs font-bold text-slate-900"
                 >
                   Grace Period (Minutes)
                 </label>
-                <span className="text-[11px] font-mono tabular-nums font-semibold text-[#D1D5DB]">
+                <span className="text-[11px] font-mono tabular-nums font-semibold text-slate-700">
                   ±{Math.max(0, Math.round(parsedGrace || 0))}m
                 </span>
               </div>
@@ -316,7 +316,7 @@ export default function AttendanceSettingsCard({
                 disabled={!canEdit}
                 value={graceInput}
                 onChange={(e) => setGraceInput(e.target.value)}
-                className="w-full px-3 py-2 text-sm font-mono tabular-nums border border-[#F5F5F0]/14 rounded-lg bg-[#171717] text-[#F5F5F0] focus:outline-none focus:ring-2 focus:ring-[#4D7C3E]/30 focus:border-[#4D7C3E] disabled:opacity-50"
+                className="w-full px-3 py-2 text-sm font-mono tabular-nums border border-slate-300 rounded-lg bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#15803D]/20 focus:border-[#15803D] disabled:opacity-50"
               />
               {canEdit && (
                 <div className="flex flex-wrap gap-1.5">
@@ -327,8 +327,8 @@ export default function AttendanceSettingsCard({
                       onClick={() => setGraceInput(String(preset))}
                       className={`px-2 py-0.5 rounded-md text-[11px] font-mono font-semibold border transition-colors ${
                         Number(graceInput) === preset
-                          ? 'bg-[#A31C1B] text-[#F5F5F0] border-[#A31C1B]'
-                          : 'bg-white/[0.05] text-[#D1D5DB] border-white/[0.08] hover:bg-white/[0.1]'
+                          ? 'bg-[#A31C1B] text-white border-[#A31C1B]'
+                          : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
                       }`}
                     >
                       {preset}m
@@ -336,15 +336,15 @@ export default function AttendanceSettingsCard({
                   ))}
                 </div>
               )}
-              <p className="text-[11px] text-[#9CA3AF] leading-snug">
-                Buffer for fixed-shift <strong className="text-[#F5F5F0]">Late In</strong> &amp; <strong className="text-[#F5F5F0]">Early Out</strong> marks (skipped for Open Shift).
+              <p className="text-[11px] text-slate-600 leading-snug">
+                Buffer for fixed-shift <strong className="text-slate-900">Late In</strong> &amp; <strong className="text-slate-900">Early Out</strong> marks (skipped for Open Shift).
               </p>
             </div>
           </div>
 
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
-            <div className="flex items-center gap-2 text-xs text-[#9CA3AF]">
-              <Clock className="w-4 h-4 text-[#86EFAC] shrink-0" />
+            <div className="flex items-center gap-2 text-xs text-slate-600">
+              <Clock className="w-4 h-4 text-[#15803D] shrink-0" />
               <span>
                 Changes apply immediately to all staff punch evaluations, calendars &amp; payroll calculations.
               </span>
@@ -354,7 +354,7 @@ export default function AttendanceSettingsCard({
               <button
                 type="submit"
                 disabled={saving}
-                className="min-h-[40px] px-4 py-2 rounded-xl bg-[#A31C1B] hover:bg-[#B92423] disabled:opacity-40 text-[#F5F5F0] text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap shrink-0"
+                className="min-h-[40px] px-4 py-2 rounded-xl bg-[#A31C1B] hover:bg-[#B92423] disabled:opacity-40 text-white text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap shrink-0"
               >
                 {saving ? (
                   <Loader2 className="w-4 h-4 animate-spin" />

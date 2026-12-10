@@ -137,23 +137,23 @@ function parseInitialMonth(initialMonth?: string): { year: number; month: number
 function getTileStyle(category: DayCategory): string {
   switch (category) {
     case 'present':
-      return 'bg-[#0F3322] text-[#6EE7B7] border border-[#4D7C3E]/35';
+      return 'bg-emerald-100 text-emerald-900 border border-emerald-200';
     case 'absent':
-      return 'bg-[#A31C1B]/25 text-[#FCA5A5] border border-[#A31C1B]/45';
+      return 'bg-red-100 text-red-900 border border-red-200';
     case 'half_day':
-      return 'bg-amber-950/75 text-amber-300 border border-amber-500/35';
+      return 'bg-amber-100 text-amber-900 border border-amber-200';
     case 'on_leave':
-      return 'bg-sky-950/70 text-sky-300 border border-sky-500/30';
+      return 'bg-sky-100 text-sky-900 border border-sky-200';
     case 'holiday':
-      return 'bg-purple-950/70 text-purple-300 border border-purple-500/30';
+      return 'bg-purple-100 text-purple-900 border border-purple-200';
     case 'week_off':
-      return 'bg-[#242424] text-[#9CA3AF] border border-white/[0.06]';
+      return 'bg-slate-100 text-slate-500 border border-slate-200';
     case 'invalid':
-      return 'bg-[#241616] text-[#FCA5A5] border border-[#A31C1B]/50';
+      return 'bg-red-50 text-[#A31C1B] border border-red-300';
     case 'future':
-      return 'bg-[#1E1E1E] text-[#6B7280] border border-white/[0.04]';
+      return 'bg-slate-50 text-slate-400 border border-slate-100';
     default:
-      return 'bg-[#202020] text-[#D1D5DB] border border-white/[0.06]';
+      return 'bg-white text-slate-700 border border-slate-200';
   }
 }
 
@@ -753,31 +753,31 @@ function AdminStaffCalendarModalInner({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-stretch sm:items-center justify-center bg-[#06110C]/85 backdrop-blur-sm sm:p-4"
+      className="admin-light-theme fixed inset-0 z-50 flex items-stretch sm:items-center justify-center bg-slate-900/50 backdrop-blur-xs sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label={`Attendance Calendar for ${displayStaff.full_name}`}
     >
       {/* Responsive Mobile-First & Tablet Landscape Calendar Shell */}
-      <div className="w-full max-w-md md:max-w-3xl lg:max-w-4xl mx-auto bg-[#06110C] h-full sm:h-auto sm:max-h-[92vh] sm:rounded-3xl shadow-[0_18px_48px_rgba(0,0,0,0.75)] border border-white/[0.08] flex flex-col overflow-hidden">
+      <div className="w-full max-w-md md:max-w-3xl lg:max-w-4xl mx-auto bg-[#F8FAFC] h-full sm:h-auto sm:max-h-[92vh] sm:rounded-3xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden">
         {/* Sticky Top Header */}
-        <header className="bg-[#171717] border-b border-white/[0.08] px-4 py-3.5 flex items-center justify-between gap-2.5 shrink-0">
+        <header className="bg-white border-b border-slate-200 px-4 py-3.5 flex items-center justify-between gap-2.5 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
             <button
               type="button"
               onClick={onClose}
               aria-label="Back to staff list"
-              className="w-9 h-9 rounded-full bg-white/[0.06] hover:bg-white/[0.12] text-[#F5F5F0] flex items-center justify-center shrink-0 transition-colors"
+              className="w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center shrink-0 transition-colors"
             >
               <ArrowLeft className="w-5 h-5" />
             </button>
             <div className="min-w-0">
-              <h2 className="font-serif text-[15px] font-bold text-[#F5F5F0] truncate leading-tight">
+              <h2 className="font-serif text-[15px] font-bold text-slate-900 truncate leading-tight">
                 {displayStaff.full_name}
               </h2>
-              <p className="text-[11px] text-[#9CA3AF] truncate mt-0.5">
-                <span className="font-mono font-semibold text-[#D1D5DB]">{empCode}</span>
-                <span className="mx-1.5 text-white/20">·</span>
+              <p className="text-[11px] text-slate-500 truncate mt-0.5">
+                <span className="font-mono font-semibold text-slate-700">{empCode}</span>
+                <span className="mx-1.5 text-slate-300">·</span>
                 <span>{branchLabel}</span>
               </p>
             </div>
@@ -787,7 +787,7 @@ function AdminStaffCalendarModalInner({
           <div
             role="group"
             aria-label="Calendar view mode"
-            className="bg-[#0D1410] border border-white/[0.08] rounded-full p-1 inline-flex items-center gap-0.5 shrink-0"
+            className="bg-slate-100 border border-slate-200 rounded-full p-1 inline-flex items-center gap-0.5 shrink-0"
           >
             <button
               type="button"
@@ -796,8 +796,8 @@ function AdminStaffCalendarModalInner({
               aria-pressed={viewMode === 'grid'}
               className={`w-8 h-7 rounded-full flex items-center justify-center transition-colors ${
                 viewMode === 'grid'
-                  ? 'bg-[#A31C1B] text-[#F5F5F0] shadow-xs'
-                  : 'text-[#9CA3AF] hover:text-[#F5F5F0]'
+                  ? 'bg-[#A31C1B] text-white shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               <CalendarDays className="w-4 h-4" />
@@ -809,8 +809,8 @@ function AdminStaffCalendarModalInner({
               aria-pressed={viewMode === 'list'}
               className={`w-8 h-7 rounded-full flex items-center justify-center transition-colors ${
                 viewMode === 'list'
-                  ? 'bg-[#A31C1B] text-[#F5F5F0] shadow-xs'
-                  : 'text-[#9CA3AF] hover:text-[#F5F5F0]'
+                  ? 'bg-[#A31C1B] text-white shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               <List className="w-4 h-4" />
@@ -821,16 +821,16 @@ function AdminStaffCalendarModalInner({
         {/* Scrollable Calendar Body */}
         <div className="flex-1 overflow-y-auto px-4 md:px-6 pt-4 pb-6 space-y-4">
           {toastMessage && (
-            <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-[#0F3322] border border-[#4D7C3E]/40 text-xs text-[#6EE7B7]">
+            <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-[#15803D]">
               <div className="flex items-center gap-2 min-w-0">
-                <CheckCircle2 className="w-4 h-4 text-[#86EFAC] shrink-0" />
+                <CheckCircle2 className="w-4 h-4 text-[#15803D] shrink-0" />
                 <span className="font-medium truncate">{toastMessage}</span>
               </div>
               <button
                 type="button"
                 onClick={() => setToastMessage(null)}
                 aria-label="Dismiss notification"
-                className="text-[#86EFAC] hover:text-[#F5F5F0] p-0.5 shrink-0"
+                className="text-emerald-700 hover:text-emerald-950 p-0.5 shrink-0"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -838,7 +838,7 @@ function AdminStaffCalendarModalInner({
           )}
 
           {loadError && (
-            <div className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-[#A31C1B]/15 border border-[#A31C1B]/45 text-xs text-[#FCA5A5]">
+            <div className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-red-50 border border-red-200 text-xs text-[#A31C1B]">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{loadError}</span>
             </div>
@@ -850,16 +850,16 @@ function AdminStaffCalendarModalInner({
               type="button"
               onClick={handlePrevMonth}
               aria-label="Previous month"
-              className="w-10 h-10 rounded-full bg-[#171717] border border-white/[0.08] text-[#F5F5F0] hover:bg-white/[0.08] active:scale-95 flex items-center justify-center transition-all"
+              className="w-10 h-10 rounded-full bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 active:scale-95 flex items-center justify-center transition-all shadow-xs"
             >
               <ChevronLeft className="w-5 h-5" />
             </button>
 
             <div className="text-center">
-              <h3 className="font-serif text-base font-bold text-[#F5F5F0] tabular-nums">
+              <h3 className="font-serif text-base font-bold text-slate-900 tabular-nums">
                 {formatMonthYear(viewYear, viewMonth)}
               </h3>
-              <p className="text-[11px] text-[#9CA3AF]">
+              <p className="text-[11px] text-slate-500">
                 {canEdit
                   ? 'Tap any date to edit Punch-In / Punch-Out'
                   : 'Tap any date to inspect attendance'}
@@ -870,7 +870,7 @@ function AdminStaffCalendarModalInner({
               type="button"
               onClick={handleNextMonth}
               aria-label="Next month"
-              className="w-10 h-10 rounded-full bg-[#171717] border border-white/[0.08] text-[#F5F5F0] hover:bg-white/[0.08] active:scale-95 flex items-center justify-center transition-all"
+              className="w-10 h-10 rounded-full bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 active:scale-95 flex items-center justify-center transition-all shadow-xs"
             >
               <ChevronRight className="w-5 h-5" />
             </button>
@@ -878,27 +878,27 @@ function AdminStaffCalendarModalInner({
 
           {/* Compact Monthly Summary Strip */}
           <div className="grid grid-cols-4 gap-2">
-            <div className="bg-[#171717] rounded-xl px-2.5 py-2 border border-white/[0.08] text-center">
-              <p className="text-[10px] font-medium text-[#9CA3AF] uppercase tracking-wide">Full</p>
-              <p className="text-sm font-bold font-mono tabular-nums text-[#6EE7B7] mt-0.5">
+            <div className="bg-white rounded-xl px-2.5 py-2 border border-slate-200 shadow-xs text-center">
+              <p className="text-[10px] font-medium text-slate-500 uppercase tracking-wide">Full</p>
+              <p className="text-sm font-bold font-mono tabular-nums text-[#15803D] mt-0.5">
                 {monthStats.fullDays}
               </p>
             </div>
-            <div className="bg-[#171717] rounded-xl px-2.5 py-2 border border-white/[0.08] text-center">
-              <p className="text-[10px] font-medium text-[#9CA3AF] uppercase tracking-wide">Half</p>
-              <p className="text-sm font-bold font-mono tabular-nums text-amber-300 mt-0.5">
+            <div className="bg-white rounded-xl px-2.5 py-2 border border-slate-200 shadow-xs text-center">
+              <p className="text-[10px] font-medium text-slate-500 uppercase tracking-wide">Half</p>
+              <p className="text-sm font-bold font-mono tabular-nums text-amber-700 mt-0.5">
                 {monthStats.halfDays}
               </p>
             </div>
-            <div className="bg-[#171717] rounded-xl px-2.5 py-2 border border-white/[0.08] text-center">
-              <p className="text-[10px] font-medium text-[#9CA3AF] uppercase tracking-wide">Late</p>
-              <p className="text-sm font-bold font-mono tabular-nums text-orange-300 mt-0.5">
+            <div className="bg-white rounded-xl px-2.5 py-2 border border-slate-200 shadow-xs text-center">
+              <p className="text-[10px] font-medium text-slate-500 uppercase tracking-wide">Late</p>
+              <p className="text-sm font-bold font-mono tabular-nums text-orange-700 mt-0.5">
                 {monthStats.lateOrEarly}
               </p>
             </div>
-            <div className="bg-[#171717] rounded-xl px-2.5 py-2 border border-white/[0.08] text-center">
-              <p className="text-[10px] font-medium text-[#9CA3AF] uppercase tracking-wide">Abs/Err</p>
-              <p className="text-sm font-bold font-mono tabular-nums text-[#FCA5A5] mt-0.5">
+            <div className="bg-white rounded-xl px-2.5 py-2 border border-slate-200 shadow-xs text-center">
+              <p className="text-[10px] font-medium text-slate-500 uppercase tracking-wide">Abs/Err</p>
+              <p className="text-sm font-bold font-mono tabular-nums text-[#A31C1B] mt-0.5">
                 {monthStats.absentOrError}
               </p>
             </div>
@@ -907,12 +907,12 @@ function AdminStaffCalendarModalInner({
           {viewMode === 'grid' ? (
             <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
               {/* 7-Column Color-Coded Calendar Grid */}
-              <section className="md:col-span-7 bg-[#171717] rounded-2xl p-4 shadow-[0_10px_28px_rgba(0,0,0,0.4)] border border-white/[0.08] space-y-4">
+              <section className="md:col-span-7 bg-white rounded-2xl p-4 shadow-xs border border-slate-200 space-y-4">
                 <div className="grid grid-cols-7 gap-1.5 text-center">
                   {WEEKDAYS.map((day) => (
                     <span
                       key={day}
-                      className="text-[11px] font-semibold text-[#9CA3AF] tracking-tight"
+                      className="text-[11px] font-semibold text-slate-500 tracking-tight"
                     >
                       {day}
                     </span>
@@ -924,7 +924,7 @@ function AdminStaffCalendarModalInner({
                     {Array.from({ length: 35 }).map((_, idx) => (
                       <div
                         key={idx}
-                        className="aspect-square rounded-lg bg-white/[0.06] animate-pulse"
+                        className="aspect-square rounded-lg bg-slate-100 animate-pulse"
                       />
                     ))}
                   </div>
@@ -948,23 +948,23 @@ function AdminStaffCalendarModalInner({
                               ? 'punch error'
                               : cell.category.replace('_', ' ')
                           }${cell.hasLateOrEarly ? ', late or early punch' : ''}`}
-                          className={`relative aspect-square rounded-lg font-semibold text-xs tabular-nums flex flex-col items-center justify-center overflow-hidden transition-transform hover:brightness-110 active:scale-95 ${getTileStyle(
+                          className={`relative aspect-square rounded-lg font-semibold text-xs tabular-nums flex flex-col items-center justify-center overflow-hidden transition-transform hover:brightness-95 active:scale-95 ${getTileStyle(
                             cell.category
                           )} ${
                             cell.isToday
-                              ? 'ring-2 ring-[#A31C1B] ring-offset-2 ring-offset-[#171717]'
+                              ? 'ring-2 ring-[#A31C1B] ring-offset-2 ring-offset-white'
                               : ''
                           }`}
                         >
                           <span className={showBottomStrip ? '-mt-2' : ''}>{cell.day}</span>
 
                           {cell.category === 'invalid' ? (
-                            <span className="absolute inset-x-0 bottom-0 h-3.5 bg-amber-950/95 flex items-center justify-center">
-                              <AlertTriangle className="w-2.5 h-2.5 text-amber-400" />
+                            <span className="absolute inset-x-0 bottom-0 h-3.5 bg-amber-200/95 flex items-center justify-center">
+                              <AlertTriangle className="w-2.5 h-2.5 text-amber-800" />
                             </span>
                           ) : cell.hasLateOrEarly ? (
-                            <span className="absolute inset-x-0 bottom-0 h-3.5 bg-orange-950/95 flex items-center justify-center">
-                              <Clock className="w-2.5 h-2.5 text-orange-400" />
+                            <span className="absolute inset-x-0 bottom-0 h-3.5 bg-orange-200/95 flex items-center justify-center">
+                              <Clock className="w-2.5 h-2.5 text-orange-800" />
                             </span>
                           ) : null}
                         </button>
@@ -974,14 +974,14 @@ function AdminStaffCalendarModalInner({
                 )}
 
                 {/* Full 2-Row Status Legend */}
-                <div className="pt-3 border-t border-white/[0.08] space-y-2 text-[11px] text-[#9CA3AF]">
+                <div className="pt-3 border-t border-slate-200 space-y-2 text-[11px] text-slate-600">
                   <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5">
                     <span className="inline-flex items-center gap-1.5">
-                      <span className="w-2.5 h-2.5 rounded-full border-2 border-[#A31C1B] bg-[#171717]" />
+                      <span className="w-2.5 h-2.5 rounded-full border-2 border-[#A31C1B] bg-white" />
                       <span>Today</span>
                     </span>
                     <span className="inline-flex items-center gap-1.5">
-                      <span className="w-2.5 h-2.5 rounded-full bg-[#4D7C3E]" />
+                      <span className="w-2.5 h-2.5 rounded-full bg-[#15803D]" />
                       <span>Present</span>
                     </span>
                     <span className="inline-flex items-center gap-1.5">
@@ -989,30 +989,30 @@ function AdminStaffCalendarModalInner({
                       <span>Absent</span>
                     </span>
                     <span className="inline-flex items-center gap-1.5">
-                      <span className="w-2.5 h-2.5 rounded-full bg-sky-400" />
+                      <span className="w-2.5 h-2.5 rounded-full bg-[#0E68B3]" />
                       <span>On leave</span>
                     </span>
                     <span className="inline-flex items-center gap-1.5">
-                      <span className="w-2.5 h-2.5 rounded-full bg-amber-400" />
+                      <span className="w-2.5 h-2.5 rounded-full bg-amber-500" />
                       <span>Half Day</span>
                     </span>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5">
                     <span className="inline-flex items-center gap-1.5">
-                      <span className="w-2.5 h-2.5 rounded-full bg-[#6B7280]" />
+                      <span className="w-2.5 h-2.5 rounded-full bg-slate-400" />
                       <span>Week Off</span>
                     </span>
                     <span className="inline-flex items-center gap-1.5">
-                      <span className="w-2.5 h-2.5 rounded-full bg-purple-400" />
+                      <span className="w-2.5 h-2.5 rounded-full bg-purple-500" />
                       <span>Holiday</span>
                     </span>
                     <span className="inline-flex items-center gap-1.5">
-                      <Clock className="w-3 h-3 text-orange-400" />
+                      <Clock className="w-3 h-3 text-orange-600" />
                       <span>Late</span>
                     </span>
                     <span className="inline-flex items-center gap-1.5">
-                      <AlertTriangle className="w-3 h-3 text-amber-400" />
+                      <AlertTriangle className="w-3 h-3 text-amber-600" />
                       <span>Punch Error</span>
                     </span>
                   </div>
@@ -1022,22 +1022,22 @@ function AdminStaffCalendarModalInner({
               {/* Pending / Punch Errors Quick Fix List */}
               <section className="md:col-span-5 space-y-2.5">
                 <div className="flex items-center justify-between px-1">
-                  <h4 className="font-serif text-sm font-bold text-[#F5F5F0]">
+                  <h4 className="font-serif text-sm font-bold text-slate-900">
                     Missing Punches &amp; Pending Review
                   </h4>
                   {pendingOrErrorLogs.length > 0 && (
-                    <span className="text-xs font-semibold tabular-nums text-[#FCA5A5]">
+                    <span className="text-xs font-semibold tabular-nums text-[#A31C1B]">
                       {pendingOrErrorLogs.length} item{pendingOrErrorLogs.length === 1 ? '' : 's'}
                     </span>
                   )}
                 </div>
 
                 {pendingOrErrorLogs.length === 0 ? (
-                  <div className="bg-[#171717] rounded-2xl p-5 border border-white/[0.08] shadow-[0_10px_28px_rgba(0,0,0,0.4)] text-center space-y-1">
-                    <p className="text-xs font-semibold text-[#F5F5F0]">
+                  <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs text-center space-y-1">
+                    <p className="text-xs font-semibold text-slate-900">
                       No punch errors or pending entries
                     </p>
-                    <p className="text-[11px] text-[#9CA3AF]">
+                    <p className="text-[11px] text-slate-500">
                       {canEdit
                         ? 'Tap any date tile above to edit or add punch times.'
                         : `All logs for ${formatMonthYear(viewYear, viewMonth)} are clear.`}
@@ -1053,14 +1053,14 @@ function AdminStaffCalendarModalInner({
                           key={log.id}
                           type="button"
                           onClick={() => openDateEditor(log.date)}
-                          className="w-full text-left bg-[#171717] hover:bg-white/[0.04] rounded-2xl p-3.5 shadow-[0_10px_28px_rgba(0,0,0,0.4)] border border-white/[0.08] flex items-center justify-between gap-3 transition-colors"
+                          className="w-full text-left bg-white hover:bg-slate-50 rounded-2xl p-3.5 shadow-xs border border-slate-200 flex items-center justify-between gap-3 transition-colors"
                         >
                           <div className="flex items-start gap-3 min-w-0">
                             <div
                               className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border ${
                                 isInvalid
-                                  ? 'bg-amber-950/75 border-amber-500/35 text-amber-300'
-                                  : 'bg-[#A31C1B]/20 border-[#A31C1B]/45 text-[#FCA5A5]'
+                                  ? 'bg-amber-50 border-amber-200 text-amber-700'
+                                  : 'bg-red-50 border-red-200 text-[#A31C1B]'
                               }`}
                             >
                               {isInvalid ? (
@@ -1070,10 +1070,10 @@ function AdminStaffCalendarModalInner({
                               )}
                             </div>
                             <div className="min-w-0">
-                              <p className="text-xs font-bold text-[#F5F5F0]">
+                              <p className="text-xs font-bold text-slate-900">
                                 {formatReadableDate(log.date)}
                               </p>
-                              <p className="text-[11px] text-[#9CA3AF] mt-0.5 truncate">
+                              <p className="text-[11px] text-slate-600 mt-0.5 truncate">
                                 {isInvalid && ev?.statusReason
                                   ? `${ev.statusReason} · In ${formatClockTime(log.punch_in_time)}`
                                   : `In ${formatClockTime(log.punch_in_time)} · Out ${
@@ -1084,7 +1084,7 @@ function AdminStaffCalendarModalInner({
                               </p>
                             </div>
                           </div>
-                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#86EFAC] shrink-0">
+                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0E68B3] shrink-0">
                             <Edit3 className="w-3.5 h-3.5" />
                             <span>{canEdit ? 'Fix' : 'View'}</span>
                           </span>
@@ -1101,16 +1101,16 @@ function AdminStaffCalendarModalInner({
               {loading ? (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   {[1, 2, 3, 4].map((r) => (
-                    <div key={r} className="h-24 rounded-2xl bg-[#171717] animate-pulse" />
+                    <div key={r} className="h-24 rounded-2xl bg-slate-200/70 animate-pulse" />
                   ))}
                 </div>
               ) : monthLogs.length === 0 ? (
-                <div className="bg-[#171717] rounded-2xl p-8 border border-white/[0.08] shadow-[0_10px_28px_rgba(0,0,0,0.4)] text-center space-y-2">
-                  <Clock className="w-8 h-8 text-[#6B7280] mx-auto" />
-                  <p className="text-sm font-semibold text-[#F5F5F0]">
+                <div className="bg-white rounded-2xl p-8 border border-slate-200 shadow-xs text-center space-y-2">
+                  <Clock className="w-8 h-8 text-slate-400 mx-auto" />
+                  <p className="text-sm font-semibold text-slate-900">
                     No attendance logs in {formatMonthYear(viewYear, viewMonth)}
                   </p>
-                  <p className="text-xs text-[#9CA3AF]">
+                  <p className="text-xs text-slate-500">
                     Switch to Grid view to tap any date and add attendance entries.
                   </p>
                 </div>
@@ -1119,24 +1119,24 @@ function AdminStaffCalendarModalInner({
                 {monthLogs.map((log) => {
                   const ev = evaluatedByDate.get(log.date);
                   const statusColor = ev?.isInvalid
-                    ? 'text-[#FCA5A5]'
+                    ? 'text-[#A31C1B]'
                     : ev?.attendanceStatus === 'absent'
-                      ? 'text-[#FCA5A5]'
+                      ? 'text-[#A31C1B]'
                       : ev?.attendanceStatus === 'half_day'
-                        ? 'text-amber-300'
-                        : 'text-[#6EE7B7]';
+                        ? 'text-amber-700'
+                        : 'text-[#15803D]';
 
                   return (
                     <article
                       key={log.id}
-                      className="bg-[#171717] rounded-2xl p-4 shadow-[0_10px_28px_rgba(0,0,0,0.4)] border border-white/[0.08] space-y-3"
+                      className="bg-white rounded-2xl p-4 shadow-xs border border-slate-200 space-y-3"
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div>
-                          <p className="text-sm font-bold text-[#F5F5F0]">
+                          <p className="text-sm font-bold text-slate-900">
                             {formatReadableDate(log.date)}
                           </p>
-                          <p className="text-xs text-[#9CA3AF] mt-0.5">
+                          <p className="text-xs text-slate-500 mt-0.5">
                             {log.branches?.name || branchLabel}
                           </p>
                         </div>
@@ -1145,7 +1145,7 @@ function AdminStaffCalendarModalInner({
                             <p className={`font-semibold ${statusColor}`}>
                               {ev?.displayLabel || log.status.replace('_', ' ')}
                             </p>
-                            <p className="text-[11px] text-[#9CA3AF] capitalize mt-0.5">
+                            <p className="text-[11px] text-slate-500 capitalize mt-0.5">
                               {log.approval_status}
                             </p>
                           </div>
@@ -1153,7 +1153,7 @@ function AdminStaffCalendarModalInner({
                             <button
                               type="button"
                               onClick={() => openDateEditor(log.date)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#A31C1B]/20 hover:bg-[#A31C1B]/35 border border-[#A31C1B]/45 text-[#FCA5A5] text-xs font-semibold transition-colors"
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 border border-red-200 text-[#A31C1B] text-xs font-semibold transition-colors"
                             >
                               <Edit3 className="w-3.5 h-3.5" />
                               <span>Edit</span>
@@ -1167,19 +1167,19 @@ function AdminStaffCalendarModalInner({
                           {(ev.isLate || ev.isEarly) && (
                             <div className="flex flex-wrap items-center gap-1.5">
                               {ev.isLate && (
-                                <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-orange-950/75 border border-orange-500/35 text-[10px] font-semibold text-orange-300">
+                                <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-orange-50 border border-orange-200 text-[10px] font-semibold text-orange-700">
                                   Late{ev.lateMinutes > 0 ? ` by ${ev.lateMinutes}m` : ''}
                                 </span>
                               )}
                               {ev.isEarly && (
-                                <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-amber-950/75 border border-amber-500/35 text-[10px] font-semibold text-amber-300">
+                                <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-[10px] font-semibold text-amber-800">
                                   Early{ev.earlyMinutes > 0 ? ` by ${ev.earlyMinutes}m` : ''}
                                 </span>
                               )}
                             </div>
                           )}
                           {ev.statusReason && (
-                            <p className="text-[11px] font-medium text-[#FCA5A5] flex items-center gap-1.5">
+                            <p className="text-[11px] font-medium text-[#A31C1B] flex items-center gap-1.5">
                               <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                               <span>{ev.statusReason}</span>
                             </p>
@@ -1187,16 +1187,16 @@ function AdminStaffCalendarModalInner({
                         </div>
                       )}
 
-                      <div className="grid grid-cols-3 gap-2 pt-2.5 border-t border-white/[0.06] text-xs">
+                      <div className="grid grid-cols-3 gap-2 pt-2.5 border-t border-slate-100 text-xs">
                         <div>
-                          <p className="text-[11px] text-[#9CA3AF]">Punch In</p>
-                          <p className="font-mono tabular-nums font-semibold text-[#F5F5F0] mt-0.5">
+                          <p className="text-[11px] text-slate-500">Punch In</p>
+                          <p className="font-mono tabular-nums font-semibold text-slate-900 mt-0.5">
                             {formatClockTime(log.punch_in_time)}
                           </p>
                         </div>
                         <div>
-                          <p className="text-[11px] text-[#9CA3AF]">Punch Out</p>
-                          <p className="font-mono tabular-nums font-semibold text-[#F5F5F0] mt-0.5">
+                          <p className="text-[11px] text-slate-500">Punch Out</p>
+                          <p className="font-mono tabular-nums font-semibold text-slate-900 mt-0.5">
                             {log.punch_out_time
                               ? formatClockTime(log.punch_out_time)
                               : log.date === todayStr
@@ -1205,8 +1205,8 @@ function AdminStaffCalendarModalInner({
                           </p>
                         </div>
                         <div className="text-right">
-                          <p className="text-[11px] text-[#9CA3AF]">Net Worked</p>
-                          <p className="font-mono tabular-nums font-semibold text-[#86EFAC] mt-0.5">
+                          <p className="text-[11px] text-slate-500">Net Worked</p>
+                          <p className="font-mono tabular-nums font-semibold text-[#15803D] mt-0.5">
                             {ev && ev.workedMinutes > 0
                               ? formatMinutesAsDuration(ev.workedMinutes)
                               : '—'}
@@ -1226,7 +1226,7 @@ function AdminStaffCalendarModalInner({
       {/* Bottom Sheet: Admin Punch-In & Punch-Out Time Editor for Selected Date */}
       {editingDateKey && (
         <div
-          className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-[#06110C]/80 backdrop-blur-sm sm:p-4"
+          className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-xs sm:p-4"
           role="dialog"
           aria-modal="true"
           aria-label={`Edit attendance for ${editingDateKey}`}
@@ -1236,17 +1236,17 @@ function AdminStaffCalendarModalInner({
             }
           }}
         >
-          <div className="w-full max-w-md bg-[#171717] rounded-t-3xl sm:rounded-3xl shadow-[0_18px_48px_rgba(0,0,0,0.75)] border border-white/[0.08] overflow-hidden max-h-[90vh] flex flex-col">
+          <div className="w-full max-w-md bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl border border-slate-200 overflow-hidden max-h-[90vh] flex flex-col">
             {/* Sheet Header */}
-            <div className="px-5 pt-4 pb-3.5 border-b border-white/[0.08] flex items-start justify-between gap-3">
+            <div className="px-5 pt-4 pb-3.5 border-b border-slate-200 flex items-start justify-between gap-3">
               <div>
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#86EFAC]">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#15803D]">
                   {canEdit ? 'Edit Attendance Timing' : 'Attendance Details'}
                 </p>
-                <h3 className="font-serif text-base font-bold text-[#F5F5F0] mt-0.5">
+                <h3 className="font-serif text-base font-bold text-slate-900 mt-0.5">
                   {formatReadableDate(editingDateKey)}
                 </h3>
-                <p className="text-xs text-[#9CA3AF] mt-0.5">
+                <p className="text-xs text-slate-500 mt-0.5">
                   {displayStaff.full_name} · <span className="font-mono">{editingDateKey}</span>
                 </p>
               </div>
@@ -1255,7 +1255,7 @@ function AdminStaffCalendarModalInner({
                 disabled={savingPunch}
                 onClick={() => setEditingDateKey(null)}
                 aria-label="Close date editor"
-                className="w-9 h-9 rounded-full bg-white/[0.06] hover:bg-white/[0.12] text-[#D1D5DB] flex items-center justify-center shrink-0 transition-colors"
+                className="w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center shrink-0 transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1266,20 +1266,20 @@ function AdminStaffCalendarModalInner({
               className="flex-1 overflow-y-auto px-5 py-4 space-y-4"
             >
               {/* Current Record & Shift Summary Banner */}
-              <div className="rounded-2xl bg-[#0D1410] border border-white/[0.08] p-3.5 space-y-2.5 text-xs">
+              <div className="rounded-2xl bg-slate-50 border border-slate-200 p-3.5 space-y-2.5 text-xs">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[#9CA3AF] font-medium">Current Record</span>
+                  <span className="text-slate-600 font-medium">Current Record</span>
                   <span
                     className={`font-bold ${
                       !editingExistingLog
-                        ? 'text-[#9CA3AF]'
+                        ? 'text-slate-500'
                         : editingEvaluated?.isInvalid
-                          ? 'text-[#FCA5A5]'
+                          ? 'text-[#A31C1B]'
                           : editingEvaluated?.attendanceStatus === 'half_day'
-                            ? 'text-amber-300'
+                            ? 'text-amber-700'
                             : editingEvaluated?.attendanceStatus === 'absent'
-                              ? 'text-[#FCA5A5]'
-                              : 'text-[#6EE7B7]'
+                              ? 'text-[#A31C1B]'
+                              : 'text-[#15803D]'
                     }`}
                   >
                     {editingExistingLog
@@ -1292,22 +1292,22 @@ function AdminStaffCalendarModalInner({
                   </span>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2 pt-2 border-t border-white/[0.06]">
+                <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-200">
                   <div>
-                    <p className="text-[11px] text-[#9CA3AF]">Saved Punch In</p>
-                    <p className="font-mono font-semibold text-[#F5F5F0] mt-0.5">
+                    <p className="text-[11px] text-slate-500">Saved Punch In</p>
+                    <p className="font-mono font-semibold text-slate-900 mt-0.5">
                       {editingExistingLog?.punch_in_time
                         ? formatClockTime(editingExistingLog.punch_in_time)
                         : 'No Record'}
                     </p>
                   </div>
                   <div>
-                    <p className="text-[11px] text-[#9CA3AF]">Saved Punch Out</p>
+                    <p className="text-[11px] text-slate-500">Saved Punch Out</p>
                     <p
                       className={`font-mono font-semibold mt-0.5 ${
                         editingExistingLog?.punch_in_time && !editingExistingLog?.punch_out_time
-                          ? 'text-amber-300'
-                          : 'text-[#F5F5F0]'
+                          ? 'text-amber-700'
+                          : 'text-slate-900'
                       }`}
                     >
                       {editingExistingLog?.punch_out_time
@@ -1319,9 +1319,9 @@ function AdminStaffCalendarModalInner({
                   </div>
                 </div>
 
-                <div className="pt-2 border-t border-white/[0.06] flex items-center justify-between gap-2 text-[11px] text-[#9CA3AF]">
+                <div className="pt-2 border-t border-slate-200 flex items-center justify-between gap-2 text-[11px] text-slate-600">
                   <span>Scheduled Shift</span>
-                  <span className="font-semibold text-[#F5F5F0]">
+                  <span className="font-semibold text-slate-900">
                     {editingFixedShifts.length > 0
                       ? editingFixedShifts
                           .map((s) => `${formatTime12h(s.start_time)} – ${formatTime12h(s.end_time)}`)
@@ -1336,7 +1336,7 @@ function AdminStaffCalendarModalInner({
                     editingExistingLog.punch_out_selfie_url ||
                     (editingExistingLog.punch_in_lat !== null &&
                       editingExistingLog.punch_in_lng !== null)) && (
-                    <div className="pt-2 border-t border-white/[0.06] flex flex-wrap items-center gap-2">
+                    <div className="pt-2 border-t border-slate-200 flex flex-wrap items-center gap-2">
                       {editingExistingLog.punch_in_selfie_url && (
                         <button
                           type="button"
@@ -1346,7 +1346,7 @@ function AdminStaffCalendarModalInner({
                               label: `Punch-In Selfie · ${formatReadableDate(editingDateKey)}`,
                             })
                           }
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#171717] border border-white/[0.08] text-[11px] font-medium text-[#D1D5DB] hover:text-[#F5F5F0] hover:border-white/20"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[11px] font-medium text-slate-700 hover:text-slate-900 hover:border-slate-300"
                         >
                           <Camera className="w-3 h-3" />
                           <span>In Selfie</span>
@@ -1361,7 +1361,7 @@ function AdminStaffCalendarModalInner({
                               label: `Punch-Out Selfie · ${formatReadableDate(editingDateKey)}`,
                             })
                           }
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#171717] border border-white/[0.08] text-[11px] font-medium text-[#D1D5DB] hover:text-[#F5F5F0] hover:border-white/20"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[11px] font-medium text-slate-700 hover:text-slate-900 hover:border-slate-300"
                         >
                           <Camera className="w-3 h-3" />
                           <span>Out Selfie</span>
@@ -1376,7 +1376,7 @@ function AdminStaffCalendarModalInner({
                             )}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#0F3322] border border-[#4D7C3E]/35 text-[11px] font-medium text-[#86EFAC] hover:underline ml-auto"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sky-50 border border-sky-200 text-[11px] font-medium text-[#0E68B3] hover:underline ml-auto"
                           >
                             <MapPin className="w-3 h-3" />
                             <span>GPS Map</span>
@@ -1394,7 +1394,7 @@ function AdminStaffCalendarModalInner({
                     <button
                       type="button"
                       onClick={handleFillShiftTimes}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0F3322] hover:bg-[#1F5E3B] border border-[#4D7C3E]/35 text-[#86EFAC] text-xs font-semibold transition-colors"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-[#15803D] text-xs font-semibold transition-colors"
                     >
                       <Sparkles className="w-3.5 h-3.5" />
                       <span>
@@ -1404,7 +1404,7 @@ function AdminStaffCalendarModalInner({
                     <button
                       type="button"
                       onClick={handleClearToAbsent}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.08] text-[#D1D5DB] text-xs font-semibold transition-colors"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-700 text-xs font-semibold transition-colors"
                     >
                       <RotateCcw className="w-3.5 h-3.5" />
                       <span>Mark Absent</span>
@@ -1414,7 +1414,7 @@ function AdminStaffCalendarModalInner({
                   {/* Interactive Punch-In & Punch-Out Time Pickers */}
                   <div className="grid grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-xs font-semibold text-[#D1D5DB] mb-1.5">
+                      <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                         Punch In Time
                       </label>
                       <input
@@ -1424,17 +1424,17 @@ function AdminStaffCalendarModalInner({
                           setPunchInInput(e.target.value);
                           setSaveError(null);
                         }}
-                        className="w-full px-3 py-2.5 text-sm font-mono tabular-nums border border-[#F5F5F0]/14 rounded-xl bg-[#0D1410] text-[#F5F5F0] focus:outline-none focus:ring-2 focus:ring-[#4D7C3E]/30 focus:border-[#4D7C3E]"
+                        className="w-full px-3 py-2.5 text-sm font-mono tabular-nums border border-slate-300 rounded-xl bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0E68B3]/20 focus:border-[#0E68B3]"
                       />
                     </div>
 
                     <div>
                       <div className="flex items-center justify-between mb-1.5">
-                        <label className="block text-xs font-semibold text-[#D1D5DB]">
+                        <label className="block text-xs font-semibold text-slate-700">
                           Punch Out Time
                         </label>
                         {isOvernightOut && (
-                          <span className="text-[10px] font-semibold text-[#86EFAC]">
+                          <span className="text-[10px] font-semibold text-[#0E68B3]">
                             +1 day
                           </span>
                         )}
@@ -1446,7 +1446,7 @@ function AdminStaffCalendarModalInner({
                           setPunchOutInput(e.target.value);
                           setSaveError(null);
                         }}
-                        className="w-full px-3 py-2.5 text-sm font-mono tabular-nums border border-[#F5F5F0]/14 rounded-xl bg-[#0D1410] text-[#F5F5F0] focus:outline-none focus:ring-2 focus:ring-[#4D7C3E]/30 focus:border-[#4D7C3E]"
+                        className="w-full px-3 py-2.5 text-sm font-mono tabular-nums border border-slate-300 rounded-xl bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0E68B3]/20 focus:border-[#0E68B3]"
                       />
                     </div>
                   </div>
@@ -1454,7 +1454,7 @@ function AdminStaffCalendarModalInner({
                   {/* Optional Break Minutes & Admin Remark */}
                   <div className="grid grid-cols-3 gap-3">
                     <div>
-                      <label className="block text-xs font-semibold text-[#D1D5DB] mb-1.5">
+                      <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                         Break (mins)
                       </label>
                       <input
@@ -1464,11 +1464,11 @@ function AdminStaffCalendarModalInner({
                         step={5}
                         value={breakMinutesInput}
                         onChange={(e) => setBreakMinutesInput(e.target.value)}
-                        className="w-full px-3 py-2 text-sm font-mono tabular-nums border border-[#F5F5F0]/14 rounded-xl bg-[#0D1410] text-[#F5F5F0] focus:outline-none focus:ring-2 focus:ring-[#4D7C3E]/30 focus:border-[#4D7C3E]"
+                        className="w-full px-3 py-2 text-sm font-mono tabular-nums border border-slate-300 rounded-xl bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0E68B3]/20 focus:border-[#0E68B3]"
                       />
                     </div>
                     <div className="col-span-2">
-                      <label className="block text-xs font-semibold text-[#D1D5DB] mb-1.5">
+                      <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                         Admin Remark
                       </label>
                       <input
@@ -1476,7 +1476,7 @@ function AdminStaffCalendarModalInner({
                         value={remarkInput}
                         onChange={(e) => setRemarkInput(e.target.value)}
                         placeholder="Updated by Admin"
-                        className="w-full px-3 py-2 text-sm border border-[#F5F5F0]/14 rounded-xl bg-[#0D1410] text-[#F5F5F0] placeholder:text-[#6B7280] focus:outline-none focus:ring-2 focus:ring-[#4D7C3E]/30 focus:border-[#4D7C3E]"
+                        className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl bg-white text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0E68B3]/20 focus:border-[#0E68B3]"
                       />
                     </div>
                   </div>
@@ -1486,14 +1486,14 @@ function AdminStaffCalendarModalInner({
                     <div
                       className={`rounded-2xl p-3.5 border text-xs space-y-2 ${
                         !livePreview.valid
-                          ? 'bg-[#A31C1B]/15 border-[#A31C1B]/45 text-[#FCA5A5]'
+                          ? 'bg-red-50 border-red-200 text-[#A31C1B]'
                           : livePreview.attendanceStatus === 'present'
-                            ? 'bg-[#0F3322]/75 border-[#4D7C3E]/40 text-[#6EE7B7]'
+                            ? 'bg-emerald-50 border-emerald-200 text-[#15803D]'
                             : livePreview.attendanceStatus === 'half_day'
-                              ? 'bg-amber-950/75 border-amber-500/35 text-amber-200'
+                              ? 'bg-amber-50 border-amber-200 text-amber-800'
                               : livePreview.attendanceStatus === 'absent'
-                                ? 'bg-[#A31C1B]/20 border-[#A31C1B]/45 text-[#FCA5A5]'
-                                : 'bg-[#242424] border-white/[0.1] text-[#D1D5DB]'
+                                ? 'bg-red-50 border-red-200 text-[#A31C1B]'
+                                : 'bg-slate-100 border-slate-200 text-slate-700'
                       }`}
                     >
                       {!livePreview.valid ? (
@@ -1527,12 +1527,12 @@ function AdminStaffCalendarModalInner({
                           {(livePreview.isLate || livePreview.isEarly) && (
                             <div className="flex flex-wrap items-center gap-1.5 pt-1">
                               {livePreview.isLate && (
-                                <span className="px-2 py-0.5 rounded-full bg-orange-950/80 border border-orange-500/35 text-[10px] font-bold text-orange-300">
+                                <span className="px-2 py-0.5 rounded-full bg-orange-50 border border-orange-200 text-[10px] font-bold text-orange-700">
                                   Late by {livePreview.lateMinutes}m
                                 </span>
                               )}
                               {livePreview.isEarly && (
-                                <span className="px-2 py-0.5 rounded-full bg-amber-950/80 border border-amber-500/35 text-[10px] font-bold text-amber-300">
+                                <span className="px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-[10px] font-bold text-amber-800">
                                   Early Out by {livePreview.earlyMinutes}m
                                 </span>
                               )}
@@ -1550,7 +1550,7 @@ function AdminStaffCalendarModalInner({
                   )}
 
                   {saveError && (
-                    <div className="flex items-start gap-2 p-3 rounded-xl bg-[#A31C1B]/15 border border-[#A31C1B]/45 text-xs text-[#FCA5A5]">
+                    <div className="flex items-start gap-2 p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-[#A31C1B]">
                       <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                       <span>{saveError}</span>
                     </div>
@@ -1562,14 +1562,14 @@ function AdminStaffCalendarModalInner({
                       type="button"
                       disabled={savingPunch}
                       onClick={() => setEditingDateKey(null)}
-                      className="flex-1 py-2.5 px-4 rounded-xl border border-white/[0.08] bg-white/[0.04] hover:bg-white/[0.08] text-[#D1D5DB] text-xs font-semibold transition-colors"
+                      className="flex-1 py-2.5 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-colors"
                     >
                       Cancel
                     </button>
                     <button
                       type="submit"
                       disabled={savingPunch || !livePreview?.valid}
-                      className="flex-[1.5] py-2.5 px-4 rounded-xl bg-[#A31C1B] hover:bg-[#B92423] disabled:bg-white/10 disabled:text-[#6B7280] text-[#F5F5F0] text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors shadow-xs"
+                      className="flex-[1.5] py-2.5 px-4 rounded-xl bg-[#A31C1B] hover:bg-[#B92423] disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors shadow-xs"
                     >
                       {savingPunch ? (
                         <Loader2 className="w-4 h-4 animate-spin" />
@@ -1582,7 +1582,7 @@ function AdminStaffCalendarModalInner({
                 </>
               ) : (
                 <div className="text-center py-2">
-                  <p className="text-xs text-[#9CA3AF]">
+                  <p className="text-xs text-slate-500">
                     Read-only view. Attendance edit access requires Admin or Attendance Approval permission.
                   </p>
                 </div>
@@ -1595,25 +1595,25 @@ function AdminStaffCalendarModalInner({
       {/* Selfie Preview Lightbox */}
       {previewSelfie && (
         <div
-          className="fixed inset-0 z-[70] flex items-center justify-center bg-[#06110C]/90 backdrop-blur-sm p-4"
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-900/70 backdrop-blur-xs p-4"
           role="dialog"
           aria-modal="true"
         >
-          <div className="bg-[#171717] border border-white/[0.08] rounded-2xl overflow-hidden max-w-sm w-full shadow-2xl">
-            <div className="px-4 py-3 border-b border-white/[0.08] flex items-center justify-between">
-              <p className="text-xs font-semibold text-[#F5F5F0] truncate">
+          <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden max-w-sm w-full shadow-2xl">
+            <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between">
+              <p className="text-xs font-semibold text-slate-900 truncate">
                 {previewSelfie.label}
               </p>
               <button
                 type="button"
                 onClick={() => setPreviewSelfie(null)}
                 aria-label="Close selfie preview"
-                className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-lg text-[#9CA3AF] hover:bg-white/[0.06] hover:text-[#F5F5F0]"
+                className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="bg-[#06110C] aspect-[4/3] relative flex items-center justify-center">
+            <div className="bg-slate-100 aspect-[4/3] relative flex items-center justify-center">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={previewSelfie.url}

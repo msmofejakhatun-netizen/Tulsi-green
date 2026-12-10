@@ -759,20 +759,20 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
   return (
     <div className="space-y-6">
       {/* Payroll-Style Controls & Summary Strip */}
-      <div className="bg-[#171717] border border-white/[0.08] rounded-xl p-4 flex flex-col xl:flex-row xl:items-center justify-between gap-4 shadow-[0_10px_28px_rgba(0,0,0,0.4)]">
+      <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col xl:flex-row xl:items-center justify-between gap-4 shadow-xs">
         <div className="flex flex-wrap items-end gap-3">
           <div>
-            <label className="block text-[11px] font-medium text-[#9CA3AF] mb-1">
+            <label className="block text-[11px] font-medium text-slate-500 mb-1">
               Roster View
             </label>
-            <div className="inline-flex items-center gap-1 p-1 bg-[#0D1410] border border-white/[0.06] rounded-lg">
+            <div className="inline-flex items-center gap-1 p-1 bg-slate-100 border border-slate-200 rounded-lg">
               <button
                 type="button"
                 onClick={() => setViewMode('weekly')}
                 className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap ${
                   viewMode === 'weekly'
-                    ? 'bg-[#A31C1B] text-[#F5F5F0] shadow-xs'
-                    : 'text-[#9CA3AF] hover:text-[#F5F5F0]'
+                    ? 'bg-[#A31C1B] text-white shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
                 Weekly Matrix
@@ -782,8 +782,8 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
                 onClick={() => setViewMode('daily')}
                 className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap ${
                   viewMode === 'daily'
-                    ? 'bg-[#A31C1B] text-[#F5F5F0] shadow-xs'
-                    : 'text-[#9CA3AF] hover:text-[#F5F5F0]'
+                    ? 'bg-[#A31C1B] text-white shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
                 Daily List
@@ -793,7 +793,7 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
 
           {viewMode === 'weekly' ? (
             <div>
-              <label className="block text-[11px] font-medium text-[#9CA3AF] mb-1">
+              <label className="block text-[11px] font-medium text-slate-500 mb-1">
                 Roster Week
               </label>
               <div className="inline-flex items-center gap-1">
@@ -801,25 +801,25 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
                   type="button"
                   onClick={() => setWeekStart((prev) => addDaysToDateString(prev, -7))}
                   aria-label="Previous week"
-                  className="h-[34px] w-[34px] flex items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.05] hover:bg-white/[0.1] text-[#D1D5DB] transition-colors"
+                  className="h-[34px] w-[34px] flex items-center justify-center rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 transition-colors"
                 >
                   <ChevronLeft className="w-4 h-4" />
                 </button>
-                <span className="px-3 h-[34px] inline-flex items-center rounded-lg border border-white/[0.08] bg-[#0D1410] text-xs font-mono tabular-nums font-semibold text-[#F5F5F0] whitespace-nowrap">
+                <span className="px-3 h-[34px] inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 text-xs font-mono tabular-nums font-semibold text-slate-900 whitespace-nowrap">
                   {formatShortDate(weekDates[0])} – {formatShortDate(weekDates[6])}
                 </span>
                 <button
                   type="button"
                   onClick={() => setWeekStart((prev) => addDaysToDateString(prev, 7))}
                   aria-label="Next week"
-                  className="h-[34px] w-[34px] flex items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.05] hover:bg-white/[0.1] text-[#D1D5DB] transition-colors"
+                  className="h-[34px] w-[34px] flex items-center justify-center rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 transition-colors"
                 >
                   <ChevronRight className="w-4 h-4" />
                 </button>
                 <button
                   type="button"
                   onClick={() => setWeekStart(getWeekStartMonday(today))}
-                  className="h-[34px] px-2.5 rounded-lg bg-[#0F3322] border border-[#4D7C3E]/40 hover:bg-[#1F5E3B] text-[#6EE7B7] hover:text-[#F5F5F0] text-xs font-semibold transition-colors whitespace-nowrap"
+                  className="h-[34px] px-2.5 rounded-lg bg-emerald-50 border border-emerald-200 hover:bg-[#15803D] text-[#15803D] hover:text-white text-xs font-semibold transition-colors whitespace-nowrap"
                 >
                   This Week
                 </button>
@@ -827,7 +827,7 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
             </div>
           ) : (
             <div>
-              <label className="block text-[11px] font-medium text-[#9CA3AF] mb-1">
+              <label className="block text-[11px] font-medium text-slate-500 mb-1">
                 Roster Date
               </label>
               <div className="inline-flex items-center gap-1">
@@ -835,7 +835,7 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
                   type="button"
                   onClick={() => setDailyDate((prev) => addDaysToDateString(prev, -1))}
                   aria-label="Previous day"
-                  className="h-[34px] w-[34px] flex items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.05] hover:bg-white/[0.1] text-[#D1D5DB] transition-colors"
+                  className="h-[34px] w-[34px] flex items-center justify-center rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 transition-colors"
                 >
                   <ChevronLeft className="w-4 h-4" />
                 </button>
@@ -843,20 +843,20 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
                   type="date"
                   value={dailyDate}
                   onChange={(e) => setDailyDate(e.target.value)}
-                  className="h-[34px] px-2.5 text-xs font-mono tabular-nums bg-[#0D1410] border border-[#F5F5F0]/14 text-[#F5F5F0] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#4D7C3E]/30 focus:border-[#4D7C3E]"
+                  className="h-[34px] px-2.5 text-xs font-mono tabular-nums bg-white border border-slate-300 text-slate-900 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0E68B3]/20 focus:border-[#0E68B3]"
                 />
                 <button
                   type="button"
                   onClick={() => setDailyDate((prev) => addDaysToDateString(prev, 1))}
                   aria-label="Next day"
-                  className="h-[34px] w-[34px] flex items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.05] hover:bg-white/[0.1] text-[#D1D5DB] transition-colors"
+                  className="h-[34px] w-[34px] flex items-center justify-center rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 transition-colors"
                 >
                   <ChevronRight className="w-4 h-4" />
                 </button>
                 <button
                   type="button"
                   onClick={() => setDailyDate(today)}
-                  className="h-[34px] px-2.5 rounded-lg bg-[#0F3322] border border-[#4D7C3E]/40 hover:bg-[#1F5E3B] text-[#6EE7B7] hover:text-[#F5F5F0] text-xs font-semibold transition-colors whitespace-nowrap"
+                  className="h-[34px] px-2.5 rounded-lg bg-emerald-50 border border-emerald-200 hover:bg-[#15803D] text-[#15803D] hover:text-white text-xs font-semibold transition-colors whitespace-nowrap"
                 >
                   Today
                 </button>
@@ -865,19 +865,17 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
           )}
 
           <div>
-            <label className="block text-[11px] font-medium text-[#9CA3AF] mb-1">
+            <label className="block text-[11px] font-medium text-slate-500 mb-1">
               Branch Filter
             </label>
             <select
               value={branchFilter}
               onChange={(e) => setBranchFilter(e.target.value)}
-              className="h-[34px] px-3 text-xs bg-[#0D1410] border border-[#F5F5F0]/14 rounded-lg text-[#F5F5F0] focus:outline-none focus:ring-2 focus:ring-[#4D7C3E]/30 focus:border-[#4D7C3E]"
+              className="h-[34px] px-3 text-xs bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0E68B3]/20 focus:border-[#0E68B3]"
             >
-              <option value="all" className="bg-[#171717] text-[#F5F5F0]">
-                All Branches
-              </option>
+              <option value="all">All Branches</option>
               {branches.map((b) => (
-                <option key={b.id} value={b.id} className="bg-[#171717] text-[#F5F5F0]">
+                <option key={b.id} value={b.id}>
                   {b.name}
                 </option>
               ))}
@@ -892,28 +890,28 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
               onClick={() => setShowDutyRules((prev) => !prev)}
               className={`h-[34px] px-3 rounded-lg text-xs font-semibold border transition-colors whitespace-nowrap ${
                 showDutyRules
-                  ? 'bg-[#A31C1B] text-[#F5F5F0] border-[#A31C1B]'
-                  : 'bg-[#0F3322] text-[#6EE7B7] border-[#4D7C3E]/40 hover:bg-[#1F5E3B] hover:text-[#F5F5F0]'
+                  ? 'bg-[#A31C1B] text-white border-[#A31C1B]'
+                  : 'bg-emerald-50 text-[#15803D] border-emerald-200 hover:bg-[#15803D] hover:text-white'
               }`}
             >
               {showDutyRules ? 'Hide Duty Rules' : 'Duty Hour Rules'}
             </button>
           )}
           <div>
-            <p className="text-[11px] text-[#9CA3AF]">Templates</p>
-            <p className="text-base font-bold font-mono tabular-nums text-[#F5F5F0]">
+            <p className="text-[11px] text-slate-500">Templates</p>
+            <p className="text-base font-bold font-mono tabular-nums text-slate-900">
               {templates.length}
             </p>
           </div>
-          <div className="pl-4 border-l border-white/[0.08]">
-            <p className="text-[11px] text-[#9CA3AF]">Assigned Shifts</p>
-            <p className="text-base font-bold font-mono tabular-nums text-[#6EE7B7]">
+          <div className="pl-4 border-l border-slate-200">
+            <p className="text-[11px] text-slate-500">Assigned Shifts</p>
+            <p className="text-base font-bold font-mono tabular-nums text-[#15803D]">
               {filteredShifts.length}
             </p>
           </div>
-          <div className="pl-4 border-l border-white/[0.08]">
-            <p className="text-[11px] text-[#9CA3AF]">Split-Shift Days</p>
-            <p className="text-base font-bold font-mono tabular-nums text-[#F5F5F0]">
+          <div className="pl-4 border-l border-slate-200">
+            <p className="text-[11px] text-slate-500">Split-Shift Days</p>
+            <p className="text-base font-bold font-mono tabular-nums text-slate-900">
               {splitShiftDayCount}
             </p>
           </div>
@@ -923,8 +921,8 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
       {showDutyRules && <AttendanceSettingsCard canEdit={canManageShifts} />}
 
       {feedback && (
-        <div className="flex items-center gap-2 p-3.5 rounded-xl bg-[#0F3322] border border-[#4D7C3E]/40 text-xs text-[#86EFAC]">
-          <CheckCircle2 className="w-4 h-4 text-[#6EE7B7] shrink-0" />
+        <div className="flex items-center gap-2 p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-[#15803D]">
+          <CheckCircle2 className="w-4 h-4 text-[#15803D] shrink-0" />
           <span>{feedback}</span>
         </div>
       )}
@@ -932,7 +930,7 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
       {error && (
         <div
           role="alert"
-          className="flex items-start gap-2 p-3.5 rounded-xl bg-[#A31C1B]/20 border border-[#A31C1B]/45 text-xs text-[#FCA5A5]"
+          className="flex items-start gap-2 p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs text-[#A31C1B]"
         >
           <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
           <span>{error}</span>
@@ -940,13 +938,13 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
       )}
 
       {/* STEP A: Shift Templates Library */}
-      <section className="bg-[#171717] border border-white/[0.08] rounded-xl overflow-hidden shadow-[0_10px_28px_rgba(0,0,0,0.4)]">
-        <div className="px-5 py-4 border-b border-white/[0.08] bg-[#0D1410] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <section className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-xs">
+        <div className="px-5 py-4 border-b border-slate-200 bg-slate-50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <h2 className="font-serif text-sm font-bold text-[#F5F5F0]">
+            <h2 className="font-serif text-sm font-bold text-slate-900">
               01. Shift Templates
             </h2>
-            <p className="text-xs text-[#9CA3AF] mt-0.5">
+            <p className="text-xs text-slate-600 mt-0.5">
               Reusable shift presets with auto-calculated durations for single or split-shift rosters
             </p>
           </div>
@@ -954,7 +952,7 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
             <button
               type="button"
               onClick={openCreateTemplate}
-              className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-[#A31C1B] hover:bg-[#B92423] text-[#F5F5F0] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 w-fit"
+              className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-[#A31C1B] hover:bg-[#B92423] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 w-fit shadow-xs"
             >
               <Plus className="w-4 h-4" />
               <span>New Shift Template</span>
@@ -966,14 +964,14 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
           {loading ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
               {[1, 2, 3].map((i) => (
-                <div key={i} className="h-20 bg-white/[0.05] border border-white/[0.06] rounded-xl animate-pulse" />
+                <div key={i} className="h-20 bg-slate-100 border border-slate-200 rounded-xl animate-pulse" />
               ))}
             </div>
           ) : templates.length === 0 ? (
-            <div className="border border-dashed border-white/[0.12] bg-[#0D1410]/40 rounded-xl p-6 text-center space-y-2.5">
-              <Clock className="w-7 h-7 text-[#6B7280] mx-auto" />
-              <p className="text-sm font-semibold text-[#F5F5F0]">No shift templates yet</p>
-              <p className="text-xs text-[#9CA3AF] max-w-md mx-auto">
+            <div className="border border-dashed border-slate-300 bg-slate-50 rounded-xl p-6 text-center space-y-2.5">
+              <Clock className="w-7 h-7 text-slate-400 mx-auto" />
+              <p className="text-sm font-semibold text-slate-900">No shift templates yet</p>
+              <p className="text-xs text-slate-600 max-w-md mx-auto">
                 Create presets like Morning/Afternoon (10:30 AM – 3:00 PM), Evening Split (6:30 PM –
                 11:00 PM), or Afternoon–Closing (2:30 PM – 11:00 PM) to assign shifts faster.
               </p>
@@ -981,7 +979,7 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
                 <button
                   type="button"
                   onClick={openCreateTemplate}
-                  className="mt-1 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#A31C1B] hover:bg-[#B92423] text-[#F5F5F0] text-xs font-semibold transition-colors"
+                  className="mt-1 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#A31C1B] hover:bg-[#B92423] text-white text-xs font-semibold transition-colors"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>Create First Template</span>
@@ -993,14 +991,14 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
               {templates.map((tpl) => (
                 <div
                   key={tpl.id}
-                  className="border border-white/[0.08] rounded-xl p-4 flex items-start justify-between gap-3 bg-[#0D1410] hover:border-[#4D7C3E]/50 transition-colors"
+                  className="border border-slate-200 rounded-xl p-4 flex items-start justify-between gap-3 bg-slate-50 hover:border-emerald-300 transition-colors"
                 >
                   <div className="min-w-0 space-y-1">
-                    <p className="text-sm font-bold text-[#F5F5F0] truncate">{tpl.name}</p>
-                    <p className="text-xs font-mono tabular-nums text-[#D1D5DB]">
+                    <p className="text-sm font-bold text-slate-900 truncate">{tpl.name}</p>
+                    <p className="text-xs font-mono tabular-nums text-slate-700">
                       {formatTime12h(tpl.start_time)} – {formatTime12h(tpl.end_time)}
                     </p>
-                    <p className="text-xs font-mono tabular-nums font-semibold text-[#6EE7B7]">
+                    <p className="text-xs font-mono tabular-nums font-semibold text-[#15803D]">
                       {formatDurationMinutes(tpl.duration_minutes)}
                     </p>
                   </div>
@@ -1011,7 +1009,7 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
                         type="button"
                         onClick={() => openEditTemplate(tpl)}
                         aria-label={`Edit ${tpl.name}`}
-                        className="p-1.5 rounded-lg text-[#9CA3AF] hover:text-[#6EE7B7] hover:bg-[#0F3322] transition-colors"
+                        className="p-1.5 rounded-lg text-slate-500 hover:text-[#15803D] hover:bg-emerald-50 transition-colors"
                       >
                         <Edit3 className="w-3.5 h-3.5" />
                       </button>
@@ -1020,7 +1018,7 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
                         disabled={deletingTemplateId === tpl.id}
                         onClick={() => handleDeleteTemplate(tpl)}
                         aria-label={`Delete ${tpl.name}`}
-                        className="p-1.5 rounded-lg text-[#9CA3AF] hover:text-[#FCA5A5] hover:bg-[#A31C1B]/20 transition-colors disabled:opacity-50"
+                        className="p-1.5 rounded-lg text-slate-500 hover:text-[#A31C1B] hover:bg-red-50 transition-colors disabled:opacity-50"
                       >
                         {deletingTemplateId === tpl.id ? (
                           <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1041,18 +1039,18 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
       {canManageShifts && (
         <section
           id="bulk-roster-builder"
-          className="bg-[#171717] border border-white/[0.08] rounded-xl overflow-hidden shadow-[0_10px_28px_rgba(0,0,0,0.4)]"
+          className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-xs"
         >
-          <div className="px-5 py-4 border-b border-white/[0.08] bg-[#0D1410] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="px-5 py-4 border-b border-slate-200 bg-slate-50 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
-              <h2 className="font-serif text-sm font-bold text-[#F5F5F0]">
+              <h2 className="font-serif text-sm font-bold text-slate-900">
                 02. Assign Shifts &amp; Bulk Roster Builder
               </h2>
-              <p className="text-xs text-[#9CA3AF] mt-0.5">
+              <p className="text-xs text-slate-600 mt-0.5">
                 Select one or more staff, choose a date or range, and assign 1 continuous shift or 2 split shifts on the same day
               </p>
             </div>
-            <span className="text-xs font-mono tabular-nums font-semibold text-[#6EE7B7]">
+            <span className="text-xs font-mono tabular-nums font-semibold text-[#15803D]">
               Daily Total: {formatDurationMinutes(combinedDailyMinutes)}
             </span>
           </div>
@@ -1062,8 +1060,8 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
               {/* Left 5 cols: Multi-Employee Selector */}
               <div className="lg:col-span-5 space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
-                  <label className="text-xs font-bold text-[#F5F5F0] inline-flex items-center gap-1.5">
-                    <Users className="w-3.5 h-3.5 text-[#6EE7B7]" />
+                  <label className="text-xs font-bold text-slate-900 inline-flex items-center gap-1.5">
+                    <Users className="w-3.5 h-3.5 text-[#15803D]" />
                     <span>
                       Select Employees ({selectedStaffIds.length} / {filteredStaff.length})
                     </span>
@@ -1072,24 +1070,24 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
                     <button
                       type="button"
                       onClick={handleSelectAllFiltered}
-                      className="text-[#86EFAC] hover:text-[#6EE7B7]"
+                      className="text-[#0E68B3] hover:underline"
                     >
                       Select All
                     </button>
-                    <span className="text-white/20">/</span>
+                    <span className="text-slate-300">/</span>
                     <button
                       type="button"
                       onClick={handleClearSelection}
-                      className="text-[#9CA3AF] hover:text-[#F5F5F0]"
+                      className="text-slate-500 hover:text-slate-900"
                     >
                       Clear
                     </button>
                   </div>
                 </div>
 
-                <div className="bg-[#0D1410] border border-white/[0.08] rounded-xl max-h-60 overflow-y-auto divide-y divide-white/[0.06]">
+                <div className="bg-slate-50 border border-slate-200 rounded-xl max-h-60 overflow-y-auto divide-y divide-slate-200/70">
                   {filteredStaff.length === 0 ? (
-                    <div className="p-4 text-xs text-[#9CA3AF] text-center">
+                    <div className="p-4 text-xs text-slate-500 text-center">
                       No active employees found for this branch filter.
                     </div>
                   ) : (
@@ -1099,7 +1097,7 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
                         <label
                           key={emp.id}
                           className={`flex items-center justify-between gap-3 px-3.5 py-2.5 cursor-pointer text-xs transition-colors ${
-                            checked ? 'bg-[#0F3322]/65' : 'hover:bg-white/[0.03]'
+                            checked ? 'bg-emerald-50/90' : 'hover:bg-white'
                           }`}
                         >
                           <div className="flex items-center gap-2.5 min-w-0">
@@ -1107,19 +1105,19 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
                               type="checkbox"
                               checked={checked}
                               onChange={() => toggleStaffSelection(emp.id)}
-                              className="w-4 h-4 rounded border-white/20 bg-[#171717] accent-[#1F5E3B]"
+                              className="w-4 h-4 rounded border-slate-300 bg-white accent-[#15803D]"
                             />
                             <div className="min-w-0">
-                              <p className="font-semibold text-[#F5F5F0] truncate">
+                              <p className="font-semibold text-slate-900 truncate">
                                 {emp.full_name}
                               </p>
-                              <p className="text-[11px] text-[#9CA3AF] capitalize truncate">
+                              <p className="text-[11px] text-slate-500 capitalize truncate">
                                 {emp.role}
                                 {emp.branches?.name ? ` · ${emp.branches.name}` : ''}
                               </p>
                             </div>
                           </div>
-                          {checked && <Check className="w-3.5 h-3.5 text-[#6EE7B7] shrink-0" />}
+                          {checked && <Check className="w-3.5 h-3.5 text-[#15803D] shrink-0" />}
                         </label>
                       );
                     })
@@ -1132,8 +1130,8 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
                 {/* Date / Multi-day range */}
                 <div className="space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <label className="text-xs font-bold text-[#F5F5F0] inline-flex items-center gap-1.5">
-                      <CalendarRange className="w-3.5 h-3.5 text-[#6EE7B7]" />
+                    <label className="text-xs font-bold text-slate-900 inline-flex items-center gap-1.5">
+                      <CalendarRange className="w-3.5 h-3.5 text-[#15803D]" />
                       <span>Date or Date Range</span>
                     </label>
                     <div className="flex items-center gap-1.5 text-[11px] font-semibold">
@@ -1143,7 +1141,7 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
                           setAssignStartDate(today);
                           setAssignEndDate(today);
                         }}
-                        className="px-2 py-1 rounded-md bg-white/[0.06] hover:bg-white/[0.12] text-[#D1D5DB] transition-colors"
+                        className="px-2 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors"
                       >
                         Today
                       </button>
@@ -1154,7 +1152,7 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
                           setAssignStartDate(tmr);
                           setAssignEndDate(tmr);
                         }}
-                        className="px-2 py-1 rounded-md bg-white/[0.06] hover:bg-white/[0.12] text-[#D1D5DB] transition-colors"
+                        className="px-2 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors"
                       >
                         Tomorrow
                       </button>
@@ -1164,7 +1162,7 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
                           setAssignStartDate(weekDates[0]);
                           setAssignEndDate(weekDates[6]);
                         }}
-                        className="px-2 py-1 rounded-md bg-[#0F3322] border border-[#4D7C3E]/40 hover:bg-[#1F5E3B] text-[#6EE7B7] hover:text-[#F5F5F0] transition-colors"
+                        className="px-2 py-1 rounded-md bg-emerald-50 border border-emerald-200 hover:bg-[#15803D] text-[#15803D] hover:text-white transition-colors"
                       >
                         Current Week (7d)
                       </button>
@@ -1173,7 +1171,7 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
 
                   <div className="grid grid-cols-2 gap-3">
                     <div>
-                      <span className="block text-[11px] text-[#9CA3AF] mb-1">From Date</span>
+                      <span className="block text-[11px] text-slate-500 mb-1">From Date</span>
                       <input
                         type="date"
                         required
@@ -1182,28 +1180,28 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
                           setAssignStartDate(e.target.value);
                           if (e.target.value > assignEndDate) setAssignEndDate(e.target.value);
                         }}
-                        className="w-full px-3 py-2 text-xs font-mono tabular-nums bg-[#0D1410] border border-[#F5F5F0]/14 text-[#F5F5F0] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#4D7C3E]/30 focus:border-[#4D7C3E]"
+                        className="w-full px-3 py-2 text-xs font-mono tabular-nums bg-white border border-slate-300 text-slate-900 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0E68B3]/20 focus:border-[#0E68B3]"
                       />
                     </div>
                     <div>
-                      <span className="block text-[11px] text-[#9CA3AF] mb-1">To Date</span>
+                      <span className="block text-[11px] text-slate-500 mb-1">To Date</span>
                       <input
                         type="date"
                         required
                         min={assignStartDate}
                         value={assignEndDate}
                         onChange={(e) => setAssignEndDate(e.target.value)}
-                        className="w-full px-3 py-2 text-xs font-mono tabular-nums bg-[#0D1410] border border-[#F5F5F0]/14 text-[#F5F5F0] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#4D7C3E]/30 focus:border-[#4D7C3E]"
+                        className="w-full px-3 py-2 text-xs font-mono tabular-nums bg-white border border-slate-300 text-slate-900 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0E68B3]/20 focus:border-[#0E68B3]"
                       />
                     </div>
                   </div>
                 </div>
 
                 {/* Shift 1 Slot */}
-                <div className="border border-white/[0.08] rounded-xl p-3.5 space-y-3 bg-[#0D1410]">
+                <div className="border border-slate-200 rounded-xl p-3.5 space-y-3 bg-slate-50">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-[#F5F5F0]">Shift 1 (Primary)</span>
-                    <span className="text-xs font-mono tabular-nums font-semibold text-[#6EE7B7]">
+                    <span className="text-xs font-bold text-slate-900">Shift 1 (Primary)</span>
+                    <span className="text-xs font-mono tabular-nums font-semibold text-[#15803D]">
                       {resolvedSlot1.isOpenShift
                         ? 'Open Shift · Flexible Timing'
                         : `${formatTime12h(resolvedSlot1.startTime)} – ${formatTime12h(resolvedSlot1.endTime)} · ${formatDurationCompact(resolvedSlot1.durationMinutes)}`}
@@ -1214,10 +1212,10 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
                     aria-label="Shift 1 template or custom"
                     value={slot1.mode}
                     onChange={(e) => handleSlotModeChange(1, e.target.value)}
-                    className="w-full px-3 py-2 text-xs font-medium bg-[#171717] border border-[#F5F5F0]/14 text-[#F5F5F0] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#4D7C3E]/30 focus:border-[#4D7C3E]"
+                    className="w-full px-3 py-2 text-xs font-medium bg-white border border-slate-300 text-slate-900 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0E68B3]/20 focus:border-[#0E68B3]"
                   >
                     {templates.map((tpl) => (
-                      <option key={tpl.id} value={tpl.id} className="bg-[#171717] text-[#F5F5F0]">
+                      <option key={tpl.id} value={tpl.id}>
                         {tpl.name} (
                         {tpl.is_open_shift || tpl.name.trim().toLowerCase() === 'open shift'
                           ? 'Flexible Timing'
@@ -1225,10 +1223,10 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
                         )
                       </option>
                     ))}
-                    <option value="open_shift" className="bg-[#171717] text-[#F5F5F0]">
+                    <option value="open_shift">
                       Open Shift (Flexible Timing — No Late/Early Marks)
                     </option>
-                    <option value="custom" className="bg-[#171717] text-[#F5F5F0]">
+                    <option value="custom">
                       Custom Time Slot (Fixed Start &amp; End)...
                     </option>
                   </select>
@@ -1241,7 +1239,7 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
                         value={slot1.name}
                         onChange={(e) => setSlot1((prev) => ({ ...prev, name: e.target.value }))}
                         placeholder="Shift Name"
-                        className="px-3 py-1.5 text-xs bg-[#171717] border border-[#F5F5F0]/14 text-[#F5F5F0] placeholder:text-[#6B7280] rounded-lg focus:outline-none focus:border-[#4D7C3E]"
+                        className="px-3 py-1.5 text-xs bg-white border border-slate-300 text-slate-900 placeholder:text-slate-400 rounded-lg focus:outline-none focus:border-[#0E68B3]"
                       />
                       <input
                         type="time"
@@ -1250,14 +1248,14 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
                         onChange={(e) =>
                           setSlot1((prev) => ({ ...prev, startTime: e.target.value }))
                         }
-                        className="px-3 py-1.5 text-xs font-mono bg-[#171717] border border-[#F5F5F0]/14 text-[#F5F5F0] rounded-lg focus:outline-none focus:border-[#4D7C3E]"
+                        className="px-3 py-1.5 text-xs font-mono bg-white border border-slate-300 text-slate-900 rounded-lg focus:outline-none focus:border-[#0E68B3]"
                       />
                       <input
                         type="time"
                         required
                         value={slot1.endTime}
                         onChange={(e) => setSlot1((prev) => ({ ...prev, endTime: e.target.value }))}
-                        className="px-3 py-1.5 text-xs font-mono bg-[#171717] border border-[#F5F5F0]/14 text-[#F5F5F0] rounded-lg focus:outline-none focus:border-[#4D7C3E]"
+                        className="px-3 py-1.5 text-xs font-mono bg-white border border-slate-300 text-slate-900 rounded-lg focus:outline-none focus:border-[#0E68B3]"
                       />
                     </div>
                   )}
@@ -1268,20 +1266,20 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
                   <button
                     type="button"
                     onClick={() => setEnableSplitShift(true)}
-                    className="w-full py-2.5 px-3.5 rounded-xl border border-dashed border-[#4D7C3E]/50 bg-[#0F3322]/40 hover:bg-[#0F3322]/75 text-[#86EFAC] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
+                    className="w-full py-2.5 px-3.5 rounded-xl border border-dashed border-emerald-300 bg-emerald-50/60 hover:bg-emerald-50 text-[#15803D] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
                   >
                     <Layers className="w-3.5 h-3.5" />
                     <span>Add Split Shift (Shift 2 on Same Day)</span>
                   </button>
                 ) : (
-                  <div className="border border-[#4D7C3E]/40 rounded-xl p-3.5 space-y-3 bg-[#0F3322]/30">
+                  <div className="border border-emerald-200 rounded-xl p-3.5 space-y-3 bg-emerald-50/50">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-bold text-[#86EFAC]">
+                      <span className="text-xs font-bold text-[#15803D]">
                         Shift 2 (Split Shift — Same Day)
                       </span>
                       <div className="flex items-center gap-2">
                         {resolvedSlot2 && (
-                          <span className="text-xs font-mono tabular-nums font-semibold text-[#6EE7B7]">
+                          <span className="text-xs font-mono tabular-nums font-semibold text-[#15803D]">
                             {formatTime12h(resolvedSlot2.startTime)} –{' '}
                             {formatTime12h(resolvedSlot2.endTime)} ·{' '}
                             {formatDurationCompact(resolvedSlot2.durationMinutes)}
@@ -1291,7 +1289,7 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
                           type="button"
                           onClick={() => setEnableSplitShift(false)}
                           aria-label="Remove split shift"
-                          className="p-1 rounded-md text-[#9CA3AF] hover:text-[#FCA5A5] hover:bg-[#A31C1B]/20 transition-colors"
+                          className="p-1 rounded-md text-slate-500 hover:text-[#A31C1B] hover:bg-red-50 transition-colors"
                         >
                           <X className="w-3.5 h-3.5" />
                         </button>
@@ -1302,17 +1300,15 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
                       aria-label="Shift 2 template or custom"
                       value={slot2.mode}
                       onChange={(e) => handleSlotModeChange(2, e.target.value)}
-                      className="w-full px-3 py-2 text-xs font-medium bg-[#171717] border border-[#F5F5F0]/14 text-[#F5F5F0] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#4D7C3E]/30 focus:border-[#4D7C3E]"
+                      className="w-full px-3 py-2 text-xs font-medium bg-white border border-slate-300 text-slate-900 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0E68B3]/20 focus:border-[#0E68B3]"
                     >
                       {templates.map((tpl) => (
-                        <option key={tpl.id} value={tpl.id} className="bg-[#171717] text-[#F5F5F0]">
+                        <option key={tpl.id} value={tpl.id}>
                           {tpl.name} ({formatTime12h(tpl.start_time)} – {formatTime12h(tpl.end_time)}{' '}
                           · {formatDurationCompact(tpl.duration_minutes)})
                         </option>
                       ))}
-                      <option value="custom" className="bg-[#171717] text-[#F5F5F0]">
-                        Custom Time Slot...
-                      </option>
+                      <option value="custom">Custom Time Slot...</option>
                     </select>
 
                     {slot2.mode === 'custom' && (
@@ -1323,7 +1319,7 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
                           value={slot2.name}
                           onChange={(e) => setSlot2((prev) => ({ ...prev, name: e.target.value }))}
                           placeholder="Shift 2 Name"
-                          className="px-3 py-1.5 text-xs bg-[#171717] border border-[#F5F5F0]/14 text-[#F5F5F0] placeholder:text-[#6B7280] rounded-lg focus:outline-none focus:border-[#4D7C3E]"
+                          className="px-3 py-1.5 text-xs bg-white border border-slate-300 text-slate-900 placeholder:text-slate-400 rounded-lg focus:outline-none focus:border-[#0E68B3]"
                         />
                         <input
                           type="time"
@@ -1332,7 +1328,7 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
                           onChange={(e) =>
                             setSlot2((prev) => ({ ...prev, startTime: e.target.value }))
                           }
-                          className="px-3 py-1.5 text-xs font-mono bg-[#171717] border border-[#F5F5F0]/14 text-[#F5F5F0] rounded-lg focus:outline-none focus:border-[#4D7C3E]"
+                          className="px-3 py-1.5 text-xs font-mono bg-white border border-slate-300 text-slate-900 rounded-lg focus:outline-none focus:border-[#0E68B3]"
                         />
                         <input
                           type="time"
@@ -1341,7 +1337,7 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
                           onChange={(e) =>
                             setSlot2((prev) => ({ ...prev, endTime: e.target.value }))
                           }
-                          className="px-3 py-1.5 text-xs font-mono bg-[#171717] border border-[#F5F5F0]/14 text-[#F5F5F0] rounded-lg focus:outline-none focus:border-[#4D7C3E]"
+                          className="px-3 py-1.5 text-xs font-mono bg-white border border-slate-300 text-slate-900 rounded-lg focus:outline-none focus:border-[#0E68B3]"
                         />
                       </div>
                     )}
@@ -1350,12 +1346,12 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
 
                 {/* Replace vs Append + Submit */}
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
-                  <label className="inline-flex items-center gap-2 text-xs text-[#D1D5DB] cursor-pointer">
+                  <label className="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
                     <input
                       type="checkbox"
                       checked={replaceExisting}
                       onChange={(e) => setReplaceExisting(e.target.checked)}
-                      className="w-4 h-4 rounded border-white/20 bg-[#0D1410] accent-[#1F5E3B]"
+                      className="w-4 h-4 rounded border-slate-300 bg-white accent-[#15803D]"
                     />
                     <span>Replace existing shifts on selected dates</span>
                   </label>
@@ -1363,7 +1359,7 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
                   <button
                     type="submit"
                     disabled={savingRoster || selectedStaffIds.length === 0 || assignDaySpan <= 0}
-                    className="min-h-[42px] px-5 py-2 rounded-lg bg-[#A31C1B] hover:bg-[#B92423] disabled:opacity-40 text-[#F5F5F0] text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap shrink-0"
+                    className="min-h-[42px] px-5 py-2 rounded-lg bg-[#A31C1B] hover:bg-[#B92423] disabled:opacity-40 text-white text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap shrink-0 shadow-xs"
                   >
                     {savingRoster ? (
                       <Loader2 className="w-4 h-4 animate-spin" />
@@ -1385,38 +1381,38 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
       )}
 
       {/* ROSTER DISPLAY: Weekly Matrix OR Daily Grouped List */}
-      <section className="bg-[#171717] border border-white/[0.08] rounded-xl overflow-hidden shadow-[0_10px_28px_rgba(0,0,0,0.4)]">
-        <div className="px-5 py-4 border-b border-white/[0.08] bg-[#0D1410] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+      <section className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-xs">
+        <div className="px-5 py-4 border-b border-slate-200 bg-slate-50 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
-            <h2 className="font-serif text-sm font-bold text-[#F5F5F0]">
+            <h2 className="font-serif text-sm font-bold text-slate-900">
               {viewMode === 'weekly'
                 ? `Weekly Roster Matrix (${formatShortDate(weekDates[0])} – ${formatShortDate(weekDates[6])})`
                 : `Daily Roster (${formatReadableDate(dailyDate)})`}
             </h2>
-            <p className="text-xs text-[#9CA3AF] mt-0.5">
+            <p className="text-xs text-slate-600 mt-0.5">
               Grouped by employee and date with split-shift chronology and combined daily totals
             </p>
           </div>
-          <span className="text-xs font-mono tabular-nums text-[#9CA3AF]">
+          <span className="text-xs font-mono tabular-nums text-slate-500">
             {filteredStaff.length} staff · {filteredShifts.length} shifts
           </span>
         </div>
 
         {loading ? (
-          <div className="p-10 text-center text-xs text-[#9CA3AF]">
+          <div className="p-10 text-center text-xs text-slate-500">
             Loading live roster from Supabase...
           </div>
         ) : viewMode === 'weekly' ? (
           filteredStaff.length === 0 ? (
-            <div className="p-10 text-center text-xs text-[#9CA3AF]">
+            <div className="p-10 text-center text-xs text-slate-500">
               No active employees in this branch filter.
             </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs border-collapse">
-                <thead className="bg-[#0D1410] border-b border-white/[0.08] text-[#9CA3AF]">
+                <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
                   <tr>
-                    <th className="px-4 py-3 font-semibold min-w-[180px] sticky left-0 bg-[#0D1410] z-10 border-r border-white/[0.08]">
+                    <th className="px-4 py-3 font-semibold min-w-[180px] sticky left-0 bg-slate-50 z-10 border-r border-slate-200">
                       Employee
                     </th>
                     {weekDates.map((d) => {
@@ -1425,8 +1421,8 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
                       return (
                         <th
                           key={d}
-                          className={`px-3 py-3 font-semibold min-w-[160px] border-r border-white/[0.06] last:border-r-0 ${
-                            isToday ? 'bg-[#0F3322]/70 text-[#6EE7B7]' : ''
+                          className={`px-3 py-3 font-semibold min-w-[160px] border-r border-slate-200/80 last:border-r-0 ${
+                            isToday ? 'bg-emerald-50 text-[#15803D]' : ''
                           }`}
                         >
                           <div className="flex items-center justify-between gap-1">
@@ -1442,14 +1438,14 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
                     })}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-white/[0.06]">
+                <tbody className="divide-y divide-slate-100">
                   {filteredStaff.map((emp) => (
                     <tr key={emp.id} className="align-top">
-                      <td className="px-4 py-3 sticky left-0 bg-[#171717] z-10 border-r border-white/[0.08]">
-                        <p className="font-semibold text-[#F5F5F0] truncate max-w-[165px]">
+                      <td className="px-4 py-3 sticky left-0 bg-white z-10 border-r border-slate-200">
+                        <p className="font-semibold text-slate-900 truncate max-w-[165px]">
                           {emp.full_name}
                         </p>
-                        <p className="text-[11px] text-[#9CA3AF] capitalize truncate max-w-[165px]">
+                        <p className="text-[11px] text-slate-500 capitalize truncate max-w-[165px]">
                           {emp.role}
                           {emp.branches?.name ? ` · ${emp.branches.name}` : ''}
                         </p>
@@ -1463,8 +1459,8 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
                         return (
                           <td
                             key={d}
-                            className={`p-2.5 border-r border-white/[0.06] last:border-r-0 ${
-                              isToday ? 'bg-[#0F3322]/20' : ''
+                            className={`p-2.5 border-r border-slate-100 last:border-r-0 ${
+                              isToday ? 'bg-emerald-50/35' : ''
                             }`}
                           >
                             {cellShifts.length === 0 ? (
@@ -1473,12 +1469,12 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
                                   <button
                                     type="button"
                                     onClick={() => handleQuickPrefillCell(emp.id, d)}
-                                    className="px-2 py-1 rounded-md text-[11px] text-[#6B7280] hover:text-[#6EE7B7] hover:bg-[#0F3322]/70 transition-colors"
+                                    className="px-2 py-1 rounded-md text-[11px] text-slate-400 hover:text-[#15803D] hover:bg-emerald-50 transition-colors"
                                   >
                                     + Assign
                                   </button>
                                 ) : (
-                                  <span className="text-[#4B5563]">—</span>
+                                  <span className="text-slate-300">—</span>
                                 )}
                               </div>
                             ) : (
@@ -1486,10 +1482,10 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
                                 {cellShifts.map((shift, idx) => (
                                   <div
                                     key={shift.id}
-                                    className="p-2 rounded-lg bg-[#0D1410] border border-white/[0.08] space-y-0.5 group"
+                                    className="p-2 rounded-lg bg-slate-50 border border-slate-200 space-y-0.5 group"
                                   >
                                     <div className="flex items-start justify-between gap-1">
-                                      <p className="text-[11px] font-bold text-[#F5F5F0] leading-tight truncate">
+                                      <p className="text-[11px] font-bold text-slate-900 leading-tight truncate">
                                         {cellShifts.length > 1 ? `Shift ${idx + 1}: ` : ''}
                                         {shift.shift_name}
                                       </p>
@@ -1499,7 +1495,7 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
                                             type="button"
                                             onClick={() => openEditShift(shift)}
                                             aria-label="Edit shift"
-                                            className="p-0.5 rounded text-[#9CA3AF] hover:text-[#6EE7B7]"
+                                            className="p-0.5 rounded text-slate-400 hover:text-[#15803D]"
                                           >
                                             <Edit3 className="w-3 h-3" />
                                           </button>
@@ -1508,14 +1504,14 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
                                             disabled={deletingShiftId === shift.id}
                                             onClick={() => handleDeleteShift(shift.id)}
                                             aria-label="Delete shift"
-                                            className="p-0.5 rounded text-[#9CA3AF] hover:text-[#FCA5A5]"
+                                            className="p-0.5 rounded text-slate-400 hover:text-[#A31C1B]"
                                           >
                                             <Trash2 className="w-3 h-3" />
                                           </button>
                                         </div>
                                       )}
                                     </div>
-                                    <p className="text-[11px] font-mono tabular-nums text-[#9CA3AF]">
+                                    <p className="text-[11px] font-mono tabular-nums text-slate-600">
                                       {isShiftOpen(shift)
                                         ? 'Open Shift (Flexible)'
                                         : `${formatTime12h(shift.start_time)} – ${formatTime12h(shift.end_time)}`}
@@ -1524,14 +1520,14 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
                                 ))}
 
                                 <div className="flex items-center justify-between pt-0.5 px-0.5 text-[10px] font-mono tabular-nums">
-                                  <span className="font-semibold text-[#6EE7B7]">
+                                  <span className="font-semibold text-[#15803D]">
                                     Total {formatDurationMinutes(totalMins)}
                                   </span>
                                   {canManageShifts && (
                                     <button
                                       type="button"
                                       onClick={() => handleQuickPrefillCell(emp.id, d)}
-                                      className="text-[#9CA3AF] hover:text-[#6EE7B7] font-sans font-semibold"
+                                      className="text-slate-500 hover:text-[#0E68B3] font-sans font-semibold"
                                     >
                                       + Add
                                     </button>
@@ -1550,26 +1546,26 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
           )
         ) : groupedDailyEntries.length === 0 ? (
           <div className="p-10 text-center space-y-2">
-            <CalendarDays className="w-8 h-8 text-[#6B7280] mx-auto" />
-            <p className="text-sm font-semibold text-[#F5F5F0]">
+            <CalendarDays className="w-8 h-8 text-slate-400 mx-auto" />
+            <p className="text-sm font-semibold text-slate-900">
               No shifts scheduled for {formatReadableDate(dailyDate)}
             </p>
-            <p className="text-xs text-[#9CA3AF]">
+            <p className="text-xs text-slate-500">
               Use the Bulk Roster Builder above to assign single or split shifts for this date.
             </p>
           </div>
         ) : (
-          <div className="divide-y divide-white/[0.06]">
+          <div className="divide-y divide-slate-100">
             {groupedDailyEntries.map((group) => (
               <div
                 key={group.key}
-                className="p-5 hover:bg-white/[0.02] transition-colors flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+                className="p-5 hover:bg-slate-50/70 transition-colors flex flex-col lg:flex-row lg:items-center justify-between gap-4"
               >
                 <div className="min-w-[200px]">
-                  <p className="text-sm font-bold text-[#F5F5F0]">{group.employeeName}</p>
-                  <p className="text-xs text-[#9CA3AF] capitalize mt-0.5">
+                  <p className="text-sm font-bold text-slate-900">{group.employeeName}</p>
+                  <p className="text-xs text-slate-600 capitalize mt-0.5">
                     {group.role} · {group.branchName} ·{' '}
-                    <span className="font-mono tabular-nums text-[#6EE7B7] font-semibold">
+                    <span className="font-mono tabular-nums text-[#15803D] font-semibold">
                       Total {formatDurationMinutes(group.totalMinutes)}
                     </span>
                   </p>
@@ -1579,15 +1575,15 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
                   {group.shifts.map((shift, idx) => (
                     <div
                       key={shift.id}
-                      className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-[#0D1410] border border-white/[0.08]"
+                      className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200"
                     >
                       <div className="min-w-0">
-                        <p className="text-xs font-bold text-[#F5F5F0] truncate">
+                        <p className="text-xs font-bold text-slate-900 truncate">
                           Shift {idx + 1}: {shift.shift_name}
                         </p>
-                        <p className="text-xs font-mono tabular-nums text-[#9CA3AF] mt-0.5">
+                        <p className="text-xs font-mono tabular-nums text-slate-600 mt-0.5">
                           {formatTime12h(shift.start_time)} – {formatTime12h(shift.end_time)} ·{' '}
-                          <span className="font-semibold text-[#6EE7B7]">
+                          <span className="font-semibold text-[#15803D]">
                             {formatDurationCompact(shift.duration_minutes)}
                           </span>
                         </p>
@@ -1599,7 +1595,7 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
                             type="button"
                             onClick={() => openEditShift(shift)}
                             aria-label="Edit shift"
-                            className="p-1.5 rounded-lg text-[#9CA3AF] hover:text-[#6EE7B7] hover:bg-[#0F3322] transition-colors"
+                            className="p-1.5 rounded-lg text-slate-500 hover:text-[#15803D] hover:bg-emerald-50 transition-colors"
                           >
                             <Edit3 className="w-3.5 h-3.5" />
                           </button>
@@ -1608,7 +1604,7 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
                             disabled={deletingShiftId === shift.id}
                             onClick={() => handleDeleteShift(shift.id)}
                             aria-label="Delete shift"
-                            className="p-1.5 rounded-lg text-[#9CA3AF] hover:text-[#FCA5A5] hover:bg-[#A31C1B]/20 transition-colors"
+                            className="p-1.5 rounded-lg text-slate-500 hover:text-[#A31C1B] hover:bg-red-50 transition-colors"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -1626,18 +1622,18 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
       {/* Modal: Create / Edit Shift Template */}
       {templateModalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="shift-template-modal-title"
         >
-          <div className="bg-[#171717] border border-white/[0.08] rounded-2xl w-full max-w-md shadow-[0_12px_36px_rgba(0,0,0,0.6)] overflow-hidden">
-            <div className="px-5 py-4 border-b border-white/[0.08] flex items-center justify-between">
+          <div className="bg-white border border-slate-200 rounded-2xl w-full max-w-md shadow-2xl overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
               <div>
-                <h2 id="shift-template-modal-title" className="font-serif text-base font-bold text-[#F5F5F0]">
+                <h2 id="shift-template-modal-title" className="font-serif text-base font-bold text-slate-900">
                   {editingTemplate ? 'Edit Shift Template' : 'New Shift Template'}
                 </h2>
-                <p className="text-xs text-[#9CA3AF] mt-0.5">
+                <p className="text-xs text-slate-500 mt-0.5">
                   Save a reusable shift preset to Supabase
                 </p>
               </div>
@@ -1645,7 +1641,7 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
                 type="button"
                 onClick={() => setTemplateModalOpen(false)}
                 aria-label="Close template modal"
-                className="p-2 rounded-lg text-[#9CA3AF] hover:bg-white/[0.06] hover:text-[#F5F5F0]"
+                className="p-2 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1654,7 +1650,7 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
             <form onSubmit={handleSaveTemplate} className="p-5 space-y-4">
               {!editingTemplate && (
                 <div className="space-y-1.5">
-                  <span className="block text-[11px] font-semibold text-[#9CA3AF]">
+                  <span className="block text-[11px] font-semibold text-slate-500">
                     Quick Fill Examples
                   </span>
                   <div className="flex flex-wrap gap-1.5">
@@ -1667,7 +1663,7 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
                           setTplStart(preset.start);
                           setTplEnd(preset.end);
                         }}
-                        className="px-2.5 py-1 rounded-lg border border-white/[0.08] bg-[#0D1410] hover:bg-[#0F3322] hover:border-[#4D7C3E]/40 text-[11px] font-medium text-[#D1D5DB] hover:text-[#86EFAC] transition-colors"
+                        className="px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-emerald-50 hover:border-emerald-200 text-[11px] font-medium text-slate-700 hover:text-[#15803D] transition-colors"
                       >
                         {preset.label} ({formatTime12h(preset.start)} – {formatTime12h(preset.end)})
                       </button>
@@ -1676,7 +1672,7 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
                 </div>
               )}
 
-              <label className="inline-flex items-center gap-2 text-xs font-medium text-[#D1D5DB] cursor-pointer">
+              <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={tplIsOpenShift}
@@ -1687,7 +1683,7 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
                       setTplName('Open Shift');
                     }
                   }}
-                  className="w-4 h-4 rounded border-white/20 bg-[#0D1410] accent-[#1F5E3B]"
+                  className="w-4 h-4 rounded border-slate-300 bg-white accent-[#15803D]"
                 />
                 <span>Open Shift (Flexible timing — skips Late / Early shift checks)</span>
               </label>
@@ -1695,7 +1691,7 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
               {!tplIsOpenShift && (
                 <>
                   <div>
-                    <label className="block text-xs font-semibold text-[#D1D5DB] mb-1">
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
                       Shift Template Name
                     </label>
                     <input
@@ -1704,13 +1700,13 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
                       value={tplName}
                       onChange={(e) => setTplName(e.target.value)}
                       placeholder="e.g., Day Shift (09:00 AM – 06:00 PM)"
-                      className="w-full px-3 py-2 text-sm bg-[#0D1410] border border-[#F5F5F0]/14 text-[#F5F5F0] placeholder:text-[#6B7280] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#4D7C3E]/30 focus:border-[#4D7C3E]"
+                      className="w-full px-3 py-2 text-sm bg-white border border-slate-300 text-slate-900 placeholder:text-slate-400 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#0E68B3]/20 focus:border-[#0E68B3]"
                     />
                   </div>
 
                   <div className="grid grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-xs font-semibold text-[#D1D5DB] mb-1">
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
                         Shift Start Time
                       </label>
                       <input
@@ -1718,11 +1714,11 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
                         required
                         value={tplStart}
                         onChange={(e) => setTplStart(e.target.value)}
-                        className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-[#0D1410] border border-[#F5F5F0]/14 text-[#F5F5F0] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#4D7C3E]/30 focus:border-[#4D7C3E]"
+                        className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-white border border-slate-300 text-slate-900 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#0E68B3]/20 focus:border-[#0E68B3]"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-[#D1D5DB] mb-1">
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
                         Shift End Time
                       </label>
                       <input
@@ -1730,17 +1726,17 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
                         required
                         value={tplEnd}
                         onChange={(e) => setTplEnd(e.target.value)}
-                        className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-[#0D1410] border border-[#F5F5F0]/14 text-[#F5F5F0] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#4D7C3E]/30 focus:border-[#4D7C3E]"
+                        className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-white border border-slate-300 text-slate-900 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#0E68B3]/20 focus:border-[#0E68B3]"
                       />
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-[#0F3322] border border-[#4D7C3E]/40 text-xs">
-                    <span className="text-[#86EFAC] font-medium inline-flex items-center gap-1.5">
-                      <Clock className="w-3.5 h-3.5 text-[#6EE7B7]" />
+                  <div className="flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs">
+                    <span className="text-[#15803D] font-medium inline-flex items-center gap-1.5">
+                      <Clock className="w-3.5 h-3.5 text-[#15803D]" />
                       Auto-Calculated Duration
                     </span>
-                    <span className="font-mono tabular-nums font-bold text-[#F5F5F0]">
+                    <span className="font-mono tabular-nums font-bold text-slate-900">
                       {formatTime12h(tplStart)} – {formatTime12h(tplEnd)} (
                       {formatDurationMinutes(tplPreviewDuration)})
                     </span>
@@ -1752,14 +1748,14 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
                 <button
                   type="button"
                   onClick={() => setTemplateModalOpen(false)}
-                  className="flex-1 min-h-[42px] px-4 py-2 rounded-xl border border-white/[0.08] bg-white/[0.05] text-xs font-semibold text-[#D1D5DB] hover:bg-white/[0.1]"
+                  className="flex-1 min-h-[42px] px-4 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={savingTemplate}
-                  className="flex-1 min-h-[42px] inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-[#A31C1B] hover:bg-[#B92423] disabled:opacity-50 text-[#F5F5F0] text-xs font-semibold"
+                  className="flex-1 min-h-[42px] inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-[#A31C1B] hover:bg-[#B92423] disabled:opacity-50 text-white text-xs font-semibold"
                 >
                   {savingTemplate && <Loader2 className="w-4 h-4 animate-spin" />}
                   <span>{editingTemplate ? 'Save Changes' : 'Save Template'}</span>
@@ -1773,18 +1769,18 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
       {/* Modal: Edit Assigned Shift */}
       {editingShift && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="edit-shift-modal-title"
         >
-          <div className="bg-[#171717] border border-white/[0.08] rounded-2xl w-full max-w-md shadow-[0_12px_36px_rgba(0,0,0,0.6)] overflow-hidden">
-            <div className="px-5 py-4 border-b border-white/[0.08] flex items-center justify-between">
+          <div className="bg-white border border-slate-200 rounded-2xl w-full max-w-md shadow-2xl overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
               <div>
-                <h2 id="edit-shift-modal-title" className="font-serif text-base font-bold text-[#F5F5F0]">
+                <h2 id="edit-shift-modal-title" className="font-serif text-base font-bold text-slate-900">
                   Edit Assigned Shift
                 </h2>
-                <p className="text-xs text-[#9CA3AF] mt-0.5">
+                <p className="text-xs text-slate-500 mt-0.5">
                   {editingShift.users?.full_name || 'Employee'}
                 </p>
               </div>
@@ -1792,7 +1788,7 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
                 type="button"
                 onClick={() => setEditingShift(null)}
                 aria-label="Close edit shift modal"
-                className="p-2 rounded-lg text-[#9CA3AF] hover:bg-white/[0.06] hover:text-[#F5F5F0]"
+                className="p-2 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1800,7 +1796,7 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
 
             <form onSubmit={handleSaveEditedShift} className="p-5 space-y-4">
               <div>
-                <label className="block text-xs font-semibold text-[#D1D5DB] mb-1">
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
                   Shift Name
                 </label>
                 <input
@@ -1810,13 +1806,13 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
                   onChange={(e) =>
                     setEditShiftForm((prev) => ({ ...prev, shift_name: e.target.value }))
                   }
-                  className="w-full px-3 py-2 text-sm bg-[#0D1410] border border-[#F5F5F0]/14 text-[#F5F5F0] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#4D7C3E]/30 focus:border-[#4D7C3E]"
+                  className="w-full px-3 py-2 text-sm bg-white border border-slate-300 text-slate-900 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#0E68B3]/20 focus:border-[#0E68B3]"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-[#D1D5DB] mb-1">Date</label>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Date</label>
                   <input
                     type="date"
                     required
@@ -1824,23 +1820,21 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
                     onChange={(e) =>
                       setEditShiftForm((prev) => ({ ...prev, shift_date: e.target.value }))
                     }
-                    className="w-full px-3 py-2 text-xs font-mono bg-[#0D1410] border border-[#F5F5F0]/14 text-[#F5F5F0] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#4D7C3E]/30 focus:border-[#4D7C3E]"
+                    className="w-full px-3 py-2 text-xs font-mono bg-white border border-slate-300 text-slate-900 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#0E68B3]/20 focus:border-[#0E68B3]"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-[#D1D5DB] mb-1">Branch</label>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Branch</label>
                   <select
                     value={editShiftForm.branch_id}
                     onChange={(e) =>
                       setEditShiftForm((prev) => ({ ...prev, branch_id: e.target.value }))
                     }
-                    className="w-full px-3 py-2 text-xs bg-[#0D1410] border border-[#F5F5F0]/14 text-[#F5F5F0] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#4D7C3E]/30 focus:border-[#4D7C3E]"
+                    className="w-full px-3 py-2 text-xs bg-white border border-slate-300 text-slate-900 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#0E68B3]/20 focus:border-[#0E68B3]"
                   >
-                    <option value="" className="bg-[#171717] text-[#F5F5F0]">
-                      No Branch
-                    </option>
+                    <option value="">No Branch</option>
                     {branches.map((b) => (
-                      <option key={b.id} value={b.id} className="bg-[#171717] text-[#F5F5F0]">
+                      <option key={b.id} value={b.id}>
                         {b.name}
                       </option>
                     ))}
@@ -1848,7 +1842,7 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
                 </div>
               </div>
 
-              <label className="inline-flex items-center gap-2 text-xs font-medium text-[#D1D5DB] cursor-pointer">
+              <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={editShiftForm.is_open_shift}
@@ -1859,7 +1853,7 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
                       shift_name: e.target.checked ? 'Open Shift' : prev.shift_name,
                     }))
                   }
-                  className="w-4 h-4 rounded border-white/20 bg-[#0D1410] accent-[#1F5E3B]"
+                  className="w-4 h-4 rounded border-slate-300 bg-white accent-[#15803D]"
                 />
                 <span>Open Shift (Flexible timing — skip Late / Early checks)</span>
               </label>
@@ -1868,7 +1862,7 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
                 <>
                   <div className="grid grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-xs font-semibold text-[#D1D5DB] mb-1">
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
                         Start Time
                       </label>
                       <input
@@ -1878,11 +1872,11 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
                         onChange={(e) =>
                           setEditShiftForm((prev) => ({ ...prev, start_time: e.target.value }))
                         }
-                        className="w-full px-3 py-2 text-sm font-mono bg-[#0D1410] border border-[#F5F5F0]/14 text-[#F5F5F0] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#4D7C3E]/30 focus:border-[#4D7C3E]"
+                        className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-300 text-slate-900 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#0E68B3]/20 focus:border-[#0E68B3]"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-[#D1D5DB] mb-1">
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
                         End Time
                       </label>
                       <input
@@ -1892,14 +1886,14 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
                         onChange={(e) =>
                           setEditShiftForm((prev) => ({ ...prev, end_time: e.target.value }))
                         }
-                        className="w-full px-3 py-2 text-sm font-mono bg-[#0D1410] border border-[#F5F5F0]/14 text-[#F5F5F0] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#4D7C3E]/30 focus:border-[#4D7C3E]"
+                        className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-300 text-slate-900 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#0E68B3]/20 focus:border-[#0E68B3]"
                       />
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-between px-3.5 py-2 rounded-xl bg-[#0D1410] border border-white/[0.08] text-xs">
-                    <span className="text-[#9CA3AF]">Updated Duration</span>
-                    <span className="font-mono tabular-nums font-bold text-[#6EE7B7]">
+                  <div className="flex items-center justify-between px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+                    <span className="text-slate-600">Updated Duration</span>
+                    <span className="font-mono tabular-nums font-bold text-[#15803D]">
                       {formatDurationMinutes(
                         calculateDurationMinutesBetween(
                           editShiftForm.start_time,
@@ -1915,14 +1909,14 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
                 <button
                   type="button"
                   onClick={() => setEditingShift(null)}
-                  className="flex-1 min-h-[42px] px-4 py-2 rounded-xl border border-white/[0.08] bg-white/[0.05] text-xs font-semibold text-[#D1D5DB] hover:bg-white/[0.1]"
+                  className="flex-1 min-h-[42px] px-4 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={savingEditShift}
-                  className="flex-1 min-h-[42px] inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-[#A31C1B] hover:bg-[#B92423] disabled:opacity-50 text-[#F5F5F0] text-xs font-semibold"
+                  className="flex-1 min-h-[42px] inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-[#A31C1B] hover:bg-[#B92423] disabled:opacity-50 text-white text-xs font-semibold"
                 >
                   {savingEditShift && <Loader2 className="w-4 h-4 animate-spin" />}
                   <span>Save Shift</span>

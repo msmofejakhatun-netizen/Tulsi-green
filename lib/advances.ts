@@ -148,10 +148,38 @@ export function formatAdvanceDate(dateStr: string): string {
   });
 }
 
-export function getAdvanceStatusStyle(status: AdvanceStatus): {
+export function getAdvanceStatusStyle(
+  status: AdvanceStatus,
+  theme: 'dark' | 'light' = 'dark'
+): {
   label: string;
   badgeClass: string;
 } {
+  if (theme === 'light') {
+    switch (status) {
+      case 'approved':
+        return {
+          label: 'Approved',
+          badgeClass: 'bg-emerald-50 text-[#15803D] border-emerald-200',
+        };
+      case 'deducted':
+        return {
+          label: 'Deducted',
+          badgeClass: 'bg-slate-100 text-slate-700 border-slate-200',
+        };
+      case 'rejected':
+        return {
+          label: 'Rejected',
+          badgeClass: 'bg-red-50 text-[#A31C1B] border-red-200',
+        };
+      default:
+        return {
+          label: 'Pending',
+          badgeClass: 'bg-amber-50 text-amber-800 border-amber-200',
+        };
+    }
+  }
+
   switch (status) {
     case 'approved':
       return {
@@ -176,7 +204,23 @@ export function getAdvanceStatusStyle(status: AdvanceStatus): {
   }
 }
 
-export function getPaymentModeStyle(mode: AdvancePaymentMode): string {
+export function getPaymentModeStyle(
+  mode: AdvancePaymentMode,
+  theme: 'dark' | 'light' = 'dark'
+): string {
+  if (theme === 'light') {
+    switch (mode) {
+      case 'Cash':
+        return 'bg-emerald-50 text-[#15803D] border-emerald-200';
+      case 'UPI':
+        return 'bg-indigo-50 text-indigo-700 border-indigo-200';
+      case 'Bank Transfer':
+        return 'bg-sky-50 text-[#0E68B3] border-sky-200';
+      default:
+        return 'bg-slate-100 text-slate-700 border-slate-200';
+    }
+  }
+
   switch (mode) {
     case 'Cash':
       return 'bg-[#0F3322] text-[#86EFAC] border-[#4D7C3E]/40';

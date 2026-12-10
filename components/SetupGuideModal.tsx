@@ -222,12 +222,19 @@ ON CONFLICT (id) DO UPDATE SET public = true;`;
 interface SetupGuideModalProps {
   open: boolean;
   onClose: () => void;
+  theme?: 'dark' | 'light';
 }
 
-export default function SetupGuideModal({ open, onClose }: SetupGuideModalProps) {
+export default function SetupGuideModal({
+  open,
+  onClose,
+  theme = 'dark',
+}: SetupGuideModalProps) {
   const [copied, setCopied] = useState(false);
 
   if (!open) return null;
+
+  const isLight = theme === 'light';
 
   const handleCopy = async () => {
     try {
@@ -241,83 +248,169 @@ export default function SetupGuideModal({ open, onClose }: SetupGuideModalProps)
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#06110C]/80 backdrop-blur-sm p-4"
+      className={`fixed inset-0 z-50 flex items-center justify-center p-4 ${
+        isLight
+          ? 'bg-slate-900/50 backdrop-blur-xs'
+          : 'bg-[#06110C]/80 backdrop-blur-sm'
+      }`}
       role="dialog"
       aria-modal="true"
       aria-labelledby="setup-guide-title"
     >
-      <div className="bg-[#171717] border border-white/[0.08] rounded-2xl w-full max-w-3xl max-h-[90vh] flex flex-col shadow-[0_16px_44px_rgba(0,0,0,0.65)]">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-white/[0.08]">
+      <div
+        className={`rounded-2xl w-full max-w-3xl max-h-[90vh] flex flex-col ${
+          isLight
+            ? 'bg-white border border-slate-200 shadow-2xl'
+            : 'bg-[#171717] border border-white/[0.08] shadow-[0_16px_44px_rgba(0,0,0,0.65)]'
+        }`}
+      >
+        <div
+          className={`flex items-center justify-between px-6 py-4 border-b ${
+            isLight ? 'border-slate-200' : 'border-white/[0.08]'
+          }`}
+        >
           <div>
-            <h2 id="setup-guide-title" className="font-serif text-lg font-semibold text-[#F5F5F0]">
+            <h2
+              id="setup-guide-title"
+              className={`font-serif text-lg font-semibold ${
+                isLight ? 'text-slate-900' : 'text-[#F5F5F0]'
+              }`}
+            >
               Supabase Database, OTP &amp; Storage Setup
             </h2>
-            <p className="text-xs text-[#9CA3AF] mt-0.5">
+            <p className={`text-xs mt-0.5 ${isLight ? 'text-slate-500' : 'text-[#9CA3AF]'}`}>
               Complete migration with multi-tenant SaaS RLS, triggers, and OTP RPCs is in supabase/migration.sql
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-lg text-[#9CA3AF] hover:text-[#F5F5F0] hover:bg-white/[0.06] transition-colors"
+            className={`p-2 rounded-lg transition-colors ${
+              isLight
+                ? 'text-slate-500 hover:text-slate-900 hover:bg-slate-100'
+                : 'text-[#9CA3AF] hover:text-[#F5F5F0] hover:bg-white/[0.06]'
+            }`}
             aria-label="Close setup guide"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <div className="p-6 overflow-y-auto space-y-5 text-sm text-[#D1D5DB]">
+        <div
+          className={`p-6 overflow-y-auto space-y-5 text-sm ${
+            isLight ? 'text-slate-600' : 'text-[#D1D5DB]'
+          }`}
+        >
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div className="p-4 rounded-xl border border-white/[0.08] bg-[#0D1410]">
-              <div className="flex items-center gap-2 font-semibold text-[#F5F5F0] mb-1.5">
-                <Database className="w-4 h-4 text-[#86EFAC]" />
+            <div
+              className={`p-4 rounded-xl border ${
+                isLight
+                  ? 'border-slate-200 bg-slate-50'
+                  : 'border-white/[0.08] bg-[#0D1410]'
+              }`}
+            >
+              <div
+                className={`flex items-center gap-2 font-semibold mb-1.5 ${
+                  isLight ? 'text-slate-900' : 'text-[#F5F5F0]'
+                }`}
+              >
+                <Database className={`w-4 h-4 ${isLight ? 'text-[#15803D]' : 'text-[#86EFAC]'}`} />
                 <span>1. Run SQL Migration</span>
               </div>
-              <p className="text-xs text-[#9CA3AF] leading-relaxed">
-                Run <code className="font-mono text-[#F5F5F0]">supabase/migration.sql</code> in the
-                SQL Editor to create all 13 tables (including shift templates, organizations &amp;
-                app settings), RLS, and first Admin.
+              <p className={`text-xs leading-relaxed ${isLight ? 'text-slate-600' : 'text-[#9CA3AF]'}`}>
+                Run{' '}
+                <code className={`font-mono ${isLight ? 'text-slate-900' : 'text-[#F5F5F0]'}`}>
+                  supabase/migration.sql
+                </code>{' '}
+                in the SQL Editor to create all 13 tables (including shift templates, organizations
+                &amp; app settings), RLS, and first Admin.
               </p>
             </div>
 
-            <div className="p-4 rounded-xl border border-white/[0.08] bg-[#0D1410]">
-              <div className="flex items-center gap-2 font-semibold text-[#F5F5F0] mb-1.5">
-                <MessageSquare className="w-4 h-4 text-[#86EFAC]" />
+            <div
+              className={`p-4 rounded-xl border ${
+                isLight
+                  ? 'border-slate-200 bg-slate-50'
+                  : 'border-white/[0.08] bg-[#0D1410]'
+              }`}
+            >
+              <div
+                className={`flex items-center gap-2 font-semibold mb-1.5 ${
+                  isLight ? 'text-slate-900' : 'text-[#F5F5F0]'
+                }`}
+              >
+                <MessageSquare
+                  className={`w-4 h-4 ${isLight ? 'text-[#15803D]' : 'text-[#86EFAC]'}`}
+                />
                 <span>2. WhatsApp OTP</span>
               </div>
-              <p className="text-xs text-[#9CA3AF] leading-relaxed">
-                Enable <strong className="text-[#F5F5F0]">Phone Provider</strong> (Twilio WhatsApp) in Supabase Auth
-                Settings, or configure optional{' '}
-                <code className="font-mono text-[#F5F5F0]">VITE_WHATSAPP_OTP_WEBHOOK_URL</code>.
+              <p className={`text-xs leading-relaxed ${isLight ? 'text-slate-600' : 'text-[#9CA3AF]'}`}>
+                Enable{' '}
+                <strong className={isLight ? 'text-slate-900' : 'text-[#F5F5F0]'}>
+                  Phone Provider
+                </strong>{' '}
+                (Twilio WhatsApp) in Supabase Auth Settings, or configure optional{' '}
+                <code className={`font-mono ${isLight ? 'text-slate-900' : 'text-[#F5F5F0]'}`}>
+                  VITE_WHATSAPP_OTP_WEBHOOK_URL
+                </code>
+                .
               </p>
             </div>
 
-            <div className="p-4 rounded-xl border border-white/[0.08] bg-[#0D1410]">
-              <div className="flex items-center gap-2 font-semibold text-[#F5F5F0] mb-1.5">
-                <HardDrive className="w-4 h-4 text-[#86EFAC]" />
+            <div
+              className={`p-4 rounded-xl border ${
+                isLight
+                  ? 'border-slate-200 bg-slate-50'
+                  : 'border-white/[0.08] bg-[#0D1410]'
+              }`}
+            >
+              <div
+                className={`flex items-center gap-2 font-semibold mb-1.5 ${
+                  isLight ? 'text-slate-900' : 'text-[#F5F5F0]'
+                }`}
+              >
+                <HardDrive className={`w-4 h-4 ${isLight ? 'text-[#15803D]' : 'text-[#86EFAC]'}`} />
                 <span>3. Storage &amp; Env Vars</span>
               </div>
-              <p className="text-xs text-[#9CA3AF] leading-relaxed">
-                Verify buckets <code className="font-mono text-[#F5F5F0]">attendance-selfies</code>,{' '}
-                <code className="font-mono text-[#F5F5F0]">employee-documents</code>, and{' '}
-                <code className="font-mono text-[#F5F5F0]">company-assets</code>, plus Supabase env vars.
+              <p className={`text-xs leading-relaxed ${isLight ? 'text-slate-600' : 'text-[#9CA3AF]'}`}>
+                Verify buckets{' '}
+                <code className={`font-mono ${isLight ? 'text-slate-900' : 'text-[#F5F5F0]'}`}>
+                  attendance-selfies
+                </code>
+                ,{' '}
+                <code className={`font-mono ${isLight ? 'text-slate-900' : 'text-[#F5F5F0]'}`}>
+                  employee-documents
+                </code>
+                , and{' '}
+                <code className={`font-mono ${isLight ? 'text-slate-900' : 'text-[#F5F5F0]'}`}>
+                  company-assets
+                </code>
+                , plus Supabase env vars.
               </p>
             </div>
           </div>
 
           <div>
             <div className="flex items-center justify-between mb-2">
-              <span className="text-xs font-semibold text-[#D1D5DB]">
+              <span
+                className={`text-xs font-semibold ${
+                  isLight ? 'text-slate-700' : 'text-[#D1D5DB]'
+                }`}
+              >
                 Core Schema Preview (See supabase/migration.sql for full RLS, triggers &amp; Admin seed)
               </span>
               <button
                 type="button"
                 onClick={handleCopy}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-white/[0.08] bg-white/[0.05] hover:bg-white/[0.1] text-[#F5F5F0] transition-colors"
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors ${
+                  isLight
+                    ? 'border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700'
+                    : 'border-white/[0.08] bg-white/[0.05] hover:bg-white/[0.1] text-[#F5F5F0]'
+                }`}
               >
                 {copied ? (
                   <>
-                    <Check className="w-3.5 h-3.5 text-[#86EFAC]" />
+                    <Check className={`w-3.5 h-3.5 ${isLight ? 'text-[#15803D]' : 'text-[#86EFAC]'}`} />
                     <span>Copied SQL</span>
                   </>
                 ) : (
@@ -328,17 +421,27 @@ export default function SetupGuideModal({ open, onClose }: SetupGuideModalProps)
                 )}
               </button>
             </div>
-            <pre className="p-4 rounded-xl bg-[#06110C] border border-white/[0.08] text-[#D1D5DB] font-mono text-xs overflow-x-auto leading-relaxed max-h-72">
+            <pre
+              className={`p-4 rounded-xl font-mono text-xs overflow-x-auto leading-relaxed max-h-72 ${
+                isLight
+                  ? 'bg-slate-900 border border-slate-800 text-slate-100'
+                  : 'bg-[#06110C] border border-white/[0.08] text-[#D1D5DB]'
+              }`}
+            >
               {MIGRATION_SQL}
             </pre>
           </div>
         </div>
 
-        <div className="px-6 py-4 border-t border-white/[0.08] flex justify-end">
+        <div
+          className={`px-6 py-4 border-t flex justify-end ${
+            isLight ? 'border-slate-200' : 'border-white/[0.08]'
+          }`}
+        >
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 text-sm font-semibold rounded-xl bg-[#A31C1B] text-[#F5F5F0] hover:bg-[#B92423] transition-colors"
+            className="px-4 py-2 text-sm font-semibold rounded-xl bg-[#A31C1B] text-white hover:bg-[#B92423] transition-colors"
           >
             Done
           </button>

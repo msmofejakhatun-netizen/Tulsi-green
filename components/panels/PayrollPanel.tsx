@@ -252,8 +252,8 @@ export default function PayrollPanel({ canGenerate, canEditCalendar }: PayrollPa
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="font-serif text-xl font-bold text-[#F5F5F0]">Automated Payroll Engine</h2>
-          <p className="text-sm text-[#9CA3AF] mt-0.5">
+          <h2 className="font-serif text-xl font-bold text-slate-900">Automated Payroll Engine</h2>
+          <p className="text-sm text-slate-600 mt-0.5">
             Formula: (Base Salary / Days in Month) × Effective Present Days + Overtime − Deductions
           </p>
         </div>
@@ -263,7 +263,7 @@ export default function PayrollPanel({ canGenerate, canEditCalendar }: PayrollPa
             type="button"
             onClick={handleGeneratePayroll}
             disabled={generating || loading || computedRows.length === 0}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#A31C1B] hover:bg-[#B92423] disabled:opacity-40 text-[#F5F5F0] text-xs font-semibold transition-colors whitespace-nowrap shrink-0 self-start sm:self-auto"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#A31C1B] hover:bg-[#B92423] disabled:opacity-40 text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0 self-start sm:self-auto shadow-xs"
           >
             {generating ? (
               <Loader2 className="w-4 h-4 animate-spin" />
@@ -276,46 +276,46 @@ export default function PayrollPanel({ canGenerate, canEditCalendar }: PayrollPa
       </div>
 
       {feedback && (
-        <div className="flex items-center gap-2.5 p-3.5 rounded-xl bg-[#0F3322] border border-[#4D7C3E]/40 text-sm text-[#86EFAC]">
-          <CheckCircle2 className="w-4 h-4 shrink-0 text-[#6EE7B7]" />
+        <div className="flex items-center gap-2.5 p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-sm text-[#15803D]">
+          <CheckCircle2 className="w-4 h-4 shrink-0 text-[#15803D]" />
           <span>{feedback}</span>
         </div>
       )}
 
       {error && (
-        <div className="flex items-center gap-2.5 p-3.5 rounded-xl bg-[#A31C1B]/20 border border-[#A31C1B]/45 text-sm text-[#FCA5A5]">
+        <div className="flex items-center gap-2.5 p-3.5 rounded-xl bg-red-50 border border-red-200 text-sm text-[#A31C1B]">
           <AlertCircle className="w-4 h-4 shrink-0" />
           <span>{error}</span>
         </div>
       )}
 
       {/* Controls & Summary Strip */}
-      <div className="bg-[#171717] border border-white/[0.08] shadow-[0_10px_28px_rgba(0,0,0,0.4)] rounded-xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="bg-white border border-slate-200 shadow-xs rounded-xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex flex-wrap items-center gap-3">
           <div>
-            <label className="block text-[11px] font-medium text-[#9CA3AF] mb-1">
+            <label className="block text-[11px] font-medium text-slate-600 mb-1">
               Pay Period
             </label>
             <input
               type="month"
               value={monthYear}
               onChange={(e) => setMonthYear(e.target.value)}
-              className="px-3 py-1.5 text-xs font-mono bg-[#0D1410] border border-[#F5F5F0]/14 text-[#F5F5F0] rounded-lg focus:outline-none focus:border-[#4D7C3E]"
+              className="px-3 py-1.5 text-xs font-mono bg-white border border-slate-300 text-slate-900 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0E68B3]/20 focus:border-[#0E68B3]"
             />
           </div>
 
           <div>
-            <label className="block text-[11px] font-medium text-[#9CA3AF] mb-1">
+            <label className="block text-[11px] font-medium text-slate-600 mb-1">
               Branch Filter
             </label>
             <select
               value={branchFilter}
               onChange={(e) => setBranchFilter(e.target.value)}
-              className="px-3 py-1.5 text-xs bg-[#0D1410] border border-[#F5F5F0]/14 text-[#F5F5F0] rounded-lg focus:outline-none focus:border-[#4D7C3E]"
+              className="px-3 py-1.5 text-xs bg-white border border-slate-300 text-slate-900 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0E68B3]/20 focus:border-[#0E68B3]"
             >
-              <option value="all" className="bg-[#171717] text-[#F5F5F0]">All Branches</option>
+              <option value="all">All Branches</option>
               {branches.map((b) => (
-                <option key={b.id} value={b.id} className="bg-[#171717] text-[#F5F5F0]">
+                <option key={b.id} value={b.id}>
                   {b.name}
                 </option>
               ))}
@@ -325,14 +325,14 @@ export default function PayrollPanel({ canGenerate, canEditCalendar }: PayrollPa
 
         <div className="flex items-center gap-6 text-right">
           <div>
-            <p className="text-xs text-[#9CA3AF]">Employees Included</p>
-            <p className="text-base font-bold font-mono tabular-nums text-[#F5F5F0]">
+            <p className="text-xs text-slate-500">Employees Included</p>
+            <p className="text-base font-bold font-mono tabular-nums text-slate-900">
               {computedRows.length}
             </p>
           </div>
-          <div className="pl-6 border-l border-white/[0.08]">
-            <p className="text-xs text-[#9CA3AF]">Total Net Payout ({formatMonthLabel(monthYear)})</p>
-            <p className="text-lg font-bold font-mono tabular-nums text-[#86EFAC]">
+          <div className="pl-6 border-l border-slate-200">
+            <p className="text-xs text-slate-500">Total Net Payout ({formatMonthLabel(monthYear)})</p>
+            <p className="text-lg font-bold font-mono tabular-nums text-[#15803D]">
               {formatCurrency(totalNetPayroll)}
             </p>
           </div>
@@ -340,21 +340,21 @@ export default function PayrollPanel({ canGenerate, canEditCalendar }: PayrollPa
       </div>
 
       {/* Payroll Table */}
-      <div className="bg-[#171717] border border-white/[0.08] shadow-[0_10px_28px_rgba(0,0,0,0.4)] rounded-xl overflow-hidden">
+      <div className="bg-white border border-slate-200 shadow-xs rounded-xl overflow-hidden">
         {loading ? (
           <div className="p-6 space-y-3">
             {[1, 2, 3, 4].map((r) => (
-              <div key={r} className="h-12 bg-white/[0.05] rounded-lg animate-pulse" />
+              <div key={r} className="h-12 bg-slate-100 rounded-lg animate-pulse" />
             ))}
           </div>
         ) : computedRows.length === 0 ? (
           <div className="p-10 text-center">
-            <p className="text-sm font-medium text-[#D1D5DB]">No active employees to calculate</p>
+            <p className="text-sm font-medium text-slate-700">No active employees to calculate</p>
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
-              <thead className="bg-[#0D1410] border-b border-white/[0.08] text-xs text-[#9CA3AF]">
+              <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
                 <tr>
                   <th className="text-left font-semibold px-4 py-3">Employee</th>
                   <th className="text-right font-semibold px-4 py-3">Base Rate</th>
@@ -366,9 +366,9 @@ export default function PayrollPanel({ canGenerate, canEditCalendar }: PayrollPa
                   <th className="text-right font-semibold px-4 py-3">Slip</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-white/[0.06]">
+              <tbody className="divide-y divide-slate-100">
                 {computedRows.map(({ user, summary, existing, userAdvances, totalMonthAdvance }) => (
-                  <tr key={user.id} className="hover:bg-white/[0.03] transition-colors">
+                  <tr key={user.id} className="hover:bg-slate-50 transition-colors">
                     <td className="px-4 py-3">
                       <button
                         type="button"
@@ -376,32 +376,32 @@ export default function PayrollPanel({ canGenerate, canEditCalendar }: PayrollPa
                         title="Open monthly attendance calendar"
                         className="group text-left"
                       >
-                        <p className="font-semibold text-[#F5F5F0] group-hover:text-[#86EFAC] inline-flex items-center gap-1.5 transition-colors">
+                        <p className="font-semibold text-slate-900 group-hover:text-[#0E68B3] inline-flex items-center gap-1.5 transition-colors">
                           <span>{user.full_name}</span>
-                          <CalendarDays className="w-3.5 h-3.5 text-[#9CA3AF] group-hover:text-[#86EFAC] shrink-0" />
+                          <CalendarDays className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#0E68B3] shrink-0" />
                         </p>
-                        <p className="text-xs text-[#9CA3AF]">
+                        <p className="text-xs text-slate-500">
                           {user.branches?.name || 'Unassigned'} · {user.salary_type}
                         </p>
                       </button>
                     </td>
-                    <td className="px-4 py-3 text-right font-mono tabular-nums text-xs text-[#D1D5DB]">
+                    <td className="px-4 py-3 text-right font-mono tabular-nums text-xs text-slate-700">
                       {formatCurrency(Number(user.base_salary || 0))}
                     </td>
-                    <td className="px-4 py-3 text-right font-mono tabular-nums text-xs text-[#D1D5DB]">
-                      <span className="font-semibold text-[#F5F5F0]">
+                    <td className="px-4 py-3 text-right font-mono tabular-nums text-xs text-slate-700">
+                      <span className="font-semibold text-slate-900">
                         {summary.effectivePresentDays}
                       </span>
-                      <span className="text-[#9CA3AF]">
+                      <span className="text-slate-500">
                         /{summary.totalDaysInMonth}d
                       </span>
-                      <div className="text-[11px] text-[#9CA3AF]">
+                      <div className="text-[11px] text-slate-500">
                         H:{summary.halfDayCount} · L:{summary.lateCount}
                       </div>
                     </td>
-                    <td className="px-4 py-3 text-right font-mono tabular-nums text-xs text-[#D1D5DB]">
+                    <td className="px-4 py-3 text-right font-mono tabular-nums text-xs text-slate-700">
                       <div>{summary.overtimeHours}h</div>
-                      <div className="text-[11px] text-[#6EE7B7]">
+                      <div className="text-[11px] text-[#15803D]">
                         +{formatCurrency(summary.overtimePay)}
                       </div>
                     </td>
@@ -418,15 +418,15 @@ export default function PayrollPanel({ canGenerate, canEditCalendar }: PayrollPa
                             [user.id]: Math.max(0, Number(e.target.value || 0)),
                           }))
                         }
-                        className="w-24 text-right px-2 py-1 text-xs font-mono tabular-nums bg-[#0D1410] border border-[#F5F5F0]/14 text-[#F5F5F0] rounded-md disabled:opacity-50 focus:outline-none focus:border-[#4D7C3E]"
+                        className="w-24 text-right px-2 py-1 text-xs font-mono tabular-nums bg-white border border-slate-300 text-slate-900 rounded-md disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-[#0E68B3]/20 focus:border-[#0E68B3]"
                       />
                       {totalMonthAdvance > 0 && (
-                        <div className="text-[11px] font-mono tabular-nums text-[#86EFAC] mt-1">
+                        <div className="text-[11px] font-mono tabular-nums text-[#0E68B3] mt-1">
                           Advance: {formatCurrency(totalMonthAdvance)} ({userAdvances.length})
                         </div>
                       )}
                     </td>
-                    <td className="px-4 py-3 text-right font-mono tabular-nums text-sm font-bold text-[#F5F5F0]">
+                    <td className="px-4 py-3 text-right font-mono tabular-nums text-sm font-bold text-slate-900">
                       {formatCurrency(summary.netSalary)}
                     </td>
                     <td className="px-4 py-3 text-xs">
@@ -437,8 +437,8 @@ export default function PayrollPanel({ canGenerate, canEditCalendar }: PayrollPa
                             onClick={() => handleTogglePaymentStatus(existing)}
                             className={`inline-flex items-center gap-1 font-medium hover:underline ${
                               existing.payment_status === 'paid'
-                                ? 'text-[#6EE7B7]'
-                                : 'text-amber-300'
+                                ? 'text-[#15803D]'
+                                : 'text-amber-700'
                             }`}
                           >
                             {existing.payment_status === 'paid' ? (
@@ -452,15 +452,15 @@ export default function PayrollPanel({ canGenerate, canEditCalendar }: PayrollPa
                           <span
                             className={`font-medium capitalize ${
                               existing.payment_status === 'paid'
-                                ? 'text-[#6EE7B7]'
-                                : 'text-amber-300'
+                                ? 'text-[#15803D]'
+                                : 'text-amber-700'
                             }`}
                           >
                             {existing.payment_status}
                           </span>
                         )
                       ) : (
-                        <span className="text-[#6B7280]">Draft</span>
+                        <span className="text-slate-400">Draft</span>
                       )}
                     </td>
                     <td className="px-4 py-3 text-right">
@@ -484,7 +484,7 @@ export default function PayrollPanel({ canGenerate, canEditCalendar }: PayrollPa
                             advanceItems: userAdvances,
                           })
                         }
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-white/[0.08] bg-white/[0.05] hover:bg-white/[0.1] text-[#D1D5DB] text-xs font-medium transition-colors whitespace-nowrap"
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium transition-colors whitespace-nowrap"
                       >
                         <FileText className="w-3.5 h-3.5" />
                         <span>Salary Slip</span>
@@ -498,7 +498,7 @@ export default function PayrollPanel({ canGenerate, canEditCalendar }: PayrollPa
         )}
       </div>
 
-      <SalarySlipModal slip={activeSlip} onClose={() => setActiveSlip(null)} />
+      <SalarySlipModal slip={activeSlip} onClose={() => setActiveSlip(null)} theme="light" />
 
       <AdminStaffCalendarModal
         open={Boolean(calendarStaff)}

@@ -134,10 +134,10 @@ export default function OverviewPanel({
       {/* Header Row */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="font-serif text-xl font-bold text-[#F5F5F0]">
+          <h2 className="font-serif text-xl font-bold text-slate-900">
             Welcome back, {profile.full_name}
           </h2>
-          <p className="text-sm text-[#9CA3AF] mt-0.5">
+          <p className="text-sm text-slate-600 mt-0.5">
             Live workforce attendance snapshot for {new Date().toLocaleDateString('en-IN', { dateStyle: 'full' })}
           </p>
         </div>
@@ -145,7 +145,7 @@ export default function OverviewPanel({
           type="button"
           onClick={fetchOverview}
           disabled={loading}
-          className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-white/[0.08] bg-[#171717] hover:bg-white/[0.06] text-[#D1D5DB] text-xs font-medium transition-colors self-start sm:self-auto whitespace-nowrap"
+          className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium shadow-xs transition-colors self-start sm:self-auto whitespace-nowrap"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
           <span>Refresh Data</span>
@@ -153,7 +153,7 @@ export default function OverviewPanel({
       </div>
 
       {error && (
-        <div className="flex items-center gap-2.5 p-4 rounded-xl bg-[#A31C1B]/20 border border-[#A31C1B]/45 text-sm text-[#FCA5A5]">
+        <div className="flex items-center gap-2.5 p-4 rounded-xl bg-red-50 border border-red-200 text-sm text-[#A31C1B]">
           <AlertCircle className="w-4 h-4 shrink-0" />
           <span>{error}</span>
         </div>
@@ -161,20 +161,20 @@ export default function OverviewPanel({
 
       {/* KPI Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-[#171717] border border-white/[0.08] shadow-[0_10px_28px_rgba(0,0,0,0.4)] rounded-xl p-5 flex flex-col justify-between">
-          <div className="flex items-center justify-between text-[#9CA3AF]">
+        <div className="bg-white border border-slate-200 shadow-xs rounded-xl p-5 flex flex-col justify-between">
+          <div className="flex items-center justify-between text-slate-500">
             <span className="text-xs font-medium">Active Team Members</span>
-            <Users className="w-4 h-4 text-[#9CA3AF]" />
+            <Users className="w-4 h-4 text-slate-400" />
           </div>
           <div className="mt-3 flex items-baseline justify-between">
-            <span className="text-2xl font-bold font-mono tabular-nums text-[#F5F5F0]">
+            <span className="text-2xl font-bold font-mono tabular-nums text-slate-900">
               {loading ? '—' : staffCount}
             </span>
             {canAccessUsers && (
               <button
                 type="button"
                 onClick={() => onNavigate('users')}
-                className="text-xs font-medium text-[#86EFAC] hover:underline inline-flex items-center gap-1"
+                className="text-xs font-semibold text-[#0E68B3] hover:underline inline-flex items-center gap-1"
               >
                 <span>Manage</span>
                 <ArrowRight className="w-3 h-3" />
@@ -183,35 +183,35 @@ export default function OverviewPanel({
           </div>
         </div>
 
-        <div className="bg-[#171717] border border-white/[0.08] shadow-[0_10px_28px_rgba(0,0,0,0.4)] rounded-xl p-5 flex flex-col justify-between">
-          <div className="flex items-center justify-between text-[#9CA3AF]">
+        <div className="bg-white border border-slate-200 shadow-xs rounded-xl p-5 flex flex-col justify-between">
+          <div className="flex items-center justify-between text-slate-500">
             <span className="text-xs font-medium">Checked In Today</span>
-            <CheckCircle2 className="w-4 h-4 text-[#6EE7B7]" />
+            <CheckCircle2 className="w-4 h-4 text-[#15803D]" />
           </div>
           <div className="mt-3 flex items-baseline justify-between">
-            <span className="text-2xl font-bold font-mono tabular-nums text-[#F5F5F0]">
+            <span className="text-2xl font-bold font-mono tabular-nums text-slate-900">
               {loading ? '—' : presentToday}
             </span>
-            <span className="text-xs text-[#9CA3AF] font-mono tabular-nums">
+            <span className="text-xs text-slate-500 font-mono tabular-nums">
               of {staffCount} active
             </span>
           </div>
         </div>
 
-        <div className="bg-[#171717] border border-white/[0.08] shadow-[0_10px_28px_rgba(0,0,0,0.4)] rounded-xl p-5 flex flex-col justify-between">
-          <div className="flex items-center justify-between text-[#9CA3AF]">
+        <div className="bg-white border border-slate-200 shadow-xs rounded-xl p-5 flex flex-col justify-between">
+          <div className="flex items-center justify-between text-slate-500">
             <span className="text-xs font-medium">Pending Approvals</span>
-            <Clock className="w-4 h-4 text-amber-400" />
+            <Clock className="w-4 h-4 text-amber-600" />
           </div>
           <div className="mt-3 flex items-baseline justify-between">
-            <span className="text-2xl font-bold font-mono tabular-nums text-[#F5F5F0]">
+            <span className="text-2xl font-bold font-mono tabular-nums text-slate-900">
               {loading ? '—' : pendingApprovals}
             </span>
             {canAccessAttendance && (
               <button
                 type="button"
                 onClick={() => onNavigate('attendance')}
-                className="text-xs font-medium text-[#86EFAC] hover:underline inline-flex items-center gap-1"
+                className="text-xs font-semibold text-[#0E68B3] hover:underline inline-flex items-center gap-1"
               >
                 <span>Review</span>
                 <ArrowRight className="w-3 h-3" />
@@ -220,20 +220,20 @@ export default function OverviewPanel({
           </div>
         </div>
 
-        <div className="bg-[#171717] border border-white/[0.08] shadow-[0_10px_28px_rgba(0,0,0,0.4)] rounded-xl p-5 flex flex-col justify-between">
-          <div className="flex items-center justify-between text-[#9CA3AF]">
+        <div className="bg-white border border-slate-200 shadow-xs rounded-xl p-5 flex flex-col justify-between">
+          <div className="flex items-center justify-between text-slate-500">
             <span className="text-xs font-medium">Configured Branches</span>
-            <MapPin className="w-4 h-4 text-[#9CA3AF]" />
+            <MapPin className="w-4 h-4 text-slate-400" />
           </div>
           <div className="mt-3 flex items-baseline justify-between">
-            <span className="text-2xl font-bold font-mono tabular-nums text-[#F5F5F0]">
+            <span className="text-2xl font-bold font-mono tabular-nums text-slate-900">
               {loading ? '—' : branchCount}
             </span>
             {canAccessBranches && (
               <button
                 type="button"
                 onClick={() => onNavigate('branches')}
-                className="text-xs font-medium text-[#86EFAC] hover:underline inline-flex items-center gap-1"
+                className="text-xs font-semibold text-[#0E68B3] hover:underline inline-flex items-center gap-1"
               >
                 <span>Outlets</span>
                 <ArrowRight className="w-3 h-3" />
@@ -244,17 +244,17 @@ export default function OverviewPanel({
       </div>
 
       {canAccessDeviceRequests && pendingDeviceRequests > 0 && (
-        <div className="bg-amber-950/50 border border-amber-500/35 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-start sm:items-center gap-3">
-            <div className="w-9 h-9 rounded-lg bg-amber-500/20 text-amber-300 flex items-center justify-center shrink-0">
+            <div className="w-9 h-9 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
               <Smartphone className="w-4 h-4" />
             </div>
             <div>
-              <p className="text-sm font-bold text-amber-200">
+              <p className="text-sm font-bold text-amber-900">
                 {pendingDeviceRequests} Pending Device Change{' '}
                 {pendingDeviceRequests === 1 ? 'Request' : 'Requests'}
               </p>
-              <p className="text-xs text-amber-300/85">
+              <p className="text-xs text-amber-800">
                 Employees waiting for device switch approval before signing in on their new
                 phone or browser.
               </p>
@@ -263,7 +263,7 @@ export default function OverviewPanel({
           <button
             type="button"
             onClick={() => onNavigate('device_requests')}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#A31C1B] hover:bg-[#B92423] text-[#F5F5F0] text-xs font-semibold transition-colors whitespace-nowrap self-start sm:self-auto"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#A31C1B] hover:bg-[#B92423] text-white text-xs font-semibold transition-colors whitespace-nowrap self-start sm:self-auto"
           >
             <span>Review Requests</span>
             <ArrowRight className="w-3.5 h-3.5" />
@@ -272,11 +272,11 @@ export default function OverviewPanel({
       )}
 
       {/* Today's Activity Table */}
-      <div className="bg-[#171717] border border-white/[0.08] shadow-[0_10px_28px_rgba(0,0,0,0.4)] rounded-xl overflow-hidden">
-        <div className="px-5 py-4 border-b border-white/[0.08] flex items-center justify-between">
+      <div className="bg-white border border-slate-200 shadow-xs rounded-xl overflow-hidden">
+        <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
           <div>
-            <h3 className="font-serif text-sm font-semibold text-[#F5F5F0]">Today&apos;s Check-In Activity</h3>
-            <p className="text-xs text-[#9CA3AF] mt-0.5">
+            <h3 className="font-serif text-sm font-semibold text-slate-900">Today&apos;s Check-In Activity</h3>
+            <p className="text-xs text-slate-600 mt-0.5">
               Real-time punch-in and punch-out records across all outlets
             </p>
           </div>
@@ -284,7 +284,7 @@ export default function OverviewPanel({
             <button
               type="button"
               onClick={() => onNavigate('attendance')}
-              className="text-xs font-medium text-[#86EFAC] hover:underline whitespace-nowrap"
+              className="text-xs font-semibold text-[#0E68B3] hover:underline whitespace-nowrap"
             >
               View All Logs
             </button>
@@ -294,20 +294,20 @@ export default function OverviewPanel({
         {loading ? (
           <div className="p-6 space-y-3">
             {[1, 2, 3].map((row) => (
-              <div key={row} className="h-10 bg-white/[0.05] rounded-lg animate-pulse" />
+              <div key={row} className="h-10 bg-slate-100 rounded-lg animate-pulse" />
             ))}
           </div>
         ) : todayLogs.length === 0 ? (
           <div className="p-10 text-center">
-            <p className="text-sm font-medium text-[#D1D5DB]">No attendance punches recorded yet today</p>
-            <p className="text-xs text-[#9CA3AF] mt-1">
+            <p className="text-sm font-medium text-slate-700">No attendance punches recorded yet today</p>
+            <p className="text-xs text-slate-500 mt-1">
               Staff punch-ins from mobile or desktop will appear here automatically.
             </p>
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
-              <thead className="bg-[#0D1410] border-b border-white/[0.08] text-xs text-[#9CA3AF]">
+              <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
                 <tr>
                   <th className="text-left font-semibold px-5 py-3">Employee</th>
                   <th className="text-left font-semibold px-5 py-3">Branch</th>
@@ -317,18 +317,18 @@ export default function OverviewPanel({
                   <th className="text-left font-semibold px-5 py-3">Status</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-white/[0.06]">
+              <tbody className="divide-y divide-slate-100">
                 {evaluatedTodayLogs.slice(0, 10).map(({ log, evaluated }) => {
                   const statusTone = evaluated.isInvalid
-                    ? 'text-[#FCA5A5]'
+                    ? 'text-[#A31C1B]'
                     : evaluated.attendanceStatus === 'absent'
-                      ? 'text-[#FCA5A5]'
+                      ? 'text-[#A31C1B]'
                       : evaluated.attendanceStatus === 'half_day'
-                        ? 'text-amber-300'
-                        : 'text-[#6EE7B7]';
+                        ? 'text-amber-700'
+                        : 'text-[#15803D]';
 
                   return (
-                    <tr key={log.id} className="hover:bg-white/[0.03] transition-colors">
+                    <tr key={log.id} className="hover:bg-slate-50 transition-colors">
                       <td className="px-5 py-3">
                         <button
                           type="button"
@@ -348,19 +348,19 @@ export default function OverviewPanel({
                           title="Open monthly attendance calendar"
                           className="group text-left"
                         >
-                          <p className="font-medium text-[#F5F5F0] group-hover:text-[#86EFAC] inline-flex items-center gap-1.5 transition-colors">
+                          <p className="font-medium text-slate-900 group-hover:text-[#0E68B3] inline-flex items-center gap-1.5 transition-colors">
                             <span>{log.users?.full_name || 'Employee'}</span>
-                            <CalendarDays className="w-3.5 h-3.5 text-[#9CA3AF] group-hover:text-[#86EFAC] shrink-0" />
+                            <CalendarDays className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#0E68B3] shrink-0" />
                           </p>
-                          <p className="text-xs text-[#9CA3AF] capitalize">
+                          <p className="text-xs text-slate-500 capitalize">
                             {log.users?.role || 'staff'}
                           </p>
                         </button>
                       </td>
-                      <td className="px-5 py-3 text-[#D1D5DB] text-xs">
+                      <td className="px-5 py-3 text-slate-700 text-xs">
                         {(log.branches as Pick<Branch, 'name'> | null)?.name || '—'}
                       </td>
-                      <td className="px-5 py-3 font-mono tabular-nums text-xs text-[#D1D5DB]">
+                      <td className="px-5 py-3 font-mono tabular-nums text-xs text-slate-700">
                         {log.punch_in_time
                           ? new Date(log.punch_in_time).toLocaleTimeString('en-IN', {
                               hour: '2-digit',
@@ -368,7 +368,7 @@ export default function OverviewPanel({
                             })
                           : '—'}
                       </td>
-                      <td className="px-5 py-3 font-mono tabular-nums text-xs text-[#D1D5DB]">
+                      <td className="px-5 py-3 font-mono tabular-nums text-xs text-slate-700">
                         {log.punch_out_time
                           ? new Date(log.punch_out_time).toLocaleTimeString('en-IN', {
                               hour: '2-digit',
@@ -376,7 +376,7 @@ export default function OverviewPanel({
                             })
                           : 'Active Shift'}
                       </td>
-                      <td className="px-5 py-3 text-right font-mono tabular-nums text-xs text-[#D1D5DB]">
+                      <td className="px-5 py-3 text-right font-mono tabular-nums text-xs text-slate-700">
                         {evaluated.workedMinutes > 0
                           ? formatMinutesAsDuration(evaluated.workedMinutes)
                           : '—'}
@@ -385,20 +385,20 @@ export default function OverviewPanel({
                         <div className="flex flex-wrap items-center gap-1.5">
                           <span className={statusTone}>{evaluated.displayLabel}</span>
                           {evaluated.isLate && (
-                            <span className="px-1.5 py-0.5 rounded bg-orange-950/75 text-orange-300 border border-orange-500/35 text-[10px] font-semibold">
+                            <span className="px-1.5 py-0.5 rounded bg-orange-50 text-orange-700 border border-orange-200 text-[10px] font-semibold">
                               Late{evaluated.lateMinutes > 0 ? ` ${evaluated.lateMinutes}m` : ''}
                             </span>
                           )}
                           {evaluated.isEarly && (
-                            <span className="px-1.5 py-0.5 rounded bg-amber-950/75 text-amber-300 border border-amber-500/35 text-[10px] font-semibold">
+                            <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-semibold">
                               Early{evaluated.earlyMinutes > 0 ? ` ${evaluated.earlyMinutes}m` : ''}
                             </span>
                           )}
-                          <span className="text-white/25">·</span>
-                          <span className="text-[#9CA3AF] capitalize">{log.approval_status}</span>
+                          <span className="text-slate-300">·</span>
+                          <span className="text-slate-500 capitalize">{log.approval_status}</span>
                         </div>
                         {evaluated.statusReason && (
-                          <p className="text-[11px] text-[#FCA5A5] font-normal mt-0.5">
+                          <p className="text-[11px] text-[#A31C1B] font-normal mt-0.5">
                             {evaluated.statusReason}
                           </p>
                         )}
