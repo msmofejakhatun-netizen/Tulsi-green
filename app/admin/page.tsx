@@ -162,7 +162,7 @@ function AdminWorkspace({
           <AdminLeavesPanel isAdmin canManageQuotas canApproveLeaves />
         )}
         {activeTab === 'shifts_leaves' && (
-          <LeavesShiftsPanel canManageShifts canApproveLeaves />
+          <LeavesShiftsPanel currentUser={profile} canManageShifts canApproveLeaves />
         )}
         {activeTab === 'payroll' && <PayrollPanel canGenerate canEditCalendar />}
         {activeTab === 'advances' && (

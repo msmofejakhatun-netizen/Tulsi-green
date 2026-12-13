@@ -40,7 +40,53 @@ import {
 import type { Branch, ShiftTemplate, StaffShift, UserProfile } from '@/types/database';
 
 interface ShiftsRosterPanelProps {
+  currentUser?: UserProfile | null;
   canManageShifts: boolean;
+}
+
+function extractSupabaseErrorMessage(err: unknown, fallback: string): string {
+  if (err instanceof Error && err.message.trim()) {
+    return err.message.trim();
+  }
+  if (err && typeof err === 'object') {
+    const maybe = err as {
+      message?: unknown;
+      details?: unknown;
+      hint?: unknown;
+      code?: unknown;
+    };
+    if (typeof maybe.message === 'string' && maybe.message.trim()) {
+      const details =
+        typeof maybe.details === 'string' &&
+        maybe.details.trim() &&
+        !maybe.message.includes(maybe.details.trim())
+          ? ` — ${maybe.details.trim()}`
+          : '';
+      return `${maybe.message.trim()}${details}`;
+    }
+  }
+  if (typeof err === 'string' && err.trim()) {
+    return err.trim();
+  }
+  return fallback;
+}
+
+function normalizeTimeKey(timeStr?: string | null): string {
+  return (timeStr || '').trim().slice(0, 5);
+}
+
+function detectMissingColumn(message: string, candidates: string[]): string | null {
+  const lower = message.toLowerCase();
+  const isMissingColumnError =
+    lower.includes('could not find the') ||
+    (lower.includes('column') && lower.includes('does not exist'));
+  if (!isMissingColumnError) return null;
+  for (const col of candidates) {
+    if (lower.includes(col.toLowerCase())) {
+      return col;
+    }
+  }
+  return null;
 }
 
 interface SlotConfig {
@@ -58,7 +104,10 @@ const TEMPLATE_QUICK_FILLS = [
   { label: 'Afternoon – Closing', name: 'Afternoon – Closing', start: '14:30', end: '23:00' },
 ];
 
-export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanelProps) {
+export default function ShiftsRosterPanel({
+  currentUser,
+  canManageShifts,
+}: ShiftsRosterPanelProps) {
   const today = getTodayLocalDate();
 
   // Roster view state
@@ -206,9 +255,10 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
       setShifts(sortShiftsChronologically((shiftsRes.data as StaffShift[]) ?? []));
     } catch (err) {
       setError(
-        err instanceof Error
-          ? err.message
-          : 'Unable to load shifts and templates. Run the updated supabase/migration.sql.'
+        extractSupabaseErrorMessage(
+          err,
+          'Unable to load shifts and templates. Run the updated supabase/migration.sql.'
+        )
       );
     } finally {
       setLoading(false);
@@ -380,27 +430,37 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
     setError(null);
     setFeedback(null);
     try {
+      const resolvedOrgId =
+        currentUser?.organization_id ||
+        staffList.find((u) => u.organization_id)?.organization_id ||
+        branches.find((b) => b.organization_id)?.organization_id ||
+        null;
+
       if (editingTemplate) {
+        const updatePayload: Record<string, unknown> = {
+          name: trimmed,
+          start_time: startVal,
+          end_time: endVal,
+          duration_minutes: durationMinutes,
+          is_open_shift: tplIsOpenShift,
+        };
+        if (resolvedOrgId) {
+          updatePayload.organization_id = resolvedOrgId;
+        }
         const { error: updateErr } = await supabase
           .from('shift_templates')
-          .update({
-            name: trimmed,
-            start_time: startVal,
-            end_time: endVal,
-            duration_minutes: durationMinutes,
-            is_open_shift: tplIsOpenShift,
-          })
+          .update(updatePayload)
           .eq('id', editingTemplate.id);
         if (updateErr) {
-          if (updateErr.message.includes('is_open_shift')) {
+          const missingCol = detectMissingColumn(updateErr.message, [
+            'is_open_shift',
+            'organization_id',
+          ]);
+          if (missingCol) {
+            delete updatePayload[missingCol];
             const { error: fallbackErr } = await supabase
               .from('shift_templates')
-              .update({
-                name: trimmed,
-                start_time: startVal,
-                end_time: endVal,
-                duration_minutes: durationMinutes,
-              })
+              .update(updatePayload)
               .eq('id', editingTemplate.id);
             if (fallbackErr) throw fallbackErr;
           } else {
@@ -409,21 +469,29 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
         }
         setFeedback(`Updated shift template "${trimmed}".`);
       } else {
-        const { error: insertErr } = await supabase.from('shift_templates').insert({
+        const insertPayload: Record<string, unknown> = {
           name: trimmed,
           start_time: startVal,
           end_time: endVal,
           duration_minutes: durationMinutes,
           is_open_shift: tplIsOpenShift,
-        });
+        };
+        if (resolvedOrgId) {
+          insertPayload.organization_id = resolvedOrgId;
+        }
+        const { error: insertErr } = await supabase
+          .from('shift_templates')
+          .insert(insertPayload);
         if (insertErr) {
-          if (insertErr.message.includes('is_open_shift')) {
-            const { error: fallbackErr } = await supabase.from('shift_templates').insert({
-              name: trimmed,
-              start_time: startVal,
-              end_time: endVal,
-              duration_minutes: durationMinutes,
-            });
+          const missingCol = detectMissingColumn(insertErr.message, [
+            'is_open_shift',
+            'organization_id',
+          ]);
+          if (missingCol) {
+            delete insertPayload[missingCol];
+            const { error: fallbackErr } = await supabase
+              .from('shift_templates')
+              .insert(insertPayload);
             if (fallbackErr) throw fallbackErr;
           } else {
             throw insertErr;
@@ -436,9 +504,10 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
       await loadRosterData();
     } catch (err) {
       setError(
-        err instanceof Error
-          ? err.message
-          : 'Unable to save shift template. Ensure supabase/migration.sql has been executed.'
+        extractSupabaseErrorMessage(
+          err,
+          'Unable to save shift template. Ensure supabase/migration.sql has been executed.'
+        )
       );
     } finally {
       setSavingTemplate(false);
@@ -459,7 +528,7 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
       setFeedback(`Deleted shift template "${tpl.name}".`);
       await loadRosterData();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to delete shift template.');
+      setError(extractSupabaseErrorMessage(err, 'Unable to delete shift template.'));
     } finally {
       setDeletingTemplateId(null);
     }
@@ -524,41 +593,80 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
       toLocalDateString(new Date(start.getFullYear(), start.getMonth(), start.getDate() + idx))
     );
 
-    const rowsToSave: Array<{
-      user_id: string;
-      branch_id: string | null;
-      template_id: string | null;
-      shift_name: string;
-      shift_date: string;
-      start_time: string;
-      end_time: string;
-      duration_minutes: number;
-      shift_order: number;
-      is_open_shift: boolean;
-    }> = [];
-
-    for (const userId of selectedStaffIds) {
-      const emp = staffList.find((u) => u.id === userId);
-      for (const dateStr of dateList) {
-        activeSlots.forEach((slot, idx) => {
-          rowsToSave.push({
-            user_id: userId,
-            branch_id: emp?.branch_id ?? null,
-            template_id: slot.template_id,
-            shift_name: slot.name,
-            shift_date: dateStr,
-            start_time: slot.startTime,
-            end_time: slot.endTime,
-            duration_minutes: slot.durationMinutes,
-            shift_order: idx + 1,
-            is_open_shift: Boolean(slot.isOpenShift),
-          });
-        });
-      }
-    }
-
     setSavingRoster(true);
     try {
+      // Resolve organization_id from logged-in admin/manager profile, selected staff, or auth profile
+      let fallbackOrgId: string | null =
+        currentUser?.organization_id ||
+        staffList.find((u) => u.organization_id)?.organization_id ||
+        branches.find((b) => b.organization_id)?.organization_id ||
+        null;
+
+      if (!fallbackOrgId) {
+        const { data: authData } = await supabase.auth.getUser();
+        if (authData?.user?.id) {
+          const { data: myProfile } = await supabase
+            .from('users')
+            .select('organization_id')
+            .eq('id', authData.user.id)
+            .maybeSingle();
+          if (myProfile && typeof myProfile.organization_id === 'string') {
+            fallbackOrgId = myProfile.organization_id;
+          }
+        }
+      }
+
+      type ShiftRowPayload = {
+        organization_id?: string;
+        user_id: string;
+        branch_id: string | null;
+        template_id?: string | null;
+        shift_name: string;
+        shift_date: string;
+        start_time: string;
+        end_time: string;
+        duration_minutes: number;
+        shift_order?: number;
+        is_open_shift?: boolean;
+      };
+
+      const rowsToSave: ShiftRowPayload[] = [];
+      const seenKeys = new Set<string>();
+
+      for (const userId of selectedStaffIds) {
+        const emp = staffList.find((u) => u.id === userId);
+        const empOrgId =
+          currentUser?.organization_id ||
+          emp?.organization_id ||
+          branches.find((b) => b.id === emp?.branch_id)?.organization_id ||
+          fallbackOrgId;
+
+        for (const dateStr of dateList) {
+          activeSlots.forEach((slot, idx) => {
+            const slotKey = `${userId}__${dateStr}__${normalizeTimeKey(slot.startTime)}__${normalizeTimeKey(slot.endTime)}`;
+            if (seenKeys.has(slotKey)) return;
+            seenKeys.add(slotKey);
+
+            const row: ShiftRowPayload = {
+              user_id: userId,
+              branch_id: emp?.branch_id ?? null,
+              template_id: slot.template_id,
+              shift_name: slot.name,
+              shift_date: dateStr,
+              start_time: slot.startTime,
+              end_time: slot.endTime,
+              duration_minutes: slot.durationMinutes,
+              shift_order: idx + 1,
+              is_open_shift: Boolean(slot.isOpenShift),
+            };
+            if (empOrgId) {
+              row.organization_id = empOrgId;
+            }
+            rowsToSave.push(row);
+          });
+        }
+      }
+
       if (replaceExisting) {
         const { error: delErr } = await supabase
           .from('staff_shifts')
@@ -569,33 +677,119 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
         if (delErr) throw delErr;
       }
 
-      let upsertErr = (
-        await supabase
-          .from('staff_shifts')
-          .upsert(rowsToSave, { onConflict: 'user_id,shift_date,start_time,end_time' })
-      ).error;
+      // Check existing shifts for the selected users & date range so we cleanly update duplicates
+      // instead of failing on missing ON CONFLICT constraints or duplicate key violations
+      const { data: existingShiftsData, error: existingFetchErr } = await supabase
+        .from('staff_shifts')
+        .select('id, user_id, shift_date, start_time, end_time')
+        .in('user_id', selectedStaffIds)
+        .gte('shift_date', assignStartDate)
+        .lte('shift_date', assignEndDate);
 
-      if (upsertErr && upsertErr.message.includes('is_open_shift')) {
-        const compatRows = rowsToSave.map((row) => {
-          const { is_open_shift: _omit, ...rest } = row;
-          void _omit;
-          return rest;
-        });
-        upsertErr = (
-          await supabase
-            .from('staff_shifts')
-            .upsert(compatRows, { onConflict: 'user_id,shift_date,start_time,end_time' })
-        ).error;
-      }
+      if (existingFetchErr) throw existingFetchErr;
 
-      if (upsertErr) {
-        if (upsertErr.message.includes('staff_shifts_user_id_shift_date_key')) {
-          throw new Error(
-            'Your database still has the legacy 1-shift-per-day constraint. Run the updated supabase/migration.sql (Section 15) in Supabase SQL Editor to enable split shifts.'
-          );
+      const existingBySlot = new Map<string, string>();
+      const existingByUserDate = new Map<string, string>();
+      for (const ex of (existingShiftsData as Array<{
+        id: string;
+        user_id: string;
+        shift_date: string;
+        start_time: string;
+        end_time: string;
+      }>) || []) {
+        const exactKey = `${ex.user_id}__${ex.shift_date}__${normalizeTimeKey(ex.start_time)}__${normalizeTimeKey(ex.end_time)}`;
+        existingBySlot.set(exactKey, ex.id);
+        const dayKey = `${ex.user_id}__${ex.shift_date}`;
+        if (!existingByUserDate.has(dayKey)) {
+          existingByUserDate.set(dayKey, ex.id);
         }
-        throw upsertErr;
       }
+
+      const optionalCols = ['is_open_shift', 'template_id', 'shift_order', 'organization_id'];
+      const omittedCols = new Set<string>();
+
+      const buildCompatPayload = (row: ShiftRowPayload): Record<string, unknown> => {
+        const cleaned: Record<string, unknown> = { ...row };
+        for (const col of omittedCols) {
+          delete cleaned[col];
+        }
+        return cleaned;
+      };
+
+      const updateShiftById = async (id: string, row: ShiftRowPayload) => {
+        for (let attempt = 0; attempt <= optionalCols.length; attempt += 1) {
+          const { error: updErr } = await supabase
+            .from('staff_shifts')
+            .update(buildCompatPayload(row))
+            .eq('id', id);
+          if (!updErr) return;
+          const missingCol = detectMissingColumn(updErr.message, optionalCols);
+          if (missingCol && !omittedCols.has(missingCol)) {
+            omittedCols.add(missingCol);
+            continue;
+          }
+          throw updErr;
+        }
+      };
+
+      const insertShiftBatch = async (batch: ShiftRowPayload[]) => {
+        if (batch.length === 0) return;
+        for (let attempt = 0; attempt <= optionalCols.length; attempt += 1) {
+          const { error: insErr } = await supabase
+            .from('staff_shifts')
+            .insert(batch.map(buildCompatPayload));
+          if (!insErr) return;
+          const missingCol = detectMissingColumn(insErr.message, optionalCols);
+          if (missingCol && !omittedCols.has(missingCol)) {
+            omittedCols.add(missingCol);
+            continue;
+          }
+          if (
+            insErr.message.includes('staff_shifts_user_id_shift_date_key') ||
+            (insErr.code === '23505' && insErr.message.includes('user_id') && insErr.message.includes('shift_date') && !insErr.message.includes('start_time'))
+          ) {
+            if (activeSlots.length > 1) {
+              throw new Error(
+                'Your database still has the legacy 1-shift-per-day constraint. Run the updated supabase/migration.sql (Section 15) in Supabase SQL Editor to enable split shifts.'
+              );
+            }
+            // Single shift per day on legacy constraint: cleanly update existing shift per user/date
+            for (const row of batch) {
+              const dayKey = `${row.user_id}__${row.shift_date}`;
+              const existingDayId = existingByUserDate.get(dayKey);
+              if (existingDayId) {
+                await updateShiftById(existingDayId, row);
+              } else {
+                const { error: singleInsErr } = await supabase
+                  .from('staff_shifts')
+                  .insert(buildCompatPayload(row));
+                if (singleInsErr) throw singleInsErr;
+              }
+            }
+            return;
+          }
+          throw insErr;
+        }
+      };
+
+      const rowsToUpdate: Array<{ id: string; row: ShiftRowPayload }> = [];
+      const rowsToInsert: ShiftRowPayload[] = [];
+
+      for (const row of rowsToSave) {
+        const exactKey = `${row.user_id}__${row.shift_date}__${normalizeTimeKey(row.start_time)}__${normalizeTimeKey(row.end_time)}`;
+        const existingId = existingBySlot.get(exactKey);
+        if (existingId) {
+          rowsToUpdate.push({ id: existingId, row });
+        } else {
+          rowsToInsert.push(row);
+        }
+      }
+
+      for (const item of rowsToUpdate) {
+        await updateShiftById(item.id, item.row);
+      }
+
+      await insertShiftBatch(rowsToInsert);
 
       setFeedback(
         `Assigned ${rowsToSave.length} shift ${rowsToSave.length === 1 ? 'entry' : 'entries'} across ${selectedStaffIds.length} ${selectedStaffIds.length === 1 ? 'employee' : 'employees'} (${daySpan} ${daySpan === 1 ? 'day' : 'days'}).`
@@ -612,7 +806,7 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
 
       await loadRosterData();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to assign roster shifts.');
+      setError(extractSupabaseErrorMessage(err, 'Unable to assign roster shifts.'));
     } finally {
       setSavingRoster(false);
     }
@@ -647,43 +841,78 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
         ? 'Open Shift'
         : editShiftForm.shift_name.trim() || 'Shift';
 
-      let updateErr = (
-        await supabase
-          .from('staff_shifts')
-          .update({
-            shift_name: shiftNameVal,
-            shift_date: editShiftForm.shift_date,
-            start_time: startVal,
-            end_time: endVal,
-            duration_minutes: durationMinutes,
-            branch_id: editShiftForm.branch_id || null,
-            is_open_shift: editShiftForm.is_open_shift,
-          })
-          .eq('id', editingShift.id)
-      ).error;
+      const staffMatch = staffList.find((u) => u.id === editingShift.user_id);
+      const resolvedOrgId =
+        currentUser?.organization_id ||
+        editingShift.organization_id ||
+        staffMatch?.organization_id ||
+        branches.find((b) => b.id === (editShiftForm.branch_id || editingShift.branch_id))
+          ?.organization_id ||
+        null;
 
-      if (updateErr && updateErr.message.includes('is_open_shift')) {
-        updateErr = (
-          await supabase
-            .from('staff_shifts')
-            .update({
-              shift_name: shiftNameVal,
-              shift_date: editShiftForm.shift_date,
-              start_time: startVal,
-              end_time: endVal,
-              duration_minutes: durationMinutes,
-              branch_id: editShiftForm.branch_id || null,
-            })
-            .eq('id', editingShift.id)
-        ).error;
+      // Remove any duplicate shift with the exact target user/date/start/end (other than this row)
+      const { data: conflictingRows } = await supabase
+        .from('staff_shifts')
+        .select('id, start_time, end_time')
+        .eq('user_id', editingShift.user_id)
+        .eq('shift_date', editShiftForm.shift_date)
+        .neq('id', editingShift.id);
+
+      const duplicateIds = ((conflictingRows as Array<{
+        id: string;
+        start_time: string;
+        end_time: string;
+      }>) || [])
+        .filter(
+          (r) =>
+            normalizeTimeKey(r.start_time) === normalizeTimeKey(startVal) &&
+            normalizeTimeKey(r.end_time) === normalizeTimeKey(endVal)
+        )
+        .map((r) => r.id);
+
+      if (duplicateIds.length > 0) {
+        const { error: cleanupErr } = await supabase
+          .from('staff_shifts')
+          .delete()
+          .in('id', duplicateIds);
+        if (cleanupErr) throw cleanupErr;
       }
 
-      if (updateErr) throw updateErr;
+      const updatePayload: Record<string, unknown> = {
+        shift_name: shiftNameVal,
+        shift_date: editShiftForm.shift_date,
+        start_time: startVal,
+        end_time: endVal,
+        duration_minutes: durationMinutes,
+        branch_id: editShiftForm.branch_id || null,
+        is_open_shift: editShiftForm.is_open_shift,
+      };
+      if (resolvedOrgId) {
+        updatePayload.organization_id = resolvedOrgId;
+      }
+
+      const optionalCols = ['is_open_shift', 'organization_id'];
+      for (let attempt = 0; attempt <= optionalCols.length; attempt += 1) {
+        const { error: updateErr } = await supabase
+          .from('staff_shifts')
+          .update(updatePayload)
+          .eq('id', editingShift.id);
+
+        if (!updateErr) break;
+
+        const missingCol = detectMissingColumn(updateErr.message, optionalCols);
+        if (missingCol && missingCol in updatePayload) {
+          delete updatePayload[missingCol];
+          continue;
+        }
+        throw updateErr;
+      }
+
       setEditingShift(null);
       setFeedback('Shift updated.');
       await loadRosterData();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to update shift.');
+      setError(extractSupabaseErrorMessage(err, 'Unable to update shift.'));
     } finally {
       setSavingEditShift(false);
     }
@@ -698,7 +927,7 @@ export default function ShiftsRosterPanel({ canManageShifts }: ShiftsRosterPanel
       if (delErr) throw delErr;
       await loadRosterData();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to delete shift.');
+      setError(extractSupabaseErrorMessage(err, 'Unable to delete shift.'));
     } finally {
       setDeletingShiftId(null);
     }

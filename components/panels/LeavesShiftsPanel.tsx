@@ -13,14 +13,29 @@ import {
 import { supabase } from '@/lib/supabase';
 import { formatShortDate } from '@/lib/staff-helpers';
 import ShiftsRosterPanel from '@/components/panels/ShiftsRosterPanel';
-import type { Announcement, AnnouncementCategory } from '@/types/database';
+import type { Announcement, AnnouncementCategory, UserProfile } from '@/types/database';
+
+function extractErrorMessage(err: unknown, fallback: string): string {
+  if (err instanceof Error && err.message) return err.message;
+  if (err && typeof err === 'object') {
+    const maybe = err as { message?: unknown };
+    if (typeof maybe.message === 'string' && maybe.message.trim()) {
+      return maybe.message.trim();
+    }
+  }
+  return fallback;
+}
 
 interface LeavesShiftsPanelProps {
+  currentUser?: UserProfile | null;
   canManageShifts: boolean;
   canApproveLeaves?: boolean;
 }
 
-export default function LeavesShiftsPanel({ canManageShifts }: LeavesShiftsPanelProps) {
+export default function LeavesShiftsPanel({
+  currentUser,
+  canManageShifts,
+}: LeavesShiftsPanelProps) {
   const [section, setSection] = useState<'shifts' | 'notices'>('shifts');
   const [loadingNotices, setLoadingNotices] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -49,7 +64,7 @@ export default function LeavesShiftsPanel({ canManageShifts }: LeavesShiftsPanel
       if (noticesErr) throw noticesErr;
       setAnnouncements((data as Announcement[]) ?? []);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to load announcements.');
+      setError(extractErrorMessage(err, 'Unable to load announcements.'));
     } finally {
       setLoadingNotices(false);
     }
@@ -73,12 +88,22 @@ export default function LeavesShiftsPanel({ canManageShifts }: LeavesShiftsPanel
     setError(null);
     setFeedback(null);
     try {
-      const { error: insertErr } = await supabase.from('announcements').insert({
+      const payload: {
+        title: string;
+        message: string;
+        category: AnnouncementCategory;
+        event_date: string | null;
+        organization_id?: string;
+      } = {
         title: noticeTitle.trim(),
         message: noticeMessage.trim(),
         category: noticeCategory,
         event_date: noticeEventDate || null,
-      });
+      };
+      if (currentUser?.organization_id) {
+        payload.organization_id = currentUser.organization_id;
+      }
+      const { error: insertErr } = await supabase.from('announcements').insert(payload);
       if (insertErr) throw insertErr;
       setNoticeTitle('');
       setNoticeMessage('');
@@ -86,7 +111,7 @@ export default function LeavesShiftsPanel({ canManageShifts }: LeavesShiftsPanel
       setFeedback('Announcement published to Staff app.');
       await loadNotices();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to publish announcement.');
+      setError(extractErrorMessage(err, 'Unable to publish announcement.'));
     } finally {
       setSavingNotice(false);
     }
@@ -99,7 +124,7 @@ export default function LeavesShiftsPanel({ canManageShifts }: LeavesShiftsPanel
       if (delErr) throw delErr;
       await loadNotices();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to remove announcement.');
+      setError(extractErrorMessage(err, 'Unable to remove announcement.'));
     }
   };
 
@@ -146,7 +171,7 @@ export default function LeavesShiftsPanel({ canManageShifts }: LeavesShiftsPanel
       </div>
 
       {section === 'shifts' ? (
-        <ShiftsRosterPanel canManageShifts={canManageShifts} />
+        <ShiftsRosterPanel currentUser={currentUser} canManageShifts={canManageShifts} />
       ) : (
         <div className="space-y-4">
           {feedback && (

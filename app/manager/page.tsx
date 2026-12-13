@@ -263,6 +263,7 @@ function ManagerWorkspace({
 
       {resolvedActiveTab === 'shifts_leaves' && (
         <LeavesShiftsPanel
+          currentUser={profile}
           canManageShifts={permissions.can_manage_staff}
           canApproveLeaves={permissions.can_approve_attendance || permissions.can_manage_staff}
         />
