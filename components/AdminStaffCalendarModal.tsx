@@ -39,6 +39,7 @@ import {
   evaluateAttendanceLog,
   formatHoursCompact,
   formatMinutesAsDuration,
+  isOpenLogStillPunchOutEligible,
   isShiftOpen,
   normalizeAttendanceRules,
   type AttendanceRules,
@@ -565,7 +566,15 @@ function AdminStaffCalendarModalInner({
         rules.grace_minutes,
         editingDateKey
       );
-      const isPast = editingDateKey < todayStr;
+      const stillOpen = isOpenLogStillPunchOutEligible(
+        {
+          date: editingDateKey,
+          punch_in_time: punchInIso,
+          punch_out_time: null,
+        },
+        rules
+      );
+      const isPast = editingDateKey < todayStr && !stillOpen;
       return {
         valid: true as const,
         mode: isPast ? ('missing_out' as const) : ('active' as const),

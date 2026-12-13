@@ -595,59 +595,29 @@ export default function ShiftsRosterPanel({
 
     setSavingRoster(true);
     try {
-      // Resolve organization_id from logged-in admin/manager profile, selected staff, or auth profile
-      let fallbackOrgId: string | null =
-        currentUser?.organization_id ||
-        staffList.find((u) => u.organization_id)?.organization_id ||
-        branches.find((b) => b.organization_id)?.organization_id ||
-        null;
-
-      if (!fallbackOrgId) {
-        const { data: authData } = await supabase.auth.getUser();
-        if (authData?.user?.id) {
-          const { data: myProfile } = await supabase
-            .from('users')
-            .select('organization_id')
-            .eq('id', authData.user.id)
-            .maybeSingle();
-          if (myProfile && typeof myProfile.organization_id === 'string') {
-            fallbackOrgId = myProfile.organization_id;
-          }
-        }
-      }
-
-      type ShiftRowPayload = {
-        organization_id?: string;
+      const shiftsPayload: Array<{
         user_id: string;
         branch_id: string | null;
-        template_id?: string | null;
+        template_id: string | null;
         shift_name: string;
         shift_date: string;
         start_time: string;
         end_time: string;
         duration_minutes: number;
-        shift_order?: number;
-        is_open_shift?: boolean;
-      };
-
-      const rowsToSave: ShiftRowPayload[] = [];
+        shift_order: number;
+        is_open_shift: boolean;
+      }> = [];
       const seenKeys = new Set<string>();
 
       for (const userId of selectedStaffIds) {
         const emp = staffList.find((u) => u.id === userId);
-        const empOrgId =
-          currentUser?.organization_id ||
-          emp?.organization_id ||
-          branches.find((b) => b.id === emp?.branch_id)?.organization_id ||
-          fallbackOrgId;
-
         for (const dateStr of dateList) {
           activeSlots.forEach((slot, idx) => {
             const slotKey = `${userId}__${dateStr}__${normalizeTimeKey(slot.startTime)}__${normalizeTimeKey(slot.endTime)}`;
             if (seenKeys.has(slotKey)) return;
             seenKeys.add(slotKey);
 
-            const row: ShiftRowPayload = {
+            shiftsPayload.push({
               user_id: userId,
               branch_id: emp?.branch_id ?? null,
               template_id: slot.template_id,
@@ -658,141 +628,37 @@ export default function ShiftsRosterPanel({
               duration_minutes: slot.durationMinutes,
               shift_order: idx + 1,
               is_open_shift: Boolean(slot.isOpenShift),
-            };
-            if (empOrgId) {
-              row.organization_id = empOrgId;
-            }
-            rowsToSave.push(row);
+            });
           });
         }
       }
 
       if (replaceExisting) {
-        const { error: delErr } = await supabase
+        // Best-effort clear of existing slots in the selected range before batch RPC assignment
+        await supabase
           .from('staff_shifts')
           .delete()
           .in('user_id', selectedStaffIds)
           .gte('shift_date', assignStartDate)
           .lte('shift_date', assignEndDate);
-        if (delErr) throw delErr;
       }
 
-      // Check existing shifts for the selected users & date range so we cleanly update duplicates
-      // instead of failing on missing ON CONFLICT constraints or duplicate key violations
-      const { data: existingShiftsData, error: existingFetchErr } = await supabase
-        .from('staff_shifts')
-        .select('id, user_id, shift_date, start_time, end_time')
-        .in('user_id', selectedStaffIds)
-        .gte('shift_date', assignStartDate)
-        .lte('shift_date', assignEndDate);
+      const { data: rpcData, error: rpcErr } = await supabase.rpc('assign_staff_shifts_batch', {
+        p_shifts: shiftsPayload,
+      });
 
-      if (existingFetchErr) throw existingFetchErr;
-
-      const existingBySlot = new Map<string, string>();
-      const existingByUserDate = new Map<string, string>();
-      for (const ex of (existingShiftsData as Array<{
-        id: string;
-        user_id: string;
-        shift_date: string;
-        start_time: string;
-        end_time: string;
-      }>) || []) {
-        const exactKey = `${ex.user_id}__${ex.shift_date}__${normalizeTimeKey(ex.start_time)}__${normalizeTimeKey(ex.end_time)}`;
-        existingBySlot.set(exactKey, ex.id);
-        const dayKey = `${ex.user_id}__${ex.shift_date}`;
-        if (!existingByUserDate.has(dayKey)) {
-          existingByUserDate.set(dayKey, ex.id);
-        }
+      const rpcResult = rpcData as { ok?: boolean; error?: string; message?: string } | null;
+      if (rpcErr || rpcResult?.ok === false) {
+        throw new Error(
+          rpcErr?.message ||
+            rpcResult?.error ||
+            rpcResult?.message ||
+            'Unable to assign roster shifts.'
+        );
       }
-
-      const optionalCols = ['is_open_shift', 'template_id', 'shift_order', 'organization_id'];
-      const omittedCols = new Set<string>();
-
-      const buildCompatPayload = (row: ShiftRowPayload): Record<string, unknown> => {
-        const cleaned: Record<string, unknown> = { ...row };
-        for (const col of omittedCols) {
-          delete cleaned[col];
-        }
-        return cleaned;
-      };
-
-      const updateShiftById = async (id: string, row: ShiftRowPayload) => {
-        for (let attempt = 0; attempt <= optionalCols.length; attempt += 1) {
-          const { error: updErr } = await supabase
-            .from('staff_shifts')
-            .update(buildCompatPayload(row))
-            .eq('id', id);
-          if (!updErr) return;
-          const missingCol = detectMissingColumn(updErr.message, optionalCols);
-          if (missingCol && !omittedCols.has(missingCol)) {
-            omittedCols.add(missingCol);
-            continue;
-          }
-          throw updErr;
-        }
-      };
-
-      const insertShiftBatch = async (batch: ShiftRowPayload[]) => {
-        if (batch.length === 0) return;
-        for (let attempt = 0; attempt <= optionalCols.length; attempt += 1) {
-          const { error: insErr } = await supabase
-            .from('staff_shifts')
-            .insert(batch.map(buildCompatPayload));
-          if (!insErr) return;
-          const missingCol = detectMissingColumn(insErr.message, optionalCols);
-          if (missingCol && !omittedCols.has(missingCol)) {
-            omittedCols.add(missingCol);
-            continue;
-          }
-          if (
-            insErr.message.includes('staff_shifts_user_id_shift_date_key') ||
-            (insErr.code === '23505' && insErr.message.includes('user_id') && insErr.message.includes('shift_date') && !insErr.message.includes('start_time'))
-          ) {
-            if (activeSlots.length > 1) {
-              throw new Error(
-                'Your database still has the legacy 1-shift-per-day constraint. Run the updated supabase/migration.sql (Section 15) in Supabase SQL Editor to enable split shifts.'
-              );
-            }
-            // Single shift per day on legacy constraint: cleanly update existing shift per user/date
-            for (const row of batch) {
-              const dayKey = `${row.user_id}__${row.shift_date}`;
-              const existingDayId = existingByUserDate.get(dayKey);
-              if (existingDayId) {
-                await updateShiftById(existingDayId, row);
-              } else {
-                const { error: singleInsErr } = await supabase
-                  .from('staff_shifts')
-                  .insert(buildCompatPayload(row));
-                if (singleInsErr) throw singleInsErr;
-              }
-            }
-            return;
-          }
-          throw insErr;
-        }
-      };
-
-      const rowsToUpdate: Array<{ id: string; row: ShiftRowPayload }> = [];
-      const rowsToInsert: ShiftRowPayload[] = [];
-
-      for (const row of rowsToSave) {
-        const exactKey = `${row.user_id}__${row.shift_date}__${normalizeTimeKey(row.start_time)}__${normalizeTimeKey(row.end_time)}`;
-        const existingId = existingBySlot.get(exactKey);
-        if (existingId) {
-          rowsToUpdate.push({ id: existingId, row });
-        } else {
-          rowsToInsert.push(row);
-        }
-      }
-
-      for (const item of rowsToUpdate) {
-        await updateShiftById(item.id, item.row);
-      }
-
-      await insertShiftBatch(rowsToInsert);
 
       setFeedback(
-        `Assigned ${rowsToSave.length} shift ${rowsToSave.length === 1 ? 'entry' : 'entries'} across ${selectedStaffIds.length} ${selectedStaffIds.length === 1 ? 'employee' : 'employees'} (${daySpan} ${daySpan === 1 ? 'day' : 'days'}).`
+        `Assigned ${shiftsPayload.length} shift ${shiftsPayload.length === 1 ? 'entry' : 'entries'} across ${selectedStaffIds.length} ${selectedStaffIds.length === 1 ? 'employee' : 'employees'} (${daySpan} ${daySpan === 1 ? 'day' : 'days'}).`
       );
 
       // Jump roster view to include assigned date if outside current view

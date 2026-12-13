@@ -12,8 +12,11 @@ import {
 import { supabase } from '@/lib/supabase';
 import {
   DEFAULT_ATTENDANCE_RULES,
+  MAX_OPEN_SHIFT_HOURS,
+  formatCutoffTimeLabel,
   formatHoursAsHHMM,
   normalizeAttendanceRules,
+  normalizeDayCutoffTime,
   type AttendanceRules,
 } from '@/lib/attendance-rules';
 
@@ -24,6 +27,12 @@ interface AttendanceSettingsCardProps {
 
 const FULL_DAY_PRESETS = [7.5, 8, 8.5, 9];
 const HALF_DAY_PRESETS = [3.5, 4, 4.5, 5];
+const CUTOFF_TIME_PRESETS = [
+  { label: '02:00 AM', value: '02:00' },
+  { label: '03:00 AM', value: '03:00' },
+  { label: '04:00 AM', value: '04:00' },
+  { label: '06:00 AM', value: '06:00' },
+];
 
 export default function AttendanceSettingsCard({
   canEdit = true,
@@ -37,6 +46,9 @@ export default function AttendanceSettingsCard({
   );
   const [graceInput, setGraceInput] = useState(
     String(DEFAULT_ATTENDANCE_RULES.grace_minutes)
+  );
+  const [cutoffTimeInput, setCutoffTimeInput] = useState(
+    DEFAULT_ATTENDANCE_RULES.day_cutoff_time
   );
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -60,6 +72,7 @@ export default function AttendanceSettingsCard({
         setFullDayInput(String(normalized.full_day_hours));
         setHalfDayInput(String(normalized.half_day_hours));
         setGraceInput(String(normalized.grace_minutes));
+        setCutoffTimeInput(normalized.day_cutoff_time);
       }
     } catch {
       // Keep default values if schema migration not yet applied
@@ -101,44 +114,74 @@ export default function AttendanceSettingsCard({
       return;
     }
 
+    const normalizedCutoff = normalizeDayCutoffTime(cutoffTimeInput);
     const nextRules: AttendanceRules = {
       full_day_hours: Number(parsedFull.toFixed(2)),
       half_day_hours: Number(parsedHalf.toFixed(2)),
       grace_minutes: Math.round(parsedGrace),
+      day_cutoff_time: normalizedCutoff,
     };
 
     setSaving(true);
     try {
+      let savedWithoutCutoffColumn = false;
       const { error: upsertErr } = await supabase.from('app_settings').upsert(
         {
           id: 1,
           full_day_hours: nextRules.full_day_hours,
           half_day_hours: nextRules.half_day_hours,
           grace_minutes: nextRules.grace_minutes,
+          day_cutoff_time: nextRules.day_cutoff_time,
           updated_at: new Date().toISOString(),
         },
         { onConflict: 'id' }
       );
 
       if (upsertErr) {
-        if (
+        if (upsertErr.message.includes('day_cutoff_time')) {
+          const { error: fallbackErr } = await supabase.from('app_settings').upsert(
+            {
+              id: 1,
+              full_day_hours: nextRules.full_day_hours,
+              half_day_hours: nextRules.half_day_hours,
+              grace_minutes: nextRules.grace_minutes,
+              updated_at: new Date().toISOString(),
+            },
+            { onConflict: 'id' }
+          );
+          if (fallbackErr) throw fallbackErr;
+          savedWithoutCutoffColumn = true;
+        } else if (
           upsertErr.message.includes('full_day_hours') ||
           upsertErr.message.includes('half_day_hours') ||
           upsertErr.message.includes('grace_minutes')
         ) {
           throw new Error(
-            `Database columns missing (${upsertErr.message}). Run Section 19 of supabase/migration.sql in Supabase SQL Editor.`
+            `Database columns missing (${upsertErr.message}). Run the latest supabase/migration.sql in Supabase SQL Editor.`
           );
+        } else {
+          throw upsertErr;
         }
-        throw upsertErr;
       }
 
-      setFeedback(
-        `Saved globally: Full Day ≥ ${nextRules.full_day_hours}h (${formatHoursAsHHMM(nextRules.full_day_hours)}), Half Day ≥ ${nextRules.half_day_hours}h (${formatHoursAsHHMM(nextRules.half_day_hours)}), Grace ${nextRules.grace_minutes}m.`
-      );
+      if (savedWithoutCutoffColumn) {
+        setFeedback(
+          `Saved duty hours (Full ≥ ${nextRules.full_day_hours}h, Half ≥ ${nextRules.half_day_hours}h, Grace ${nextRules.grace_minutes}m). To persist custom Day Cutoff Time, add the day_cutoff_time column from supabase/migration.sql.`
+        );
+      } else {
+        setFeedback(
+          `Saved globally: Full Day ≥ ${nextRules.full_day_hours}h (${formatHoursAsHHMM(nextRules.full_day_hours)}), Half Day ≥ ${nextRules.half_day_hours}h (${formatHoursAsHHMM(nextRules.half_day_hours)}), Grace ${nextRules.grace_minutes}m, Cutoff ${formatCutoffTimeLabel(nextRules.day_cutoff_time)}.`
+        );
+      }
       onSaved?.(nextRules);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to save duty-hour settings.');
+      const msg =
+        err instanceof Error
+          ? err.message
+          : err && typeof err === 'object' && 'message' in err && typeof (err as { message?: unknown }).message === 'string'
+            ? (err as { message: string }).message
+            : 'Unable to save duty-hour settings.';
+      setError(msg);
     } finally {
       setSaving(false);
     }
@@ -156,13 +199,13 @@ export default function AttendanceSettingsCard({
               Attendance &amp; Duty Hours Settings
             </h2>
             <p className="text-xs text-slate-600">
-              Global thresholds persisted in Supabase for automatic Full Day, Half Day, Incomplete Invalidation &amp; Late/Early markers
+              Global thresholds persisted in Supabase for Full Day, Half Day, Late/Early grace &amp; overnight Day Cutoff
             </p>
           </div>
         </div>
         {!loading && Number.isFinite(parsedFull) && Number.isFinite(parsedHalf) && (
           <div className="text-[11px] font-mono tabular-nums text-[#15803D] bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-lg whitespace-nowrap self-start sm:self-auto">
-            Full ≥ {parsedFull || 8}h · Half ≥ {parsedHalf || 4}h · Grace {Math.round(parsedGrace || 0)}m
+            Full ≥ {parsedFull || 8}h · Half ≥ {parsedHalf || 4}h · Grace {Math.round(parsedGrace || 0)}m · Cutoff {formatCutoffTimeLabel(cutoffTimeInput)}
           </div>
         )}
       </div>
@@ -185,14 +228,14 @@ export default function AttendanceSettingsCard({
       )}
 
       {loading ? (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {[1, 2, 3].map((i) => (
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+          {[1, 2, 3, 4].map((i) => (
             <div key={i} className="h-24 bg-slate-100 rounded-xl animate-pulse" />
           ))}
         </div>
       ) : (
         <form onSubmit={handleSave} className="space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
             {/* Full Day Minimum Hours */}
             <div className="p-4 rounded-xl border border-slate-200 bg-slate-50 space-y-2.5">
               <div className="flex items-center justify-between gap-2">
@@ -338,6 +381,53 @@ export default function AttendanceSettingsCard({
               )}
               <p className="text-[11px] text-slate-600 leading-snug">
                 Buffer for fixed-shift <strong className="text-slate-900">Late In</strong> &amp; <strong className="text-slate-900">Early Out</strong> marks (skipped for Open Shift).
+              </p>
+            </div>
+
+            {/* Attendance Day Cutoff Time (Overnight Punch-Out Window) */}
+            <div className="p-4 rounded-xl border border-slate-200 bg-slate-50 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <label
+                  htmlFor="day-cutoff-time-input"
+                  className="text-xs font-bold text-slate-900"
+                >
+                  Attendance Day Cutoff Time
+                </label>
+                <span className="text-[11px] font-mono tabular-nums font-semibold text-[#0E68B3]">
+                  {formatCutoffTimeLabel(cutoffTimeInput)}
+                </span>
+              </div>
+              <input
+                id="day-cutoff-time-input"
+                type="time"
+                required
+                disabled={!canEdit}
+                value={cutoffTimeInput}
+                onChange={(e) => setCutoffTimeInput(e.target.value)}
+                className="w-full px-3 py-2 text-sm font-mono tabular-nums border border-slate-300 rounded-lg bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0E68B3]/20 focus:border-[#0E68B3] disabled:opacity-50"
+              />
+              {canEdit && (
+                <div className="flex flex-wrap gap-1.5">
+                  {CUTOFF_TIME_PRESETS.map((preset) => (
+                    <button
+                      key={preset.value}
+                      type="button"
+                      onClick={() => setCutoffTimeInput(preset.value)}
+                      className={`px-2 py-0.5 rounded-md text-[11px] font-mono font-semibold border transition-colors ${
+                        normalizeDayCutoffTime(cutoffTimeInput) === preset.value
+                          ? 'bg-[#0E68B3] text-white border-[#0E68B3]'
+                          : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+                      }`}
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <p className="text-[11px] text-slate-600 leading-snug">
+                Previous day&apos;s open shifts stay punch-out-able past midnight until this time (max{' '}
+                <strong className="text-slate-900">{MAX_OPEN_SHIFT_HOURS}h</strong>), then mark as{' '}
+                <strong className="text-slate-900">Invalid / Punch Error</strong>.
               </p>
             </div>
           </div>

@@ -1,8 +1,10 @@
 import {
   addDaysToDateString,
+  formatTime12h,
   parseLocalDate,
   sortShiftsChronologically,
   timeStringToMinutes,
+  toLocalDateString,
 } from '@/lib/staff-helpers';
 import type {
   AppSettings,
@@ -11,20 +13,42 @@ import type {
   StaffShift,
 } from '@/types/database';
 
+export const MAX_OPEN_SHIFT_HOURS = 20;
+
 export interface AttendanceRules {
   full_day_hours: number;
   half_day_hours: number;
   grace_minutes: number;
+  day_cutoff_time: string; // 'HH:MM' 24h local time (default '06:00')
 }
 
 export const DEFAULT_ATTENDANCE_RULES: AttendanceRules = {
   full_day_hours: 8,
   half_day_hours: 4,
   grace_minutes: 10,
+  day_cutoff_time: '06:00',
 };
 
+export function normalizeDayCutoffTime(raw?: string | null): string {
+  const trimmed = (raw || '').trim();
+  const match = /^(\d{1,2}):(\d{2})/.exec(trimmed);
+  if (!match) return DEFAULT_ATTENDANCE_RULES.day_cutoff_time;
+  const h = Number(match[1]);
+  const m = Number(match[2]);
+  if (!Number.isFinite(h) || !Number.isFinite(m) || h < 0 || h > 23 || m < 0 || m > 59) {
+    return DEFAULT_ATTENDANCE_RULES.day_cutoff_time;
+  }
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+}
+
+export function formatCutoffTimeLabel(time24?: string | null): string {
+  return formatTime12h(normalizeDayCutoffTime(time24));
+}
+
 export function normalizeAttendanceRules(
-  raw?: Partial<Pick<AppSettings, 'full_day_hours' | 'half_day_hours' | 'grace_minutes'>> | null
+  raw?: Partial<
+    Pick<AppSettings, 'full_day_hours' | 'half_day_hours' | 'grace_minutes' | 'day_cutoff_time'>
+  > | null
 ): AttendanceRules {
   const fullRaw = Number(raw?.full_day_hours);
   const fullDayHours =
@@ -45,11 +69,71 @@ export function normalizeAttendanceRules(
       ? Math.round(graceRaw)
       : DEFAULT_ATTENDANCE_RULES.grace_minutes;
 
+  const dayCutoffTime = normalizeDayCutoffTime(raw?.day_cutoff_time);
+
   return {
     full_day_hours: fullDayHours,
     half_day_hours: halfDayHours,
     grace_minutes: graceMinutes,
+    day_cutoff_time: dayCutoffTime,
   };
+}
+
+/**
+ * Determines whether an unclosed Punch-In record (`punch_out_time` is null)
+ * is still eligible for Punch Out.
+ * - Same calendar day: always eligible.
+ * - Previous calendar day (yesterday): eligible while current local time is before
+ *   the configured `day_cutoff_time` (default 06:00 AM) AND total elapsed duration
+ *   from `punch_in_time` does not exceed MAX_OPEN_SHIFT_HOURS (20 hours).
+ */
+export function isOpenLogStillPunchOutEligible(
+  log: Pick<AttendanceLog, 'date' | 'punch_in_time' | 'punch_out_time'>,
+  rules: AttendanceRules = DEFAULT_ATTENDANCE_RULES,
+  now: Date = new Date()
+): boolean {
+  if (!log.punch_in_time || log.punch_out_time) return false;
+
+  const todayStr = toLocalDateString(now);
+  if (log.date === todayStr) return true;
+
+  const yesterdayStr = addDaysToDateString(todayStr, -1);
+  if (log.date !== yesterdayStr) return false;
+
+  const punchInMs = new Date(log.punch_in_time).getTime();
+  if (!Number.isFinite(punchInMs)) return false;
+
+  const elapsedMs = now.getTime() - punchInMs;
+  if (elapsedMs < 0 || elapsedMs > MAX_OPEN_SHIFT_HOURS * 3600 * 1000) {
+    return false;
+  }
+
+  const cutoffMinutes = timeStringToMinutes(normalizeDayCutoffTime(rules.day_cutoff_time));
+  const nowMinutes = now.getHours() * 60 + now.getMinutes();
+
+  return nowMinutes < cutoffMinutes;
+}
+
+/**
+ * Finds the most recent active open attendance record (today or eligible yesterday
+ * overnight shift) for the user.
+ */
+export function findActiveOpenAttendanceLog(
+  logs: AttendanceLog[],
+  rules: AttendanceRules = DEFAULT_ATTENDANCE_RULES,
+  now: Date = new Date()
+): AttendanceLog | null {
+  const candidates = logs.filter((log) => isOpenLogStillPunchOutEligible(log, rules, now));
+  if (candidates.length === 0) return null;
+
+  candidates.sort((a, b) => {
+    if (a.date !== b.date) return b.date.localeCompare(a.date);
+    const aMs = a.punch_in_time ? new Date(a.punch_in_time).getTime() : 0;
+    const bMs = b.punch_in_time ? new Date(b.punch_in_time).getTime() : 0;
+    return bMs - aMs;
+  });
+
+  return candidates[0];
 }
 
 export function formatHoursCompact(hours: number): string {
@@ -257,7 +341,8 @@ export function evaluateAttendanceLog(
   log: AttendanceLog,
   allShifts: StaffShift[],
   rules: AttendanceRules,
-  todayStr: string
+  todayStr: string,
+  now: Date = new Date()
 ): EvaluatedAttendance {
   const dayShifts = allShifts.filter(
     (s) => s.shift_date === log.date && s.user_id === log.user_id
@@ -362,7 +447,9 @@ export function evaluateAttendanceLog(
             lateMinutes: Number(log.late_minutes || 0),
           };
 
-    if (log.date < todayStr && !isAdminOverride) {
+    const stillOpenForPunchOut = isOpenLogStillPunchOutEligible(log, rules, now);
+
+    if (log.date < todayStr && !isAdminOverride && !stillOpenForPunchOut) {
       return {
         attendanceStatus: 'invalid',
         displayLabel: 'Invalid',
@@ -385,8 +472,8 @@ export function evaluateAttendanceLog(
 
     return {
       attendanceStatus: activeStatus,
-      displayLabel: log.date === todayStr ? 'Active Shift' : 'Full Day',
-      isActiveShift: log.date === todayStr,
+      displayLabel: stillOpenForPunchOut ? 'Active Shift' : 'Full Day',
+      isActiveShift: stillOpenForPunchOut,
       isInvalid: false,
       isMissingPunchOut: false,
       isLate: lateCheck.isLate,

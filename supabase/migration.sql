@@ -2823,4 +2823,14 @@ ALTER TABLE public.attendance_logs
   ADD COLUMN IF NOT EXISTS punch_out_lat float8,
   ADD COLUMN IF NOT EXISTS punch_out_lng float8;
 
+-- =============================================================================
+-- OVERNIGHT / CROSS-MIDNIGHT ATTENDANCE DAY CUTOFF TIME (app_settings)
+-- =============================================================================
+ALTER TABLE public.app_settings
+  ADD COLUMN IF NOT EXISTS day_cutoff_time text NOT NULL DEFAULT '06:00';
+
+UPDATE public.app_settings
+SET day_cutoff_time = '06:00'
+WHERE day_cutoff_time IS NULL OR day_cutoff_time = '';
+
 NOTIFY pgrst, 'reload schema';

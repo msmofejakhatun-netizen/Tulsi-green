@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import {
   CalendarDays,
   TreePalm,
@@ -40,12 +40,19 @@ import {
   type StoredLocationCheckpoint,
 } from '@/lib/geo';
 import { getTodayLocalDate } from '@/lib/payroll';
-import { sortShiftsChronologically } from '@/lib/staff-helpers';
+import {
+  addDaysToDateString,
+  formatShortDate,
+  sortShiftsChronologically,
+  toLocalDateString,
+} from '@/lib/staff-helpers';
 import {
   DEFAULT_ATTENDANCE_RULES,
   computePunchInLateCheck,
   computePunchOutEvaluation,
+  findActiveOpenAttendanceLog,
   formatMinutesAsDuration,
+  isOpenLogStillPunchOutEligible,
   normalizeAttendanceRules,
   type AttendanceRules,
 } from '@/lib/attendance-rules';
@@ -93,7 +100,6 @@ export default function StaffWorkspace({
   const [selectedDate, setSelectedDate] = useState<string>(() => getTodayLocalDate());
   const [shiftsOverlayOpen, setShiftsOverlayOpen] = useState(false);
 
-  const [todayLog, setTodayLog] = useState<AttendanceLog | null>(null);
   const [recentLogs, setRecentLogs] = useState<AttendanceLog[]>([]);
   const [payrolls, setPayrolls] = useState<PayrollRecord[]>([]);
   const [shifts, setShifts] = useState<StaffShift[]>([]);
@@ -150,10 +156,12 @@ export default function StaffWorkspace({
         setLoading(true);
       }
       const today = getTodayLocalDate();
+      const yesterday = addDaysToDateString(today, -1);
 
       try {
         const [
           logsRes,
+          openLogRes,
           payrollsRes,
           shiftsRes,
           leaveBalRes,
@@ -171,6 +179,16 @@ export default function StaffWorkspace({
             .eq('user_id', profile.id)
             .order('date', { ascending: false })
             .limit(365),
+          supabase
+            .from('attendance_logs')
+            .select('*, branches(id, name)')
+            .eq('user_id', profile.id)
+            .not('punch_in_time', 'is', null)
+            .is('punch_out_time', null)
+            .gte('date', yesterday)
+            .order('date', { ascending: false })
+            .order('punch_in_time', { ascending: false })
+            .limit(2),
           supabase
             .from('payrolls')
             .select('*')
@@ -221,8 +239,15 @@ export default function StaffWorkspace({
         if (payrollsRes.error) throw payrollsRes.error;
 
         const allLogs = (logsRes.data as AttendanceLog[]) ?? [];
+        if (!openLogRes.error && openLogRes.data && openLogRes.data.length > 0) {
+          const existingIds = new Set(allLogs.map((l) => l.id));
+          for (const openItem of openLogRes.data as AttendanceLog[]) {
+            if (!existingIds.has(openItem.id)) {
+              allLogs.unshift(openItem);
+            }
+          }
+        }
         setRecentLogs(allLogs);
-        setTodayLog(allLogs.find((l) => l.date === today) || null);
         setPayrolls((payrollsRes.data as PayrollRecord[]) ?? []);
 
         if (!appSettingsRes.error && appSettingsRes.data) {
@@ -352,6 +377,18 @@ export default function StaffWorkspace({
     };
   }, [loadStaffData, profile.id]);
 
+  const todayKey = toLocalDateString(now);
+
+  const todayLog = useMemo(
+    () => recentLogs.find((l) => l.date === todayKey) || null,
+    [recentLogs, todayKey]
+  );
+
+  const activeOpenLog = useMemo(
+    () => findActiveOpenAttendanceLog(recentLogs, attendanceRules, now),
+    [recentLogs, attendanceRules, now]
+  );
+
   const submitAttendanceRecord = async (
     action: 'Punch In' | 'Punch Out',
     coords: {
@@ -363,8 +400,10 @@ export default function StaffWorkspace({
     } | null,
     selfieUrl: string | null
   ) => {
-    const today = getTodayLocalDate();
-    const nowIso = new Date().toISOString();
+    const currentNow = new Date();
+    const today = toLocalDateString(currentNow);
+    const yesterday = addDaysToDateString(today, -1);
+    const nowIso = currentNow.toISOString();
     const todaysScheduledShifts = sortShiftsChronologically(
       shifts.filter((s) => s.shift_date === today)
     );
@@ -386,9 +425,14 @@ export default function StaffWorkspace({
     };
 
     if (action === 'Punch In') {
-      const current = new Date();
+      if (activeOpenLog && activeOpenLog.date < today) {
+        throw new Error(
+          `You have an active shift from ${formatShortDate(activeOpenLog.date)}. Please complete Punch Out first.`
+        );
+      }
+
       const lateCheck = computePunchInLateCheck(
-        current,
+        currentNow,
         todaysScheduledShifts,
         attendanceRules.grace_minutes,
         today
@@ -463,15 +507,47 @@ export default function StaffWorkspace({
           : 'Punch In recorded successfully.'
       );
     } else {
-      if (!todayLog) {
-        throw new Error('Cannot punch out because no Punch In log was found for today.');
+      // Prioritize the active open attendance record (today OR yesterday within cutoff window),
+      // falling back to today's completed log (e.g., split-shift Update Out) or a fresh Supabase check.
+      let targetLog: AttendanceLog | null = activeOpenLog || todayLog;
+
+      if (!targetLog) {
+        const { data: openLookup } = await supabase
+          .from('attendance_logs')
+          .select('*, branches(id, name)')
+          .eq('user_id', profile.id)
+          .not('punch_in_time', 'is', null)
+          .is('punch_out_time', null)
+          .gte('date', yesterday)
+          .order('date', { ascending: false })
+          .order('punch_in_time', { ascending: false })
+          .limit(1)
+          .maybeSingle();
+
+        if (
+          openLookup &&
+          isOpenLogStillPunchOutEligible(openLookup as AttendanceLog, attendanceRules, currentNow)
+        ) {
+          targetLog = openLookup as AttendanceLog;
+        }
       }
 
+      if (!targetLog) {
+        throw new Error(
+          'Cannot punch out because no active Punch In record was found for today or an open overnight shift.'
+        );
+      }
+
+      const targetDateStr = targetLog.date;
+      const targetDayShifts = sortShiftsChronologically(
+        shifts.filter((s) => s.shift_date === targetDateStr)
+      );
+
       const evaluation = computePunchOutEvaluation({
-        punchInIso: todayLog.punch_in_time || nowIso,
+        punchInIso: targetLog.punch_in_time || nowIso,
         punchOutIso: nowIso,
-        dateStr: today,
-        dayShifts: todaysScheduledShifts,
+        dateStr: targetDateStr,
+        dayShifts: targetDayShifts,
         rules: attendanceRules,
       });
 
@@ -485,9 +561,9 @@ export default function StaffWorkspace({
               : 'present';
 
       const mergedSuspicious =
-        Boolean(todayLog.is_location_suspicious) || Boolean(coords?.isSuspicious);
+        Boolean(targetLog.is_location_suspicious) || Boolean(coords?.isSuspicious);
       const reasonParts = [
-        todayLog.suspicious_reason?.trim() || '',
+        targetLog.suspicious_reason?.trim() || '',
         coords?.suspiciousReason?.trim() ? `Punch Out: ${coords.suspiciousReason.trim()}` : '',
       ].filter(Boolean);
       const mergedSuspiciousReason = Array.from(new Set(reasonParts)).join(' · ');
@@ -496,10 +572,10 @@ export default function StaffWorkspace({
         .from('attendance_logs')
         .update({
           punch_out_time: nowIso,
-          punch_out_lat: coords?.latitude ?? todayLog.punch_out_lat ?? null,
-          punch_out_lng: coords?.longitude ?? todayLog.punch_out_lng ?? null,
-          punch_out_selfie_url: selfieUrl ?? todayLog.punch_out_selfie_url,
-          punch_in_accuracy: todayLog.punch_in_accuracy ?? coords?.accuracy ?? null,
+          punch_out_lat: coords?.latitude ?? targetLog.punch_out_lat ?? null,
+          punch_out_lng: coords?.longitude ?? targetLog.punch_out_lng ?? null,
+          punch_out_selfie_url: selfieUrl ?? targetLog.punch_out_selfie_url,
+          punch_in_accuracy: targetLog.punch_in_accuracy ?? coords?.accuracy ?? null,
           is_location_suspicious: mergedSuspicious,
           suspicious_reason: mergedSuspiciousReason,
           status: primaryLegacyStatus,
@@ -512,7 +588,7 @@ export default function StaffWorkspace({
           break_minutes: evaluation.breakMinutes,
           status_reason: evaluation.statusReason || '',
         })
-        .eq('id', todayLog.id);
+        .eq('id', targetLog.id);
 
       if (updateErr) {
         if (isMissingColumnOrConstraint(updateErr.message)) {
@@ -526,10 +602,10 @@ export default function StaffWorkspace({
             .from('attendance_logs')
             .update({
               punch_out_time: nowIso,
-              punch_out_selfie_url: selfieUrl ?? todayLog.punch_out_selfie_url,
+              punch_out_selfie_url: selfieUrl ?? targetLog.punch_out_selfie_url,
               status: compatibleStatus,
             })
-            .eq('id', todayLog.id);
+            .eq('id', targetLog.id);
           if (fallbackErr) {
             console.error('[StaffWorkspace] Punch Out fallback error:', fallbackErr);
             throw toReadableError('Attendance Punch-Out failed', fallbackErr);
@@ -551,19 +627,22 @@ export default function StaffWorkspace({
       }
 
       const workedText = formatMinutesAsDuration(evaluation.workedMinutes);
+      const overnightSuffix =
+        targetDateStr < today ? ` for ${formatShortDate(targetDateStr)}` : '';
+
       if (evaluation.attendanceStatus === 'invalid') {
         setFeedback(
-          `Punch Out recorded (${workedText}) — Marked Invalid: ${evaluation.statusReason}.`
+          `Punch Out recorded${overnightSuffix} (${workedText}) — Marked Invalid: ${evaluation.statusReason}.`
         );
       } else if (evaluation.attendanceStatus === 'half_day') {
         setFeedback(
-          `Punch Out recorded (${workedText}) — Half Day${
+          `Punch Out recorded${overnightSuffix} (${workedText}) — Half Day${
             evaluation.isEarly ? ` · Early by ${evaluation.earlyMinutes}m` : ''
           }.`
         );
       } else {
         setFeedback(
-          `Punch Out recorded (${workedText}) — Full Day${
+          `Punch Out recorded${overnightSuffix} (${workedText}) — Full Day${
             evaluation.isEarly ? ` · Early by ${evaluation.earlyMinutes}m` : ''
           }.`
         );
@@ -797,6 +876,7 @@ export default function StaffWorkspace({
                   selectedDate={selectedDate}
                   onSelectDate={setSelectedDate}
                   allLogs={recentLogs}
+                  activeOpenLog={activeOpenLog}
                   shifts={shifts}
                   announcements={announcements}
                   rules={attendanceRules}

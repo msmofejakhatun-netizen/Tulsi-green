@@ -282,6 +282,7 @@ export interface AppSettings {
   full_day_hours: number;
   half_day_hours: number;
   grace_minutes: number;
+  day_cutoff_time?: string | null;
   updated_at?: string;
 }
 

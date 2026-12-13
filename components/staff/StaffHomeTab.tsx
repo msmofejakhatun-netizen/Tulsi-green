@@ -23,12 +23,13 @@ import {
   X,
 } from 'lucide-react';
 import { getGoogleMapsUrl } from '@/lib/geo';
-import { getTodayLocalDate } from '@/lib/payroll';
 import {
   addDaysToDateString,
+  formatShortDate,
   formatTime12h,
   parseLocalDate,
   sortShiftsChronologically,
+  toLocalDateString,
 } from '@/lib/staff-helpers';
 import {
   DEFAULT_ATTENDANCE_RULES,
@@ -54,6 +55,7 @@ interface StaffHomeTabProps {
   selectedDate: string;
   onSelectDate: (dateStr: string) => void;
   allLogs: AttendanceLog[];
+  activeOpenLog?: AttendanceLog | null;
   shifts: StaffShift[];
   announcements: Announcement[];
   rules?: AttendanceRules;
@@ -145,6 +147,7 @@ export default function StaffHomeTab({
   selectedDate,
   onSelectDate,
   allLogs,
+  activeOpenLog = null,
   shifts,
   announcements,
   rules = DEFAULT_ATTENDANCE_RULES,
@@ -156,28 +159,43 @@ export default function StaffHomeTab({
   const [dateMenuOpen, setDateMenuOpen] = useState(false);
   const [previewSelfie, setPreviewSelfie] = useState<{ url: string; label: string } | null>(null);
 
-  const todayStr = getTodayLocalDate();
+  const todayStr = toLocalDateString(now);
   const isSelectedToday = selectedDate === todayStr;
 
-  const selectedLog = useMemo(
+  const isOvernightOpenSession = Boolean(activeOpenLog && activeOpenLog.date < todayStr);
+
+  const selectedDateLog = useMemo(
     () => allLogs.find((l) => l.date === selectedDate) || null,
     [allLogs, selectedDate]
   );
 
+  // If viewing Today after midnight while an unclosed shift from yesterday is still open,
+  // keep that active overnight shift bound to the Home screen until Punch Out completes.
+  const isShowingOvernightOnToday = Boolean(
+    isSelectedToday && isOvernightOpenSession && !selectedDateLog && activeOpenLog
+  );
+  const selectedLog = isShowingOvernightOnToday ? activeOpenLog : selectedDateLog;
+  const effectiveShiftDate = selectedLog?.date || selectedDate;
+
   const selectedDayShifts = useMemo(
-    () => sortShiftsChronologically(shifts.filter((s) => s.shift_date === selectedDate)),
-    [shifts, selectedDate]
+    () => sortShiftsChronologically(shifts.filter((s) => s.shift_date === effectiveShiftDate)),
+    [shifts, effectiveShiftDate]
   );
 
   const evaluatedLog = useMemo(() => {
     if (!selectedLog) return null;
-    return evaluateAttendanceLog(selectedLog, shifts, rules, todayStr);
-  }, [selectedLog, shifts, rules, todayStr]);
+    return evaluateAttendanceLog(selectedLog, shifts, rules, todayStr, now);
+  }, [selectedLog, shifts, rules, todayStr, now]);
 
   const hasPunchedIn = Boolean(selectedLog?.punch_in_time);
   const hasPunchedOut = Boolean(selectedLog?.punch_out_time);
   const isSplitShift = selectedDayShifts.length > 1;
-  const isLiveSession = isSelectedToday && hasPunchedIn && !hasPunchedOut;
+  const isActiveOpenDisplayed = Boolean(
+    activeOpenLog && selectedLog && selectedLog.id === activeOpenLog.id
+  );
+  const isLiveSession =
+    hasPunchedIn && !hasPunchedOut && (isSelectedToday || isActiveOpenDisplayed);
+  const overnightDateLabel = activeOpenLog ? formatShortDate(activeOpenLog.date) : '';
 
   // Compute break time deducted during punch span (or from evaluated log when punched out)
   const breakMinutes = useMemo(() => {
@@ -185,7 +203,7 @@ export default function StaffHomeTab({
       return evaluatedLog.breakMinutes;
     }
     const fixedShifts = selectedDayShifts.filter((s) => !isShiftOpen(s));
-    if (selectedLog?.punch_in_time && isSelectedToday && fixedShifts.length >= 2) {
+    if (selectedLog?.punch_in_time && isLiveSession && fixedShifts.length >= 2) {
       return calculateSpannedBreakMinutes(
         new Date(selectedLog.punch_in_time).getTime(),
         now.getTime(),
@@ -193,7 +211,7 @@ export default function StaffHomeTab({
       );
     }
     return 0;
-  }, [evaluatedLog, selectedLog, selectedDayShifts, isSelectedToday, now]);
+  }, [evaluatedLog, selectedLog, selectedDayShifts, isLiveSession, now]);
 
   // Compute live or historical net working duration in seconds (gross minus break)
   const workedSeconds = useMemo(() => {
@@ -203,11 +221,11 @@ export default function StaffHomeTab({
       const endMs = new Date(selectedLog.punch_out_time).getTime();
       return Math.max(0, (endMs - startMs) / 1000 - breakMinutes * 60);
     }
-    if (isSelectedToday) {
+    if (isLiveSession) {
       return Math.max(0, (now.getTime() - startMs) / 1000 - breakMinutes * 60);
     }
     return 0;
-  }, [selectedLog, isSelectedToday, now, breakMinutes]);
+  }, [selectedLog, isLiveSession, now, breakMinutes]);
 
   const workedDuration = useMemo(() => splitDurationSeconds(workedSeconds), [workedSeconds]);
 
@@ -413,7 +431,11 @@ export default function StaffHomeTab({
             <div className="flex items-center gap-1.5 pb-1 text-right">
               <TrendingUp className="w-4 h-4 text-[#86EFAC] shrink-0" />
               <span className="text-xs font-medium text-[#9CA3AF] leading-tight">
-                {isSelectedToday ? 'Hours worked today' : 'Hours worked'}
+                {isOvernightOpenSession && isActiveOpenDisplayed
+                  ? `Active since ${overnightDateLabel}`
+                  : isSelectedToday
+                    ? 'Hours worked today'
+                    : 'Hours worked'}
               </span>
             </div>
           </div>
@@ -487,18 +509,29 @@ export default function StaffHomeTab({
 
         {/* Quick Punch Action Card */}
         <section className="bg-[#171717] rounded-2xl border border-white/[0.08] shadow-[0_10px_28px_rgba(0,0,0,0.4)] p-4 space-y-3">
+          {isOvernightOpenSession && (
+            <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-amber-950/70 border border-amber-500/40 text-amber-200 text-xs font-semibold">
+              <Clock className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+              <span>
+                Active shift from {overnightDateLabel} — Punch Out pending
+              </span>
+            </div>
+          )}
+
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">
               <p className="text-sm font-bold text-[#F5F5F0]">
-                {!isSelectedToday
-                  ? 'Daily Attendance'
-                  : !hasPunchedIn
-                    ? 'Ready to Start Shift'
-                    : !hasPunchedOut
-                      ? 'Currently Clocked In'
-                      : isSplitShift
-                        ? 'Split Shift Logged'
-                        : 'Shift Completed'}
+                {isOvernightOpenSession && (isSelectedToday || isActiveOpenDisplayed)
+                  ? 'Overnight Shift Active'
+                  : !isSelectedToday
+                    ? 'Daily Attendance'
+                    : !hasPunchedIn
+                      ? 'Ready to Start Shift'
+                      : !hasPunchedOut
+                        ? 'Currently Clocked In'
+                        : isSplitShift
+                          ? 'Split Shift Logged'
+                          : 'Shift Completed'}
               </p>
               <p className="text-xs text-[#9CA3AF] flex items-center gap-1 mt-0.5 truncate">
                 <MapPin className="w-3.5 h-3.5 text-[#86EFAC] shrink-0" />
@@ -514,7 +547,26 @@ export default function StaffHomeTab({
               </p>
             </div>
 
-            {!isSelectedToday ? (
+            {!loading && isOvernightOpenSession && (isSelectedToday || isActiveOpenDisplayed) ? (
+              <button
+                type="button"
+                disabled={busyAction}
+                onClick={() => onPunchAction('Punch Out')}
+                className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#A31C1B] hover:bg-[#B92423] active:scale-[0.98] disabled:bg-white/15 text-[#F5F5F0] text-xs font-bold inline-flex items-center gap-1.5 shadow-md shadow-[#A31C1B]/30 transition-all whitespace-nowrap shrink-0"
+              >
+                {busyAction ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>Checking...</span>
+                  </>
+                ) : (
+                  <>
+                    <LogOutIcon className="w-4 h-4" />
+                    <span>Punch Out</span>
+                  </>
+                )}
+              </button>
+            ) : !isSelectedToday ? (
               <button
                 type="button"
                 onClick={() => onSelectDate(todayStr)}
@@ -575,7 +627,11 @@ export default function StaffHomeTab({
         <section className="bg-[#171717] rounded-2xl border border-white/[0.08] shadow-[0_10px_28px_rgba(0,0,0,0.4)] p-4 space-y-3">
           <div className="flex items-center justify-between gap-2">
             <h2 className="font-serif text-base font-semibold text-[#F5F5F0]">
-              {isSelectedToday ? "Today's Activity" : 'Daily Activity'}
+              {isShowingOvernightOnToday
+                ? `Active Shift (${overnightDateLabel})`
+                : isSelectedToday
+                  ? "Today's Activity"
+                  : 'Daily Activity'}
             </h2>
             <button
               type="button"
@@ -681,6 +737,9 @@ export default function StaffHomeTab({
                     </div>
                     <span className="text-xs font-bold font-mono tabular-nums text-[#F5F5F0] shrink-0">
                       {formatClockTime(selectedLog.punch_out_time)}
+                      {toLocalDateString(new Date(selectedLog.punch_out_time)) > selectedLog.date && (
+                        <span className="ml-1 text-[10px] font-semibold text-[#86EFAC]">(+1d)</span>
+                      )}
                     </span>
                   </div>
                 )}
