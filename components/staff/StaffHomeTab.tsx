@@ -38,6 +38,7 @@ import {
   formatHoursCompact,
   formatMinutesAsDuration,
   getLogShiftSlot,
+  isAutoApprovedAttendanceLog,
   isShiftOpen,
   matchLogToShift,
   sortAttendanceLogsBySlot,
@@ -213,6 +214,24 @@ export default function StaffHomeTab({
     if (displayedLogs.length === 0) return null;
     return evaluateDailyAttendanceLogs(displayedLogs, shifts, rules, todayStr, now);
   }, [displayedLogs, shifts, rules, todayStr, now]);
+
+  const dailyApprovalBadge = useMemo<
+    'auto_approved' | 'approved' | 'pending' | 'rejected' | null
+  >(() => {
+    if (!evaluatedDay || displayedLogs.length === 0 || evaluatedDay.isActiveShift) {
+      return null;
+    }
+    const nonEmpty = displayedLogs.filter((l) => Boolean(l.punch_in_time) || l.approval_status === 'rejected');
+    if (nonEmpty.length === 0) return null;
+    if (nonEmpty.some((l) => l.approval_status === 'rejected')) return 'rejected';
+    if (nonEmpty.some((l) => l.approval_status === 'pending')) return 'pending';
+    const allApproved = nonEmpty.every((l) => l.approval_status === 'approved');
+    if (!allApproved) return null;
+    const autoApproved = nonEmpty.some((l) =>
+      isAutoApprovedAttendanceLog(l, evaluatedDay.workedMinutes, rules)
+    );
+    return autoApproved ? 'auto_approved' : 'approved';
+  }, [evaluatedDay, displayedLogs, rules]);
 
   const isMultiShiftDay = selectedDayShifts.length >= 2 || displayedLogs.length >= 2;
   const activeOpenInDisplayed = useMemo(() => {
@@ -980,6 +999,34 @@ export default function StaffHomeTab({
                           {evaluatedDay.displayLabel}
                         </span>
 
+                        {dailyApprovalBadge === 'auto_approved' && (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#0F3322] border border-[#4D7C3E]/50 text-[#86EFAC] text-[11px] font-bold">
+                            <CheckCircle2 className="w-3 h-3" />
+                            <span>Auto-Approved</span>
+                          </span>
+                        )}
+
+                        {dailyApprovalBadge === 'approved' && (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#0F3322] border border-[#4D7C3E]/40 text-[#86EFAC] text-[11px] font-semibold">
+                            <CheckCircle2 className="w-3 h-3" />
+                            <span>Approved</span>
+                          </span>
+                        )}
+
+                        {dailyApprovalBadge === 'pending' && (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-950/80 border border-amber-500/40 text-amber-300 text-[11px] font-semibold">
+                            <Clock className="w-3 h-3" />
+                            <span>Pending Approval</span>
+                          </span>
+                        )}
+
+                        {dailyApprovalBadge === 'rejected' && (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#A31C1B]/25 border border-[#A31C1B]/50 text-[#FCA5A5] text-[11px] font-semibold">
+                            <AlertTriangle className="w-3 h-3" />
+                            <span>Rejected</span>
+                          </span>
+                        )}
+
                         {displayedLogs.length >= 2 && evaluatedDay.workedMinutes > 0 && (
                           <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-white/[0.06] border border-white/[0.1] text-[#D1D5DB] text-[11px] font-semibold font-mono tabular-nums">
                             Total {formatMinutesAsDuration(evaluatedDay.workedMinutes)}
@@ -1089,11 +1136,21 @@ export default function StaffHomeTab({
                                   </div>
                                   <div className="min-w-0">
                                     <p className="text-xs font-bold text-[#F5F5F0]">Punch Out</p>
-                                    <p className="text-[11px] text-[#9CA3AF] capitalize">
+                                    <p className="text-[11px] text-[#9CA3AF]">
                                       {singleEval.workedMinutes > 0
                                         ? `Worked ${formatMinutesAsDuration(singleEval.workedMinutes)} · `
                                         : ''}
-                                      Approval: {logItem.approval_status}
+                                      {isAutoApprovedAttendanceLog(
+                                        logItem,
+                                        evaluatedDay?.workedMinutes ?? singleEval.workedMinutes,
+                                        rules
+                                      )
+                                        ? 'Auto-Approved'
+                                        : logItem.approval_status === 'approved'
+                                          ? 'Admin Approved'
+                                          : logItem.approval_status === 'rejected'
+                                            ? 'Rejected'
+                                            : 'Pending Admin Approval'}
                                     </p>
                                   </div>
                                 </div>

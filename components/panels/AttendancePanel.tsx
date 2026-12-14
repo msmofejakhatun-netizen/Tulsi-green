@@ -27,8 +27,12 @@ import AdminStaffCalendarModal, {
 import {
   DEFAULT_ATTENDANCE_RULES,
   evaluateAttendanceLog,
+  evaluateDailyAttendanceLogs,
   formatHoursCompact,
   formatMinutesAsDuration,
+  getLogShiftSlot,
+  getPendingReviewReason,
+  isAutoApprovedAttendanceLog,
   normalizeAttendanceRules,
   type AttendanceRules,
 } from '@/lib/attendance-rules';
@@ -65,7 +69,9 @@ export default function AttendancePanel({
   const [selectedMonth, setSelectedMonth] = useState(getCurrentMonthYear());
   const [branchFilter, setBranchFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState<'all' | AttendanceStatus>('all');
-  const [approvalFilter, setApprovalFilter] = useState<'all' | ApprovalStatus | 'flagged'>('all');
+  const [approvalFilter, setApprovalFilter] = useState<
+    'all' | ApprovalStatus | 'auto_approved' | 'flagged'
+  >('all');
   const [search, setSearch] = useState('');
 
   const [selfieModalLog, setSelfieModalLog] = useState<AttendanceLog | null>(null);
@@ -346,13 +352,63 @@ export default function AttendancePanel({
     }
   };
 
-  const evaluatedLogs = useMemo(
-    () =>
-      logs.map((log) => ({
+  const evaluatedLogs = useMemo(() => {
+    const groupedByUserDate = new Map<string, AttendanceLog[]>();
+    for (const log of logs) {
+      const key = `${log.user_id}__${log.date}`;
+      const existing = groupedByUserDate.get(key);
+      if (existing) {
+        existing.push(log);
+      } else {
+        groupedByUserDate.set(key, [log]);
+      }
+    }
+
+    const dailyMap = new Map<
+      string,
+      { dayEvaluated: ReturnType<typeof evaluateDailyAttendanceLogs>; count: number }
+    >();
+    groupedByUserDate.forEach((group, key) => {
+      dailyMap.set(key, {
+        dayEvaluated: evaluateDailyAttendanceLogs(group, shifts, rules, todayStr),
+        count: group.length,
+      });
+    });
+
+    return logs.map((log) => {
+      const evaluated = evaluateAttendanceLog(log, shifts, rules, todayStr);
+      const dayEntry = dailyMap.get(`${log.user_id}__${log.date}`);
+      const dayEvaluated = dayEntry?.dayEvaluated ?? evaluated;
+      const dayLogCount = dayEntry?.count ?? 1;
+      const isAutoApproved = isAutoApprovedAttendanceLog(
         log,
-        evaluated: evaluateAttendanceLog(log, shifts, rules, todayStr),
-      })),
-    [logs, shifts, rules, todayStr]
+        dayEvaluated.workedMinutes,
+        rules
+      );
+      const pendingReason =
+        log.approval_status === 'pending'
+          ? getPendingReviewReason(log, dayEvaluated, rules)
+          : null;
+
+      return {
+        log,
+        evaluated,
+        dayEvaluated,
+        dayLogCount,
+        isAutoApproved,
+        pendingReason,
+      };
+    });
+  }, [logs, shifts, rules, todayStr]);
+
+  const pendingCount = useMemo(
+    () => evaluatedLogs.filter(({ log }) => log.approval_status === 'pending').length,
+    [evaluatedLogs]
+  );
+
+  const autoApprovedCount = useMemo(
+    () => evaluatedLogs.filter(({ isAutoApproved }) => isAutoApproved).length,
+    [evaluatedLogs]
   );
 
   const flaggedCount = useMemo(
@@ -360,33 +416,54 @@ export default function AttendancePanel({
     [evaluatedLogs]
   );
 
-  const filteredLogs = useMemo(
-    () =>
-      evaluatedLogs.filter(({ log, evaluated }) => {
-        const matchesBranch = branchFilter === 'all' || log.branch_id === branchFilter;
-        const matchesStatus =
-          statusFilter === 'all'
-            ? true
-            : statusFilter === 'late'
-              ? evaluated.isLate
-              : statusFilter === 'invalid' || statusFilter === 'punch_error'
-                ? evaluated.isInvalid
-                : evaluated.attendanceStatus === statusFilter;
-        const matchesApproval =
-          approvalFilter === 'all'
-            ? true
-            : approvalFilter === 'flagged'
-              ? Boolean(log.is_location_suspicious)
+  const filteredLogs = useMemo(() => {
+    const matched = evaluatedLogs.filter(({ log, evaluated, dayEvaluated, isAutoApproved }) => {
+      const matchesBranch = branchFilter === 'all' || log.branch_id === branchFilter;
+      const matchesStatus =
+        statusFilter === 'all'
+          ? true
+          : statusFilter === 'late'
+            ? evaluated.isLate || dayEvaluated.isLate
+            : statusFilter === 'invalid' || statusFilter === 'punch_error'
+              ? dayEvaluated.isInvalid
+              : dayEvaluated.attendanceStatus === statusFilter;
+      const matchesApproval =
+        approvalFilter === 'all'
+          ? true
+          : approvalFilter === 'flagged'
+            ? Boolean(log.is_location_suspicious)
+            : approvalFilter === 'auto_approved'
+              ? isAutoApproved
               : log.approval_status === approvalFilter;
-        const q = search.trim().toLowerCase();
-        const matchesSearch =
-          !q ||
-          (log.users?.full_name || '').toLowerCase().includes(q) ||
-          (log.users?.email || '').toLowerCase().includes(q);
-        return matchesBranch && matchesStatus && matchesApproval && matchesSearch;
-      }),
-    [evaluatedLogs, branchFilter, statusFilter, approvalFilter, search]
-  );
+      const q = search.trim().toLowerCase();
+      const matchesSearch =
+        !q ||
+        (log.users?.full_name || '').toLowerCase().includes(q) ||
+        (log.users?.email || '').toLowerCase().includes(q);
+      return matchesBranch && matchesStatus && matchesApproval && matchesSearch;
+    });
+
+    // Always float Pending exceptions (location-flagged, short hours, incomplete punches) to the top
+    const getPriority = (item: (typeof matched)[number]): number => {
+      if (item.log.approval_status === 'pending') {
+        if (item.log.is_location_suspicious) return 0;
+        if (!item.dayEvaluated.isActiveShift) return 1;
+        return 2;
+      }
+      return 3;
+    };
+
+    return [...matched].sort((a, b) => {
+      const pDiff = getPriority(a) - getPriority(b);
+      if (pDiff !== 0) return pDiff;
+      if (a.log.date !== b.log.date) return b.log.date.localeCompare(a.log.date);
+      const slotDiff = getLogShiftSlot(a.log) - getLogShiftSlot(b.log);
+      if (slotDiff !== 0) return slotDiff;
+      const aTime = a.log.punch_in_time ? new Date(a.log.punch_in_time).getTime() : 0;
+      const bTime = b.log.punch_in_time ? new Date(b.log.punch_in_time).getTime() : 0;
+      return bTime - aTime;
+    });
+  }, [evaluatedLogs, branchFilter, statusFilter, approvalFilter, search]);
 
   return (
     <div className="space-y-6">
@@ -406,6 +483,40 @@ export default function AttendancePanel({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <button
+            type="button"
+            onClick={() =>
+              setApprovalFilter((prev) => (prev === 'pending' ? 'all' : 'pending'))
+            }
+            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-bold transition-colors whitespace-nowrap ${
+              approvalFilter === 'pending'
+                ? 'bg-amber-600 border-amber-600 text-white'
+                : pendingCount > 0
+                  ? 'bg-amber-50 border-amber-300 text-amber-900 hover:bg-amber-100'
+                  : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+            }`}
+          >
+            <Clock className="w-3.5 h-3.5 shrink-0" />
+            <span>{pendingCount} Pending Review</span>
+          </button>
+
+          {autoApprovedCount > 0 && (
+            <button
+              type="button"
+              onClick={() =>
+                setApprovalFilter((prev) => (prev === 'auto_approved' ? 'all' : 'auto_approved'))
+              }
+              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-bold transition-colors whitespace-nowrap ${
+                approvalFilter === 'auto_approved'
+                  ? 'bg-[#15803D] border-[#15803D] text-white'
+                  : 'bg-emerald-50 border-emerald-200 text-[#15803D] hover:bg-emerald-100'
+              }`}
+            >
+              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+              <span>{autoApprovedCount} Auto-Approved</span>
+            </button>
+          )}
+
           {flaggedCount > 0 && (
             <button
               type="button"
@@ -419,9 +530,7 @@ export default function AttendancePanel({
               }`}
             >
               <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
-              <span>
-                {flaggedCount} Location Flagged
-              </span>
+              <span>{flaggedCount} Location Flagged</span>
             </button>
           )}
 
@@ -520,13 +629,16 @@ export default function AttendancePanel({
         <select
           value={approvalFilter}
           onChange={(e) =>
-            setApprovalFilter(e.target.value as 'all' | ApprovalStatus | 'flagged')
+            setApprovalFilter(
+              e.target.value as 'all' | ApprovalStatus | 'auto_approved' | 'flagged'
+            )
           }
           className="px-3 py-2 text-xs bg-white border border-slate-300 text-slate-900 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0E68B3]/20 focus:border-[#0E68B3]"
         >
-          <option value="all">All Approvals</option>
-          <option value="pending">Pending Review</option>
-          <option value="approved">Approved</option>
+          <option value="all">All Approvals (Pending First)</option>
+          <option value="pending">Pending Review Only</option>
+          <option value="auto_approved">Auto-Approved</option>
+          <option value="approved">All Approved</option>
           <option value="rejected">Rejected</option>
           <option value="flagged">Location Flagged</option>
         </select>
@@ -565,87 +677,103 @@ export default function AttendancePanel({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {filteredLogs.map(({ log, evaluated }) => {
-                  const hasSelfie = Boolean(log.punch_in_selfie_url || log.punch_out_selfie_url);
-                  const hasCoords =
-                    log.punch_in_lat !== null && log.punch_in_lng !== null;
-                  const selectValue: AttendanceStatus = evaluated.isInvalid
-                    ? 'invalid'
-                    : log.status === 'late' && evaluated.attendanceStatus === 'present'
-                      ? 'late'
-                      : evaluated.attendanceStatus;
+                {filteredLogs.map(
+                  ({ log, evaluated, dayEvaluated, dayLogCount, isAutoApproved, pendingReason }) => {
+                    const hasSelfie = Boolean(log.punch_in_selfie_url || log.punch_out_selfie_url);
+                    const hasCoords =
+                      log.punch_in_lat !== null && log.punch_in_lng !== null;
+                    const effectiveEval = dayLogCount >= 2 ? dayEvaluated : evaluated;
+                    const selectValue: AttendanceStatus = effectiveEval.isInvalid
+                      ? 'invalid'
+                      : log.status === 'late' && effectiveEval.attendanceStatus === 'present'
+                        ? 'late'
+                        : effectiveEval.attendanceStatus;
 
-                  const isLocationFlagged = Boolean(log.is_location_suspicious);
+                    const isLocationFlagged = Boolean(log.is_location_suspicious);
+                    const isPending = log.approval_status === 'pending';
 
-                  return (
-                    <tr
-                      key={log.id}
-                      className={`transition-colors ${
-                        isLocationFlagged
-                          ? 'bg-red-50/70 hover:bg-red-50'
-                          : 'hover:bg-slate-50'
-                      }`}
-                    >
-                      <td className="px-4 py-3">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setCalendarStaff({
-                              staff: {
-                                id: log.user_id,
-                                full_name: log.users?.full_name || 'Employee',
-                                emp_code: log.users?.emp_code ?? null,
-                                branch_id: log.users?.branch_id ?? log.branch_id ?? null,
-                                branch_name: log.branches?.name ?? null,
-                                role: log.users?.role,
-                                email: log.users?.email,
-                                branches: log.branches ?? null,
-                              },
-                              month: filterMode === 'month' ? selectedMonth : log.date.slice(0, 7),
-                            })
-                          }
-                          title="Open monthly attendance calendar"
-                          className="group text-left"
-                        >
-                          <p className="font-semibold text-slate-900 group-hover:text-[#0E68B3] inline-flex items-center gap-1.5 transition-colors">
-                            <span>{log.users?.full_name || 'Employee'}</span>
-                            <CalendarDays className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#0E68B3] shrink-0" />
-                          </p>
-                          <p className="text-xs text-slate-500">
-                            {log.branches?.name || 'No branch'}
-                          </p>
-                        </button>
-                      </td>
-                      <td className="px-4 py-3 font-mono tabular-nums text-xs text-slate-700 whitespace-nowrap">
-                        {log.date}
-                      </td>
-                      <td className="px-4 py-3 font-mono tabular-nums text-xs text-slate-700 whitespace-nowrap">
-                        <div>
-                          {log.punch_in_time
-                            ? new Date(log.punch_in_time).toLocaleTimeString('en-IN', {
-                                hour: '2-digit',
-                                minute: '2-digit',
+                    return (
+                      <tr
+                        key={log.id}
+                        className={`transition-colors ${
+                          isLocationFlagged
+                            ? 'bg-red-50/70 hover:bg-red-50 border-l-4 border-l-[#A31C1B]'
+                            : isPending
+                              ? 'bg-amber-50/55 hover:bg-amber-50 border-l-4 border-l-amber-400'
+                              : 'hover:bg-slate-50'
+                        }`}
+                      >
+                        <td className="px-4 py-3">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setCalendarStaff({
+                                staff: {
+                                  id: log.user_id,
+                                  full_name: log.users?.full_name || 'Employee',
+                                  emp_code: log.users?.emp_code ?? null,
+                                  branch_id: log.users?.branch_id ?? log.branch_id ?? null,
+                                  branch_name: log.branches?.name ?? null,
+                                  role: log.users?.role,
+                                  email: log.users?.email,
+                                  branches: log.branches ?? null,
+                                },
+                                month:
+                                  filterMode === 'month' ? selectedMonth : log.date.slice(0, 7),
                               })
-                            : '—'}{' '}
-                          →{' '}
-                          {log.punch_out_time
-                            ? new Date(log.punch_out_time).toLocaleTimeString('en-IN', {
-                                hour: '2-digit',
-                                minute: '2-digit',
-                              })
-                            : evaluated.isMissingPunchOut
-                              ? 'Missing'
-                              : 'Active'}
-                        </div>
-                        {evaluated.workedMinutes > 0 && (
-                          <div className="text-[11px] text-slate-500 mt-0.5">
-                            {formatMinutesAsDuration(evaluated.workedMinutes)}
-                            {evaluated.breakMinutes > 0
-                              ? ` (−${evaluated.breakMinutes}m break)`
-                              : ''}
+                            }
+                            title="Open monthly attendance calendar"
+                            className="group text-left"
+                          >
+                            <p className="font-semibold text-slate-900 group-hover:text-[#0E68B3] inline-flex items-center gap-1.5 transition-colors">
+                              <span>{log.users?.full_name || 'Employee'}</span>
+                              <CalendarDays className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#0E68B3] shrink-0" />
+                            </p>
+                            <p className="text-xs text-slate-500">
+                              {log.branches?.name || 'No branch'}
+                            </p>
+                          </button>
+                        </td>
+                        <td className="px-4 py-3 font-mono tabular-nums text-xs text-slate-700 whitespace-nowrap">
+                          <div>{log.date}</div>
+                          {dayLogCount >= 2 && (
+                            <span className="inline-flex items-center mt-1 px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 font-sans text-[10px] font-semibold text-slate-700">
+                              Shift {getLogShiftSlot(log)}
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 font-mono tabular-nums text-xs text-slate-700 whitespace-nowrap">
+                          <div>
+                            {log.punch_in_time
+                              ? new Date(log.punch_in_time).toLocaleTimeString('en-IN', {
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                })
+                              : '—'}{' '}
+                            →{' '}
+                            {log.punch_out_time
+                              ? new Date(log.punch_out_time).toLocaleTimeString('en-IN', {
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                })
+                              : evaluated.isMissingPunchOut
+                                ? 'Missing'
+                                : 'Active'}
                           </div>
-                        )}
-                      </td>
+                          {evaluated.workedMinutes > 0 && (
+                            <div className="text-[11px] text-slate-500 mt-0.5">
+                              {formatMinutesAsDuration(evaluated.workedMinutes)}
+                              {evaluated.breakMinutes > 0
+                                ? ` (−${evaluated.breakMinutes}m break)`
+                                : ''}
+                            </div>
+                          )}
+                          {dayLogCount >= 2 && dayEvaluated.workedMinutes > 0 && (
+                            <div className="text-[10px] font-semibold text-[#15803D] mt-0.5">
+                              Day total: {formatMinutesAsDuration(dayEvaluated.workedMinutes)}
+                            </div>
+                          )}
+                        </td>
                       <td className="px-4 py-3">
                         <div className="space-y-1.5">
                           <div className="flex flex-wrap items-center gap-2">
@@ -726,11 +854,11 @@ export default function AttendancePanel({
                                 handleStatusUpdate(log.id, e.target.value as AttendanceStatus)
                               }
                               className={`px-2 py-1 text-xs font-medium border rounded-md bg-white ${
-                                evaluated.isInvalid
+                                effectiveEval.isInvalid
                                   ? 'border-red-300 text-[#A31C1B]'
-                                  : evaluated.attendanceStatus === 'half_day'
+                                  : effectiveEval.attendanceStatus === 'half_day'
                                     ? 'border-amber-300 text-amber-800'
-                                    : evaluated.attendanceStatus === 'absent'
+                                    : effectiveEval.attendanceStatus === 'absent'
                                       ? 'border-red-300 text-[#A31C1B]'
                                       : 'border-slate-300 text-slate-900'
                               }`}
@@ -744,16 +872,16 @@ export default function AttendancePanel({
                           ) : (
                             <span
                               className={`font-semibold ${
-                                evaluated.isInvalid
+                                effectiveEval.isInvalid
                                   ? 'text-[#A31C1B]'
-                                  : evaluated.attendanceStatus === 'half_day'
+                                  : effectiveEval.attendanceStatus === 'half_day'
                                     ? 'text-amber-700'
-                                    : evaluated.attendanceStatus === 'absent'
+                                    : effectiveEval.attendanceStatus === 'absent'
                                       ? 'text-[#A31C1B]'
                                       : 'text-[#15803D]'
                               }`}
                             >
-                              {evaluated.displayLabel}
+                              {effectiveEval.displayLabel}
                             </span>
                           )}
 
@@ -772,26 +900,45 @@ export default function AttendancePanel({
                             </div>
                           )}
 
-                          {evaluated.statusReason && (
+                          {effectiveEval.statusReason && (
                             <p className="inline-flex items-center gap-1 text-[11px] text-[#A31C1B]">
                               <AlertTriangle className="w-3 h-3 shrink-0" />
-                              <span>{evaluated.statusReason}</span>
+                              <span>{effectiveEval.statusReason}</span>
                             </p>
                           )}
                         </div>
                       </td>
-                      <td className="px-4 py-3 text-xs font-medium capitalize">
-                        <span
-                          className={
-                            log.approval_status === 'approved'
-                              ? 'text-[#15803D]'
-                              : log.approval_status === 'rejected'
-                                ? 'text-[#A31C1B]'
-                                : 'text-amber-700'
-                          }
-                        >
-                          {log.approval_status}
-                        </span>
+                      <td className="px-4 py-3 text-xs">
+                        <div className="space-y-1">
+                          {isAutoApproved ? (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-[11px] font-semibold text-[#15803D] whitespace-nowrap">
+                              <CheckCircle2 className="w-3 h-3 shrink-0" />
+                              <span>Auto-Approved</span>
+                            </span>
+                          ) : log.approval_status === 'approved' ? (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50/70 border border-emerald-200 text-[11px] font-semibold text-[#15803D] whitespace-nowrap">
+                              <Check className="w-3 h-3 shrink-0" />
+                              <span>Approved</span>
+                            </span>
+                          ) : log.approval_status === 'rejected' ? (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-red-50 border border-red-200 text-[11px] font-semibold text-[#A31C1B] whitespace-nowrap">
+                              <X className="w-3 h-3 shrink-0" />
+                              <span>Rejected</span>
+                            </span>
+                          ) : (
+                            <div className="space-y-1">
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-[11px] font-bold text-amber-900 whitespace-nowrap">
+                                <Clock className="w-3 h-3 shrink-0" />
+                                <span>Pending</span>
+                              </span>
+                              {pendingReason && pendingReason !== 'Pending Review' && (
+                                <p className="text-[10px] font-semibold text-amber-800 whitespace-nowrap">
+                                  {pendingReason}
+                                </p>
+                              )}
+                            </div>
+                          )}
+                        </div>
                       </td>
                       {canApprove && (
                         <td className="px-4 py-3 text-right">
@@ -818,8 +965,9 @@ export default function AttendancePanel({
                         </td>
                       )}
                     </tr>
-                  );
-                })}
+                    );
+                  }
+                )}
               </tbody>
             </table>
           </div>
@@ -937,9 +1085,13 @@ export default function AttendancePanel({
 
             {canApprove && (
               <div className="px-6 py-3.5 border-t border-slate-200 bg-slate-50 flex items-center justify-between gap-3">
-                <span className="text-xs text-slate-600 capitalize">
+                <span className="text-xs text-slate-600">
                   Approval Status:{' '}
-                  <strong className="text-slate-900">{selfieModalLog.approval_status}</strong>
+                  <strong className="text-slate-900 capitalize">
+                    {evaluatedLogs.find((item) => item.log.id === selfieModalLog.id)?.isAutoApproved
+                      ? 'Auto-Approved'
+                      : selfieModalLog.approval_status}
+                  </strong>
                 </span>
                 <div className="flex items-center gap-2">
                   <button

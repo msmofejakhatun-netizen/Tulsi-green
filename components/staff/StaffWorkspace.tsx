@@ -9,6 +9,7 @@ import {
   Menu,
   CheckCircle2,
   AlertCircle,
+  AlertTriangle,
   CalendarOff,
   X,
   ArrowLeft,
@@ -48,10 +49,10 @@ import {
 } from '@/lib/staff-helpers';
 import {
   DEFAULT_ATTENDANCE_RULES,
+  computeAutoApprovalOutcome,
   computePunchInLateCheck,
   computePunchOutEvaluation,
   findActiveOpenAttendanceLog,
-  formatMinutesAsDuration,
   getLogShiftSlot,
   isOpenLogStillPunchOutEligible,
   matchLogToShift,
@@ -124,6 +125,7 @@ export default function StaffWorkspace({
   const [busyAction, setBusyAction] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [feedbackTone, setFeedbackTone] = useState<'success' | 'warning'>('success');
 
   // Modals
   const [cameraModalState, setCameraModalState] = useState<{
@@ -603,6 +605,7 @@ export default function StaffWorkspace({
         ? `Shift ${targetShiftSlot}${targetShift ? ` (${targetShift.shift_name})` : ''} `
         : '';
 
+      setFeedbackTone('success');
       setFeedback(
         lateCheck.isLate
           ? `${shiftPrefix}Punch In recorded (Late by ${lateCheck.lateMinutes}m).`
@@ -646,17 +649,49 @@ export default function StaffWorkspace({
       }
 
       const targetDateStr = targetLog.date;
+
+      // Fetch freshest duty-hour thresholds from public.app_settings and same-date logs
+      const [freshSettingsRes, sameDateLogsRes] = await Promise.all([
+        supabase
+          .from('app_settings')
+          .select('full_day_hours, half_day_hours, grace_minutes, day_cutoff_time')
+          .eq('id', 1)
+          .maybeSingle(),
+        supabase
+          .from('attendance_logs')
+          .select('*')
+          .eq('user_id', profile.id)
+          .eq('date', targetDateStr),
+      ]);
+
+      const activeRules =
+        !freshSettingsRes.error && freshSettingsRes.data
+          ? normalizeAttendanceRules(freshSettingsRes.data as Partial<AppSettings>)
+          : attendanceRules;
+
+      if (!freshSettingsRes.error && freshSettingsRes.data) {
+        setAttendanceRules(activeRules);
+      }
+
+      const targetDayLogs: AttendanceLog[] =
+        !sameDateLogsRes.error && sameDateLogsRes.data
+          ? (sameDateLogsRes.data as AttendanceLog[])
+          : recentLogs.filter((l) => l.date === targetDateStr);
+
       const targetDayShifts = sortStaffShiftsOrdered(
         shifts.filter((s) => s.shift_date === targetDateStr)
       );
       const targetSlot = getLogShiftSlot(targetLog);
       const isSplitDay =
-        targetDayShifts.length >= 2 || targetSlot > 1 || Boolean(targetLog.shift_id);
+        targetDayShifts.length >= 2 ||
+        targetDayLogs.length >= 2 ||
+        targetSlot > 1 ||
+        Boolean(targetLog.shift_id);
       const matchedTargetShift =
         options?.shift ?? matchLogToShift(targetLog, targetDayShifts);
 
-      // Sum completed worked minutes from any other shift slots on the same date
-      const siblingCompletedLogs = recentLogs.filter(
+      // Sum completed worked minutes from all other shift slots on the same date
+      const siblingCompletedLogs = targetDayLogs.filter(
         (l) =>
           l.date === targetDateStr &&
           l.id !== targetLog!.id &&
@@ -687,9 +722,24 @@ export default function StaffWorkspace({
         punchOutIso: nowIso,
         dateStr: targetDateStr,
         dayShifts: targetDayShifts,
-        rules: attendanceRules,
+        rules: activeRules,
         targetShift: isSplitDay ? matchedTargetShift : null,
         otherCompletedWorkedMinutes,
+      });
+
+      const mergedSuspicious =
+        Boolean(targetLog.is_location_suspicious) || Boolean(coords?.isSuspicious);
+      const reasonParts = [
+        targetLog.suspicious_reason?.trim() || '',
+        coords?.suspiciousReason?.trim() ? `Punch Out: ${coords.suspiciousReason.trim()}` : '',
+      ].filter(Boolean);
+      const mergedSuspiciousReason = Array.from(new Set(reasonParts)).join(' · ');
+
+      const approvalOutcome = computeAutoApprovalOutcome({
+        combinedWorkedMinutes: evaluation.combinedWorkedMinutes,
+        rules: activeRules,
+        isLocationSuspicious: mergedSuspicious,
+        hasPunchOut: true,
       });
 
       const primaryLegacyStatus: AttendanceStatus =
@@ -700,14 +750,6 @@ export default function StaffWorkspace({
             : evaluation.isLate
               ? 'late'
               : 'present';
-
-      const mergedSuspicious =
-        Boolean(targetLog.is_location_suspicious) || Boolean(coords?.isSuspicious);
-      const reasonParts = [
-        targetLog.suspicious_reason?.trim() || '',
-        coords?.suspiciousReason?.trim() ? `Punch Out: ${coords.suspiciousReason.trim()}` : '',
-      ].filter(Boolean);
-      const mergedSuspiciousReason = Array.from(new Set(reasonParts)).join(' · ');
 
       const { error: updateErr } = await supabase
         .from('attendance_logs')
@@ -721,6 +763,7 @@ export default function StaffWorkspace({
           suspicious_reason: mergedSuspiciousReason,
           status: primaryLegacyStatus,
           attendance_status: evaluation.attendanceStatus,
+          approval_status: approvalOutcome.approvalStatus,
           is_late: evaluation.isLate,
           late_minutes: evaluation.lateMinutes,
           is_early: evaluation.isEarly,
@@ -745,6 +788,7 @@ export default function StaffWorkspace({
               punch_out_time: nowIso,
               punch_out_selfie_url: selfieUrl ?? targetLog.punch_out_selfie_url,
               status: compatibleStatus,
+              approval_status: approvalOutcome.approvalStatus,
             })
             .eq('id', targetLog.id);
           if (fallbackErr) {
@@ -757,7 +801,7 @@ export default function StaffWorkspace({
         }
       }
 
-      // Sync daily combined attendance_status onto sibling completed shift rows for the same date
+      // Sync daily combined attendance_status & auto-approval onto sibling completed shift rows for the same date
       if (siblingCompletedLogs.length > 0) {
         for (const sibling of siblingCompletedLogs) {
           const siblingLegacyStatus: AttendanceStatus =
@@ -768,12 +812,25 @@ export default function StaffWorkspace({
                 : sibling.is_late
                   ? 'late'
                   : 'present';
+          const siblingOutcome = computeAutoApprovalOutcome({
+            combinedWorkedMinutes: evaluation.combinedWorkedMinutes,
+            rules: activeRules,
+            isLocationSuspicious: Boolean(sibling.is_location_suspicious) || mergedSuspicious,
+            hasPunchOut: true,
+          });
           await supabase
             .from('attendance_logs')
             .update({
               status: siblingLegacyStatus,
               attendance_status: evaluation.attendanceStatus,
-              status_reason: evaluation.statusReason || '',
+              approval_status:
+                sibling.status_reason === 'Updated by Admin'
+                  ? sibling.approval_status
+                  : siblingOutcome.approvalStatus,
+              status_reason:
+                sibling.status_reason === 'Updated by Admin'
+                  ? sibling.status_reason
+                  : evaluation.statusReason || '',
             })
             .eq('id', sibling.id);
         }
@@ -789,57 +846,8 @@ export default function StaffWorkspace({
         });
       }
 
-      const workedText = formatMinutesAsDuration(evaluation.workedMinutes);
-      const combinedText = formatMinutesAsDuration(evaluation.combinedWorkedMinutes);
-      const overnightSuffix =
-        targetDateStr < today ? ` for ${formatShortDate(targetDateStr)}` : '';
-
-      // Check if another shift remains upcoming today
-      const completedSlotNumbers = new Set([
-        targetSlot,
-        ...siblingCompletedLogs.map((l) => getLogShiftSlot(l)),
-      ]);
-      const nextUpcomingShift =
-        targetDateStr === today
-          ? targetDayShifts.find((s, idx) => {
-              const slotNum = s.shift_order && s.shift_order >= 1 ? s.shift_order : idx + 1;
-              return !completedSlotNumbers.has(slotNum);
-            }) || null
-          : null;
-
-      if (nextUpcomingShift) {
-        const nextSlot =
-          nextUpcomingShift.shift_order && nextUpcomingShift.shift_order >= 1
-            ? nextUpcomingShift.shift_order
-            : targetSlot + 1;
-        setFeedback(
-          `Shift ${targetSlot} Punch Out recorded (${workedText}). Shift ${nextSlot} (${nextUpcomingShift.shift_name}) is now ready for Punch In.`
-        );
-      } else {
-        const shiftPrefix = isSplitDay ? `Shift ${targetSlot} ` : '';
-        const durationDetail =
-          siblingCompletedLogs.length > 0
-            ? `${workedText} · Combined ${combinedText}`
-            : workedText;
-
-        if (evaluation.attendanceStatus === 'invalid') {
-          setFeedback(
-            `${shiftPrefix}Punch Out recorded${overnightSuffix} (${durationDetail}) — Marked Invalid: ${evaluation.statusReason}.`
-          );
-        } else if (evaluation.attendanceStatus === 'half_day') {
-          setFeedback(
-            `${shiftPrefix}Punch Out recorded${overnightSuffix} (${durationDetail}) — Half Day${
-              evaluation.isEarly ? ` · Early by ${evaluation.earlyMinutes}m` : ''
-            }.`
-          );
-        } else {
-          setFeedback(
-            `${shiftPrefix}Punch Out recorded${overnightSuffix} (${durationDetail}) — Full Day${
-              evaluation.isEarly ? ` · Early by ${evaluation.earlyMinutes}m` : ''
-            }.`
-          );
-        }
-      }
+      setFeedbackTone(approvalOutcome.isAutoApproved ? 'success' : 'warning');
+      setFeedback(approvalOutcome.toastMessage);
     }
 
     await loadStaffData(true);
@@ -1009,16 +1017,30 @@ export default function StaffWorkspace({
         {(feedback || error) && (
           <div className="px-4 md:px-6 pt-3 space-y-2">
             {feedback && (
-              <div className="flex items-start justify-between gap-2 p-3 rounded-xl bg-[#0D261B] border border-[#4D7C3E]/40 text-xs text-[#86EFAC]">
+              <div
+                className={`flex items-start justify-between gap-2 p-3 rounded-xl border text-xs ${
+                  feedbackTone === 'warning'
+                    ? 'bg-amber-950/75 border-amber-500/45 text-amber-200'
+                    : 'bg-[#0D261B] border-[#4D7C3E]/40 text-[#86EFAC]'
+                }`}
+              >
                 <div className="flex items-start gap-2">
-                  <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-[#86EFAC]" />
-                  <span>{feedback}</span>
+                  {feedbackTone === 'warning' ? (
+                    <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-300" />
+                  ) : (
+                    <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-[#86EFAC]" />
+                  )}
+                  <span className="font-medium">{feedback}</span>
                 </div>
                 <button
                   type="button"
                   onClick={() => setFeedback(null)}
                   aria-label="Dismiss notification"
-                  className="text-[#86EFAC]/80 hover:text-[#F5F5F0] p-0.5"
+                  className={
+                    feedbackTone === 'warning'
+                      ? 'text-amber-300/80 hover:text-[#F5F5F0] p-0.5'
+                      : 'text-[#86EFAC]/80 hover:text-[#F5F5F0] p-0.5'
+                  }
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -1237,6 +1259,7 @@ export default function StaffWorkspace({
           userId={profile.id}
           onClose={() => setApplyLeaveOpen(false)}
           onSubmitted={async () => {
+            setFeedbackTone('success');
             setFeedback('Leave request submitted for approval.');
             await loadStaffData(true);
           }}

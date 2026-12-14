@@ -18,6 +18,7 @@ import {
   DEFAULT_ATTENDANCE_RULES,
   evaluateAttendanceLog,
   formatMinutesAsDuration,
+  isAutoApprovedAttendanceLog,
   normalizeAttendanceRules,
   type AttendanceRules,
 } from '@/lib/attendance-rules';
@@ -395,7 +396,21 @@ export default function OverviewPanel({
                             </span>
                           )}
                           <span className="text-slate-300">·</span>
-                          <span className="text-slate-500 capitalize">{log.approval_status}</span>
+                          {isAutoApprovedAttendanceLog(log, evaluated.workedMinutes, rules) ? (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-[10px] font-semibold text-[#15803D]">
+                              Auto-Approved
+                            </span>
+                          ) : (
+                            <span
+                              className={
+                                log.approval_status === 'pending'
+                                  ? 'inline-flex items-center px-2 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-[10px] font-bold text-amber-900 capitalize'
+                                  : 'text-slate-500 capitalize'
+                              }
+                            >
+                              {log.approval_status}
+                            </span>
+                          )}
                         </div>
                         {evaluated.statusReason && (
                           <p className="text-[11px] text-[#A31C1B] font-normal mt-0.5">

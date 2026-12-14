@@ -8,6 +8,7 @@ import {
 } from '@/lib/staff-helpers';
 import type {
   AppSettings,
+  ApprovalStatus,
   AttendanceLog,
   CanonicalAttendanceStatus,
   StaffShift,
@@ -815,3 +816,131 @@ export function evaluateDailyAttendanceLogs(
     statusReason,
   };
 }
+
+export interface AutoApprovalOutcome {
+  approvalStatus: ApprovalStatus;
+  attendanceStatus: CanonicalAttendanceStatus;
+  tier: 'full_day' | 'half_day' | 'pending_hours' | 'pending_location' | 'pending_incomplete';
+  toastMessage: string;
+  isAutoApproved: boolean;
+}
+
+/**
+ * Evaluates whether a completed Punch Out qualifies for automatic approval
+ * based on configured `full_day_hours` and `half_day_hours` from `app_settings`
+ * across combined single or split shifts on that date.
+ */
+export function computeAutoApprovalOutcome(params: {
+  combinedWorkedMinutes: number;
+  rules: AttendanceRules;
+  isLocationSuspicious?: boolean | null;
+  hasPunchOut?: boolean;
+}): AutoApprovalOutcome {
+  const {
+    combinedWorkedMinutes,
+    rules,
+    isLocationSuspicious = false,
+    hasPunchOut = true,
+  } = params;
+
+  const fullDayMinutes = Math.round(rules.full_day_hours * 60);
+  const halfDayMinutes = Math.round(rules.half_day_hours * 60);
+
+  if (!hasPunchOut) {
+    return {
+      approvalStatus: 'pending',
+      attendanceStatus: 'invalid',
+      tier: 'pending_incomplete',
+      toastMessage: 'Duty hours below minimum threshold — Sent for Admin Approval',
+      isAutoApproved: false,
+    };
+  }
+
+  const attendanceStatus: CanonicalAttendanceStatus =
+    combinedWorkedMinutes >= fullDayMinutes
+      ? 'present'
+      : combinedWorkedMinutes >= halfDayMinutes
+        ? 'half_day'
+        : 'invalid';
+
+  if (isLocationSuspicious) {
+    return {
+      approvalStatus: 'pending',
+      attendanceStatus,
+      tier: 'pending_location',
+      toastMessage:
+        combinedWorkedMinutes < halfDayMinutes
+          ? 'Duty hours below minimum threshold — Sent for Admin Approval'
+          : 'GPS location flagged — Sent for Admin Approval',
+      isAutoApproved: false,
+    };
+  }
+
+  if (combinedWorkedMinutes >= fullDayMinutes) {
+    return {
+      approvalStatus: 'approved',
+      attendanceStatus: 'present',
+      tier: 'full_day',
+      toastMessage: 'Full Day Completed — Attendance Auto-Approved',
+      isAutoApproved: true,
+    };
+  }
+
+  if (combinedWorkedMinutes >= halfDayMinutes) {
+    return {
+      approvalStatus: 'approved',
+      attendanceStatus: 'half_day',
+      tier: 'half_day',
+      toastMessage: 'Half Day Completed — Attendance Auto-Approved',
+      isAutoApproved: true,
+    };
+  }
+
+  return {
+    approvalStatus: 'pending',
+    attendanceStatus: 'invalid',
+    tier: 'pending_hours',
+    toastMessage: 'Duty hours below minimum threshold — Sent for Admin Approval',
+    isAutoApproved: false,
+  };
+}
+
+/**
+ * Identifies attendance logs that were automatically approved by completing
+ * configured Full Day or Half Day duty hours without GPS flags or Admin manual override.
+ */
+export function isAutoApprovedAttendanceLog(
+  log: Pick<
+    AttendanceLog,
+    'approval_status' | 'is_location_suspicious' | 'punch_in_time' | 'punch_out_time' | 'status_reason'
+  >,
+  combinedWorkedMinutes: number,
+  rules: AttendanceRules = DEFAULT_ATTENDANCE_RULES
+): boolean {
+  if (log.approval_status !== 'approved') return false;
+  if (log.is_location_suspicious) return false;
+  if (!log.punch_in_time || !log.punch_out_time) return false;
+  if (log.status_reason === 'Updated by Admin') return false;
+  const halfDayMinutes = Math.round(rules.half_day_hours * 60);
+  return combinedWorkedMinutes >= halfDayMinutes;
+}
+
+/**
+ * Returns a concise admin exception label explaining why an attendance record is Pending.
+ */
+export function getPendingReviewReason(
+  log: Pick<AttendanceLog, 'is_location_suspicious' | 'punch_in_time' | 'punch_out_time'>,
+  evaluated: Pick<EvaluatedAttendance, 'isActiveShift' | 'isMissingPunchOut' | 'workedMinutes'>,
+  rules: AttendanceRules = DEFAULT_ATTENDANCE_RULES
+): string {
+  if (log.is_location_suspicious) return 'Location Flagged';
+  if (!log.punch_out_time) {
+    return evaluated.isMissingPunchOut ? 'Missing Punch Out' : 'Shift Active';
+  }
+  const halfDayMinutes = Math.round(rules.half_day_hours * 60);
+  if (evaluated.workedMinutes < halfDayMinutes) {
+    return 'Short Hours';
+  }
+  return 'Pending Review';
+}
+
