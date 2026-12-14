@@ -595,7 +595,7 @@ export default function ShiftsRosterPanel({
 
     setSavingRoster(true);
     try {
-      const shiftsPayload: Array<{
+      type BatchShiftPayload = {
         user_id: string;
         branch_id: string | null;
         template_id: string | null;
@@ -606,25 +606,28 @@ export default function ShiftsRosterPanel({
         duration_minutes: number;
         shift_order: number;
         is_open_shift: boolean;
-      }> = [];
-      const seenKeys = new Set<string>();
+      };
 
-      for (const userId of selectedStaffIds) {
+      const uniqueStaffIds = Array.from(new Set(selectedStaffIds));
+      const deduplicatedMap = new Map<string, BatchShiftPayload>();
+
+      for (const userId of uniqueStaffIds) {
         const emp = staffList.find((u) => u.id === userId);
         for (const dateStr of dateList) {
           activeSlots.forEach((slot, idx) => {
-            const slotKey = `${userId}__${dateStr}__${normalizeTimeKey(slot.startTime)}__${normalizeTimeKey(slot.endTime)}`;
-            if (seenKeys.has(slotKey)) return;
-            seenKeys.add(slotKey);
+            const startTime = normalizeTimeKey(slot.startTime) || slot.startTime;
+            const endTime = normalizeTimeKey(slot.endTime) || slot.endTime;
+            const dedupKey = `${userId}_${dateStr}_${startTime}_${endTime}`;
+            if (deduplicatedMap.has(dedupKey)) return;
 
-            shiftsPayload.push({
+            deduplicatedMap.set(dedupKey, {
               user_id: userId,
               branch_id: emp?.branch_id ?? null,
               template_id: slot.template_id,
               shift_name: slot.name,
               shift_date: dateStr,
-              start_time: slot.startTime,
-              end_time: slot.endTime,
+              start_time: startTime,
+              end_time: endTime,
               duration_minutes: slot.durationMinutes,
               shift_order: idx + 1,
               is_open_shift: Boolean(slot.isOpenShift),
@@ -633,14 +636,46 @@ export default function ShiftsRosterPanel({
         }
       }
 
+      const shiftsPayload = Array.from(deduplicatedMap.values());
+
       if (replaceExisting) {
-        // Best-effort clear of existing slots in the selected range before batch RPC assignment
+        // Clear existing slots in the selected range before batch RPC assignment
         await supabase
           .from('staff_shifts')
           .delete()
-          .in('user_id', selectedStaffIds)
+          .in('user_id', uniqueStaffIds)
           .gte('shift_date', assignStartDate)
           .lte('shift_date', assignEndDate);
+      } else if (shiftsPayload.length > 0) {
+        // Remove any existing row matching the exact same (user_id, shift_date, start_time, end_time)
+        // so duplicate shift rows are never created when adding/updating shifts.
+        const { data: existingRows } = await supabase
+          .from('staff_shifts')
+          .select('id, user_id, shift_date, start_time, end_time')
+          .in('user_id', uniqueStaffIds)
+          .gte('shift_date', assignStartDate)
+          .lte('shift_date', assignEndDate);
+
+        const matchingIds = ((existingRows as Array<{
+          id: string;
+          user_id: string;
+          shift_date: string;
+          start_time: string;
+          end_time: string;
+        }>) || [])
+          .filter((row) => {
+            const existingKey = `${row.user_id}_${row.shift_date}_${normalizeTimeKey(row.start_time)}_${normalizeTimeKey(row.end_time)}`;
+            return deduplicatedMap.has(existingKey);
+          })
+          .map((row) => row.id);
+
+        if (matchingIds.length > 0) {
+          const { error: delExactErr } = await supabase
+            .from('staff_shifts')
+            .delete()
+            .in('id', matchingIds);
+          if (delExactErr) throw delExactErr;
+        }
       }
 
       const { data: rpcData, error: rpcErr } = await supabase.rpc('assign_staff_shifts_batch', {

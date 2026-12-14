@@ -114,9 +114,49 @@ export function isOpenLogStillPunchOutEligible(
   return nowMinutes < cutoffMinutes;
 }
 
+export function getLogShiftSlot(log: Pick<AttendanceLog, 'shift_slot'>): number {
+  const n = Number(log.shift_slot);
+  return Number.isFinite(n) && n >= 1 ? Math.round(n) : 1;
+}
+
+export function sortAttendanceLogsBySlot(logs: AttendanceLog[]): AttendanceLog[] {
+  return [...logs].sort((a, b) => {
+    const slotDiff = getLogShiftSlot(a) - getLogShiftSlot(b);
+    if (slotDiff !== 0) return slotDiff;
+    const aMs = a.punch_in_time ? new Date(a.punch_in_time).getTime() : 0;
+    const bMs = b.punch_in_time ? new Date(b.punch_in_time).getTime() : 0;
+    return aMs - bMs;
+  });
+}
+
+export function sortStaffShiftsOrdered(shifts: StaffShift[]): StaffShift[] {
+  return [...shifts].sort((a, b) => {
+    const orderA = a.shift_order ?? 999;
+    const orderB = b.shift_order ?? 999;
+    if (orderA !== orderB) return orderA - orderB;
+    return timeStringToMinutes(a.start_time) - timeStringToMinutes(b.start_time);
+  });
+}
+
+export function matchLogToShift(
+  log: Pick<AttendanceLog, 'shift_id' | 'shift_slot'>,
+  dayShifts: StaffShift[]
+): StaffShift | null {
+  if (dayShifts.length === 0) return null;
+  const ordered = sortStaffShiftsOrdered(dayShifts);
+  if (log.shift_id) {
+    const byId = ordered.find((s) => s.id === log.shift_id);
+    if (byId) return byId;
+  }
+  const slot = getLogShiftSlot(log);
+  const byOrder = ordered.find((s) => (s.shift_order ?? 0) === slot);
+  if (byOrder) return byOrder;
+  return ordered[slot - 1] ?? ordered[0] ?? null;
+}
+
 /**
  * Finds the most recent active open attendance record (today or eligible yesterday
- * overnight shift) for the user.
+ * overnight shift) for the user, supporting multiple shift slots per day.
  */
 export function findActiveOpenAttendanceLog(
   logs: AttendanceLog[],
@@ -128,6 +168,8 @@ export function findActiveOpenAttendanceLog(
 
   candidates.sort((a, b) => {
     if (a.date !== b.date) return b.date.localeCompare(a.date);
+    const slotDiff = getLogShiftSlot(b) - getLogShiftSlot(a);
+    if (slotDiff !== 0) return slotDiff;
     const aMs = a.punch_in_time ? new Date(a.punch_in_time).getTime() : 0;
     const bMs = b.punch_in_time ? new Date(b.punch_in_time).getTime() : 0;
     return bMs - aMs;
@@ -279,23 +321,36 @@ export function computePunchOutEvaluation(params: {
   dayShifts: StaffShift[];
   rules: AttendanceRules;
   explicitBreakMinutes?: number | null;
+  targetShift?: StaffShift | null;
+  otherCompletedWorkedMinutes?: number;
 }): {
   attendanceStatus: CanonicalAttendanceStatus;
   statusReason: string;
   workedMinutes: number;
+  combinedWorkedMinutes: number;
   breakMinutes: number;
   isLate: boolean;
   lateMinutes: number;
   isEarly: boolean;
   earlyMinutes: number;
 } {
-  const { punchInIso, punchOutIso, dateStr, dayShifts, rules, explicitBreakMinutes } = params;
+  const {
+    punchInIso,
+    punchOutIso,
+    dateStr,
+    dayShifts,
+    rules,
+    explicitBreakMinutes,
+    targetShift,
+    otherCompletedWorkedMinutes = 0,
+  } = params;
   const punchInDate = new Date(punchInIso);
   const punchOutDate = new Date(punchOutIso);
   const inMs = punchInDate.getTime();
   const outMs = punchOutDate.getTime();
 
-  const fixedShifts = sortShiftsChronologically(dayShifts.filter((s) => !isShiftOpen(s)));
+  const shiftScope = targetShift ? [targetShift] : dayShifts;
+  const fixedShifts = sortShiftsChronologically(shiftScope.filter((s) => !isShiftOpen(s)));
   const grossMinutes =
     Number.isFinite(inMs) && Number.isFinite(outMs) && outMs > inMs
       ? Math.round((outMs - inMs) / 60000)
@@ -304,31 +359,40 @@ export function computePunchOutEvaluation(params: {
   const breakMinutes =
     explicitBreakMinutes != null && Number(explicitBreakMinutes) > 0
       ? Math.round(Number(explicitBreakMinutes))
-      : calculateSpannedBreakMinutes(inMs, outMs, fixedShifts);
+      : targetShift
+        ? 0
+        : calculateSpannedBreakMinutes(inMs, outMs, fixedShifts);
 
   const workedMinutes = Math.max(0, grossMinutes - breakMinutes);
+  const combinedWorkedMinutes = workedMinutes + Math.max(0, Math.round(otherCompletedWorkedMinutes));
   const fullDayMinutes = Math.round(rules.full_day_hours * 60);
   const halfDayMinutes = Math.round(rules.half_day_hours * 60);
 
   let attendanceStatus: CanonicalAttendanceStatus = 'present';
   let statusReason = '';
 
-  if (workedMinutes >= fullDayMinutes) {
+  if (combinedWorkedMinutes >= fullDayMinutes) {
     attendanceStatus = 'present';
-  } else if (workedMinutes >= halfDayMinutes) {
+  } else if (combinedWorkedMinutes >= halfDayMinutes) {
     attendanceStatus = 'half_day';
   } else {
     attendanceStatus = 'invalid';
     statusReason = 'Minimum duty hours not completed';
   }
 
-  const lateCheck = computePunchInLateCheck(punchInDate, dayShifts, rules.grace_minutes, dateStr);
-  const earlyCheck = computePunchOutEarlyCheck(punchOutDate, dayShifts, rules.grace_minutes, dateStr);
+  const lateCheck = computePunchInLateCheck(punchInDate, shiftScope, rules.grace_minutes, dateStr);
+  const earlyCheck = computePunchOutEarlyCheck(
+    punchOutDate,
+    shiftScope,
+    rules.grace_minutes,
+    dateStr
+  );
 
   return {
     attendanceStatus,
     statusReason,
     workedMinutes,
+    combinedWorkedMinutes,
     breakMinutes,
     isLate: lateCheck.isLate,
     lateMinutes: lateCheck.lateMinutes,
@@ -347,7 +411,10 @@ export function evaluateAttendanceLog(
   const dayShifts = allShifts.filter(
     (s) => s.shift_date === log.date && s.user_id === log.user_id
   );
-  const fixedShifts = sortShiftsChronologically(dayShifts.filter((s) => !isShiftOpen(s)));
+  const matchedShift =
+    log.shift_id || getLogShiftSlot(log) > 1 ? matchLogToShift(log, dayShifts) : null;
+  const effectiveShifts = matchedShift ? [matchedShift] : dayShifts;
+  const fixedShifts = sortShiftsChronologically(effectiveShifts.filter((s) => !isShiftOpen(s)));
 
   // Respect explicit Admin overrides
   const isAdminOverride = log.status_reason === 'Updated by Admin';
@@ -438,7 +505,7 @@ export function evaluateAttendanceLog(
       fixedShifts.length > 0
         ? computePunchInLateCheck(
             new Date(log.punch_in_time),
-            dayShifts,
+            effectiveShifts,
             rules.grace_minutes,
             log.date
           )
@@ -494,10 +561,12 @@ export function evaluateAttendanceLog(
     dayShifts,
     rules,
     explicitBreakMinutes: log.break_minutes,
+    targetShift: matchedShift,
   });
 
   // Preserve DB late/early flags if no shifts were loaded into context for that log
-  const isLate = fixedShifts.length > 0 ? computed.isLate : Boolean(log.is_late || log.status === 'late');
+  const isLate =
+    fixedShifts.length > 0 ? computed.isLate : Boolean(log.is_late || log.status === 'late');
   const lateMinutes =
     fixedShifts.length > 0 ? computed.lateMinutes : Number(log.late_minutes || 0);
   const isEarly = fixedShifts.length > 0 ? computed.isEarly : Boolean(log.is_early);
@@ -540,5 +609,209 @@ export function evaluateAttendanceLog(
     workedMinutes: computed.workedMinutes,
     breakMinutes: computed.breakMinutes,
     statusReason: finalReason,
+  };
+}
+
+/**
+ * Evaluates all attendance_logs belonging to the same user on a single calendar date.
+ * - Single-log days delegate to `evaluateAttendanceLog`.
+ * - Multi-shift / split-shift days aggregate combined worked minutes across all shifts
+ *   of that date for daily Full Day / Half Day status while computing late/early per shift.
+ */
+export function evaluateDailyAttendanceLogs(
+  dayLogs: AttendanceLog[],
+  allShifts: StaffShift[],
+  rules: AttendanceRules,
+  todayStr: string,
+  now: Date = new Date()
+): EvaluatedAttendance {
+  if (dayLogs.length === 0) {
+    return {
+      attendanceStatus: 'absent',
+      displayLabel: 'Absent',
+      isActiveShift: false,
+      isInvalid: false,
+      isMissingPunchOut: false,
+      isLate: false,
+      lateMinutes: 0,
+      isEarly: false,
+      earlyMinutes: 0,
+      workedMinutes: 0,
+      breakMinutes: 0,
+      statusReason: '',
+    };
+  }
+
+  if (dayLogs.length === 1) {
+    return evaluateAttendanceLog(dayLogs[0], allShifts, rules, todayStr, now);
+  }
+
+  const orderedLogs = sortAttendanceLogsBySlot(dayLogs);
+  const nonRejected = orderedLogs.filter((l) => l.approval_status !== 'rejected');
+  if (nonRejected.length === 0) {
+    return evaluateAttendanceLog(orderedLogs[0], allShifts, rules, todayStr, now);
+  }
+
+  const firstLog = nonRejected[0];
+  const dayShifts = allShifts.filter(
+    (s) => s.shift_date === firstLog.date && s.user_id === firstLog.user_id
+  );
+
+  let totalWorkedMinutes = 0;
+  let totalBreakMinutes = 0;
+  let anyLate = false;
+  let totalLateMinutes = 0;
+  let anyEarly = false;
+  let totalEarlyMinutes = 0;
+  let hasActiveShift = false;
+  let hasMissingPunchOut = false;
+
+  for (const log of nonRejected) {
+    const matchedShift = matchLogToShift(log, dayShifts);
+    const shiftScope = matchedShift ? [matchedShift] : [];
+    const fixedScope = shiftScope.filter((s) => !isShiftOpen(s));
+    const isAdminOverride = log.status_reason === 'Updated by Admin';
+
+    if (!log.punch_in_time) {
+      totalWorkedMinutes += Number(log.worked_minutes || 0);
+      totalBreakMinutes += Number(log.break_minutes || 0);
+      if (log.is_late || log.status === 'late') {
+        anyLate = true;
+        totalLateMinutes += Number(log.late_minutes || 0);
+      }
+      continue;
+    }
+
+    if (!log.punch_out_time) {
+      const lateCheck =
+        fixedScope.length > 0
+          ? computePunchInLateCheck(
+              new Date(log.punch_in_time),
+              shiftScope,
+              rules.grace_minutes,
+              log.date
+            )
+          : {
+              isLate: Boolean(log.is_late || log.status === 'late'),
+              lateMinutes: Number(log.late_minutes || 0),
+            };
+      if (lateCheck.isLate) {
+        anyLate = true;
+        totalLateMinutes += lateCheck.lateMinutes;
+      }
+
+      if (isOpenLogStillPunchOutEligible(log, rules, now)) {
+        hasActiveShift = true;
+      } else if (log.date < todayStr && !isAdminOverride) {
+        hasMissingPunchOut = true;
+      }
+      continue;
+    }
+
+    const computed = computePunchOutEvaluation({
+      punchInIso: log.punch_in_time,
+      punchOutIso: log.punch_out_time,
+      dateStr: log.date,
+      dayShifts,
+      rules,
+      explicitBreakMinutes: log.break_minutes,
+      targetShift: matchedShift,
+    });
+
+    totalWorkedMinutes += computed.workedMinutes;
+    totalBreakMinutes += computed.breakMinutes;
+
+    const shiftIsLate =
+      fixedScope.length > 0 ? computed.isLate : Boolean(log.is_late || log.status === 'late');
+    const shiftLateMins =
+      fixedScope.length > 0 ? computed.lateMinutes : Number(log.late_minutes || 0);
+    const shiftIsEarly = fixedScope.length > 0 ? computed.isEarly : Boolean(log.is_early);
+    const shiftEarlyMins =
+      fixedScope.length > 0 ? computed.earlyMinutes : Number(log.early_minutes || 0);
+
+    if (shiftIsLate) {
+      anyLate = true;
+      totalLateMinutes += shiftLateMins;
+    }
+    if (shiftIsEarly) {
+      anyEarly = true;
+      totalEarlyMinutes += shiftEarlyMins;
+    }
+  }
+
+  const fullDayMinutes = Math.round(rules.full_day_hours * 60);
+  const halfDayMinutes = Math.round(rules.half_day_hours * 60);
+
+  if (hasActiveShift) {
+    const interimStatus: CanonicalAttendanceStatus =
+      totalWorkedMinutes >= fullDayMinutes
+        ? 'present'
+        : totalWorkedMinutes >= halfDayMinutes
+          ? 'half_day'
+          : 'present';
+    return {
+      attendanceStatus: interimStatus,
+      displayLabel: 'Active Shift',
+      isActiveShift: true,
+      isInvalid: false,
+      isMissingPunchOut: false,
+      isLate: anyLate,
+      lateMinutes: totalLateMinutes,
+      isEarly: anyEarly,
+      earlyMinutes: totalEarlyMinutes,
+      workedMinutes: totalWorkedMinutes,
+      breakMinutes: totalBreakMinutes,
+      statusReason: '',
+    };
+  }
+
+  if (hasMissingPunchOut && totalWorkedMinutes < halfDayMinutes) {
+    return {
+      attendanceStatus: 'invalid',
+      displayLabel: 'Invalid',
+      isActiveShift: false,
+      isInvalid: true,
+      isMissingPunchOut: true,
+      isLate: anyLate,
+      lateMinutes: totalLateMinutes,
+      isEarly: anyEarly,
+      earlyMinutes: totalEarlyMinutes,
+      workedMinutes: totalWorkedMinutes,
+      breakMinutes: totalBreakMinutes,
+      statusReason: 'Missing punch out',
+    };
+  }
+
+  let finalStatus: CanonicalAttendanceStatus = 'present';
+  let statusReason = '';
+  if (totalWorkedMinutes >= fullDayMinutes) {
+    finalStatus = 'present';
+  } else if (totalWorkedMinutes >= halfDayMinutes) {
+    finalStatus = 'half_day';
+  } else {
+    finalStatus = 'invalid';
+    statusReason = hasMissingPunchOut
+      ? 'Missing punch out'
+      : 'Minimum duty hours not completed';
+  }
+
+  return {
+    attendanceStatus: finalStatus,
+    displayLabel:
+      finalStatus === 'present'
+        ? 'Full Day'
+        : finalStatus === 'half_day'
+          ? 'Half Day'
+          : 'Invalid',
+    isActiveShift: false,
+    isInvalid: finalStatus === 'invalid',
+    isMissingPunchOut: hasMissingPunchOut && finalStatus === 'invalid',
+    isLate: anyLate,
+    lateMinutes: totalLateMinutes,
+    isEarly: anyEarly,
+    earlyMinutes: totalEarlyMinutes,
+    workedMinutes: totalWorkedMinutes,
+    breakMinutes: totalBreakMinutes,
+    statusReason,
   };
 }

@@ -164,6 +164,8 @@ export interface AttendanceLog {
   user_id: string;
   branch_id: string | null;
   date: string;
+  shift_slot?: number | null;
+  shift_id?: string | null;
   punch_in_time: string | null;
   punch_out_time: string | null;
   punch_in_lat: number | null;

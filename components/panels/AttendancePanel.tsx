@@ -272,23 +272,36 @@ export default function AttendancePanel({
             ? Math.round(rules.half_day_hours * 60)
             : 0;
 
-      const { error: upsertErr } = await supabase.from('attendance_logs').upsert(
-        {
-          user_id: manualUserId,
-          branch_id: targetUser?.branch_id || null,
-          date: manualDate,
-          punch_in_time: manualStatus === 'absent' || manualStatus === 'invalid' ? null : nowIso,
-          punch_out_time: outIso,
-          status: manualStatus,
-          attendance_status: canonical,
-          is_late: manualStatus === 'late',
-          worked_minutes: workedMins,
-          break_minutes: 0,
-          status_reason: 'Updated by Admin',
-          approval_status: manualStatus === 'invalid' ? 'rejected' : 'approved',
-        },
-        { onConflict: 'user_id,date' }
-      );
+      const { data: existingSlotRows } = await supabase
+        .from('attendance_logs')
+        .select('id, shift_slot')
+        .eq('user_id', manualUserId)
+        .eq('date', manualDate)
+        .order('shift_slot', { ascending: true })
+        .limit(1);
+
+      const existingRowId =
+        existingSlotRows && existingSlotRows.length > 0 ? existingSlotRows[0].id : null;
+
+      const manualPayload = {
+        user_id: manualUserId,
+        branch_id: targetUser?.branch_id || null,
+        date: manualDate,
+        shift_slot: 1,
+        punch_in_time: manualStatus === 'absent' || manualStatus === 'invalid' ? null : nowIso,
+        punch_out_time: outIso,
+        status: manualStatus,
+        attendance_status: canonical,
+        is_late: manualStatus === 'late',
+        worked_minutes: workedMins,
+        break_minutes: 0,
+        status_reason: 'Updated by Admin',
+        approval_status: manualStatus === 'invalid' ? 'rejected' : 'approved',
+      };
+
+      const { error: upsertErr } = existingRowId
+        ? await supabase.from('attendance_logs').update(manualPayload).eq('id', existingRowId)
+        : await supabase.from('attendance_logs').insert(manualPayload);
 
       if (upsertErr) {
         const msg = upsertErr.message.toLowerCase();
@@ -299,19 +312,22 @@ export default function AttendancePanel({
         ) {
           const fallbackStatus: AttendanceStatus =
             manualStatus === 'invalid' || manualStatus === 'punch_error' ? 'absent' : manualStatus;
-          const { error: fallbackErr } = await supabase.from('attendance_logs').upsert(
-            {
-              user_id: manualUserId,
-              branch_id: targetUser?.branch_id || null,
-              date: manualDate,
-              punch_in_time:
-                manualStatus === 'absent' || manualStatus === 'invalid' ? null : nowIso,
-              punch_out_time: outIso,
-              status: fallbackStatus,
-              approval_status: manualStatus === 'invalid' ? 'rejected' : 'approved',
-            },
-            { onConflict: 'user_id,date' }
-          );
+          const fallbackPayload = {
+            user_id: manualUserId,
+            branch_id: targetUser?.branch_id || null,
+            date: manualDate,
+            punch_in_time:
+              manualStatus === 'absent' || manualStatus === 'invalid' ? null : nowIso,
+            punch_out_time: outIso,
+            status: fallbackStatus,
+            approval_status: manualStatus === 'invalid' ? 'rejected' : 'approved',
+          };
+          const { error: fallbackErr } = existingRowId
+            ? await supabase
+                .from('attendance_logs')
+                .update(fallbackPayload)
+                .eq('id', existingRowId)
+            : await supabase.from('attendance_logs').insert(fallbackPayload);
           if (fallbackErr) throw fallbackErr;
         } else {
           throw upsertErr;

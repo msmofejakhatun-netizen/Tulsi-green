@@ -30,18 +30,22 @@ import {
   formatReadableDate,
   formatTime12h,
   isDateWithinRange,
-  sortShiftsChronologically,
 } from '@/lib/staff-helpers';
 import {
   DEFAULT_ATTENDANCE_RULES,
   computePunchInLateCheck,
   computePunchOutEvaluation,
   evaluateAttendanceLog,
+  evaluateDailyAttendanceLogs,
   formatHoursCompact,
   formatMinutesAsDuration,
+  getLogShiftSlot,
   isOpenLogStillPunchOutEligible,
   isShiftOpen,
+  matchLogToShift,
   normalizeAttendanceRules,
+  sortAttendanceLogsBySlot,
+  sortStaffShiftsOrdered,
   type AttendanceRules,
   type EvaluatedAttendance,
 } from '@/lib/attendance-rules';
@@ -214,6 +218,7 @@ function AdminStaffCalendarModalInner({
 
   // Selected date bottom-sheet editor state
   const [editingDateKey, setEditingDateKey] = useState<string | null>(null);
+  const [editingShiftSlot, setEditingShiftSlot] = useState<number>(1);
   const [punchInInput, setPunchInInput] = useState('');
   const [punchOutInput, setPunchOutInput] = useState('');
   const [breakMinutesInput, setBreakMinutesInput] = useState('0');
@@ -240,12 +245,15 @@ function AdminStaffCalendarModalInner({
           .from('attendance_logs')
           .select('*, branches(id, name)')
           .eq('user_id', staffId)
-          .order('date', { ascending: false }),
+          .order('date', { ascending: false })
+          .order('shift_slot', { ascending: true }),
         supabase
           .from('staff_shifts')
           .select('*')
           .eq('user_id', staffId)
-          .order('shift_date', { ascending: false }),
+          .order('shift_date', { ascending: false })
+          .order('shift_order', { ascending: true })
+          .order('start_time', { ascending: true }),
         supabase
           .from('leave_requests')
           .select('*')
@@ -258,7 +266,22 @@ function AdminStaffCalendarModalInner({
         supabase.from('app_settings').select('*').eq('id', 1).maybeSingle(),
       ]);
 
-      if (logsRes.error) throw logsRes.error;
+      let resolvedLogs: AttendanceLog[] = [];
+      if (logsRes.error) {
+        if (logsRes.error.message?.toLowerCase().includes('shift_slot')) {
+          const fallbackRes = await supabase
+            .from('attendance_logs')
+            .select('*, branches(id, name)')
+            .eq('user_id', staffId)
+            .order('date', { ascending: false });
+          if (fallbackRes.error) throw fallbackRes.error;
+          resolvedLogs = (fallbackRes.data as AttendanceLog[]) ?? [];
+        } else {
+          throw logsRes.error;
+        }
+      } else {
+        resolvedLogs = (logsRes.data as AttendanceLog[]) ?? [];
+      }
 
       if (!userRes.error && userRes.data) {
         const fetchedUser = userRes.data as unknown as UserProfile;
@@ -274,7 +297,7 @@ function AdminStaffCalendarModalInner({
         });
       }
 
-      setLogs((logsRes.data as AttendanceLog[]) ?? []);
+      setLogs(resolvedLogs);
       setShifts(!shiftsRes.error ? ((shiftsRes.data as StaffShift[]) ?? []) : []);
       setLeaveRequests(!leavesRes.error ? ((leavesRes.data as LeaveRequest[]) ?? []) : []);
       setAnnouncements(!holidaysRes.error ? ((holidaysRes.data as Announcement[]) ?? []) : []);
@@ -320,20 +343,25 @@ function AdminStaffCalendarModalInner({
   const monthPrefix = `${viewYear}-${String(viewMonth + 1).padStart(2, '0')}`;
 
   const logsByDate = useMemo(() => {
-    const map = new Map<string, AttendanceLog>();
+    const map = new Map<string, AttendanceLog[]>();
     for (const log of logs) {
-      map.set(log.date, log);
+      const bucket = map.get(log.date) || [];
+      bucket.push(log);
+      map.set(log.date, bucket);
+    }
+    for (const [key, bucket] of map.entries()) {
+      map.set(key, sortAttendanceLogsBySlot(bucket));
     }
     return map;
   }, [logs]);
 
   const evaluatedByDate = useMemo(() => {
     const map = new Map<string, EvaluatedAttendance>();
-    for (const log of logs) {
-      map.set(log.date, evaluateAttendanceLog(log, shifts, rules, todayStr));
+    for (const [dateKey, dateLogs] of logsByDate.entries()) {
+      map.set(dateKey, evaluateDailyAttendanceLogs(dateLogs, shifts, rules, todayStr));
     }
     return map;
-  }, [logs, shifts, rules, todayStr]);
+  }, [logsByDate, shifts, rules, todayStr]);
 
   const holidayDates = useMemo(() => {
     const map = new Map<string, Announcement>();
@@ -456,20 +484,23 @@ function AdminStaffCalendarModalInner({
     () =>
       logs
         .filter((l) => l.date.startsWith(monthPrefix))
-        .sort((a, b) => b.date.localeCompare(a.date)),
+        .sort((a, b) => {
+          const dateCmp = b.date.localeCompare(a.date);
+          if (dateCmp !== 0) return dateCmp;
+          return getLogShiftSlot(a) - getLogShiftSlot(b);
+        }),
     [logs, monthPrefix]
   );
 
   const pendingOrErrorLogs = useMemo(() => {
     return monthLogs.filter((log) => {
-      const ev = evaluatedByDate.get(log.date);
-      return log.approval_status === 'pending' || Boolean(ev?.isInvalid);
+      const ev = evaluateAttendanceLog(log, shifts, rules, todayStr);
+      const dayEv = evaluatedByDate.get(log.date);
+      return log.approval_status === 'pending' || Boolean(ev.isInvalid) || Boolean(dayEv?.isInvalid);
     });
-  }, [monthLogs, evaluatedByDate]);
+  }, [monthLogs, shifts, rules, todayStr, evaluatedByDate]);
 
-  const openDateEditor = (dateKey: string) => {
-    const existingLog = logsByDate.get(dateKey) || null;
-    setEditingDateKey(dateKey);
+  const populateInputsForLog = (existingLog: AttendanceLog | null) => {
     setPunchInInput(isoToLocalTimeInput(existingLog?.punch_in_time ?? null));
     setPunchOutInput(isoToLocalTimeInput(existingLog?.punch_out_time ?? null));
     setBreakMinutesInput(String(existingLog?.break_minutes ?? 0));
@@ -479,6 +510,34 @@ function AdminStaffCalendarModalInner({
         : ''
     );
     setSaveError(null);
+  };
+
+  const openDateEditor = (dateKey: string, preferredSlot?: number) => {
+    const dayLogs = logsByDate.get(dateKey) || [];
+    const dayShifts = sortStaffShiftsOrdered(shifts.filter((s) => s.shift_date === dateKey));
+    const firstSlot =
+      preferredSlot ??
+      (dayShifts[0]?.shift_order && dayShifts[0].shift_order >= 1
+        ? dayShifts[0].shift_order
+        : dayLogs[0]
+          ? getLogShiftSlot(dayLogs[0])
+          : 1);
+
+    const existingLog =
+      dayLogs.find((l) => getLogShiftSlot(l) === firstSlot) ||
+      (firstSlot === 1 && dayLogs.length === 1 ? dayLogs[0] : null);
+
+    setEditingDateKey(dateKey);
+    setEditingShiftSlot(firstSlot);
+    populateInputsForLog(existingLog);
+  };
+
+  const handleSelectEditingSlot = (slotNumber: number) => {
+    if (!editingDateKey) return;
+    const dayLogs = logsByDate.get(editingDateKey) || [];
+    const matchedLog = dayLogs.find((l) => getLogShiftSlot(l) === slotNumber) || null;
+    setEditingShiftSlot(slotNumber);
+    populateInputsForLog(matchedLog);
   };
 
   const handlePrevMonth = () => {
@@ -499,7 +558,58 @@ function AdminStaffCalendarModalInner({
     }
   };
 
-  const editingExistingLog = editingDateKey ? logsByDate.get(editingDateKey) || null : null;
+  const editingDayLogs = useMemo(
+    () => (editingDateKey ? logsByDate.get(editingDateKey) || [] : []),
+    [editingDateKey, logsByDate]
+  );
+
+  const editingDayShifts = useMemo(() => {
+    if (!editingDateKey) return [];
+    return sortStaffShiftsOrdered(shifts.filter((s) => s.shift_date === editingDateKey));
+  }, [editingDateKey, shifts]);
+
+  // Build slot options for split-shift viewing & editing inside the Date Editor
+  const editingSlotOptions = useMemo(() => {
+    if (!editingDateKey) return [];
+    const slots = new Map<
+      number,
+      { slotNumber: number; shift: StaffShift | null; log: AttendanceLog | null }
+    >();
+
+    editingDayShifts.forEach((shift, idx) => {
+      const slotNum = shift.shift_order && shift.shift_order >= 1 ? shift.shift_order : idx + 1;
+      slots.set(slotNum, { slotNumber: slotNum, shift, log: null });
+    });
+
+    for (const log of editingDayLogs) {
+      const slotNum = getLogShiftSlot(log);
+      const existing = slots.get(slotNum);
+      if (existing) {
+        existing.log = log;
+      } else {
+        slots.set(slotNum, {
+          slotNumber: slotNum,
+          shift: matchLogToShift(log, editingDayShifts),
+          log,
+        });
+      }
+    }
+
+    if (slots.size === 0) {
+      slots.set(1, { slotNumber: 1, shift: null, log: null });
+    }
+
+    return Array.from(slots.values()).sort((a, b) => a.slotNumber - b.slotNumber);
+  }, [editingDateKey, editingDayShifts, editingDayLogs]);
+
+  const isSplitEditing = editingSlotOptions.length >= 2 || editingShiftSlot > 1;
+  const activeSlotOption =
+    editingSlotOptions.find((s) => s.slotNumber === editingShiftSlot) ||
+    editingSlotOptions[0] ||
+    null;
+  const editingExistingLog = activeSlotOption?.log || null;
+  const activeSlotShift = activeSlotOption?.shift || null;
+
   const editingEvaluated = editingDateKey ? evaluatedByDate.get(editingDateKey) || null : null;
   const editingHoliday = editingDateKey ? holidayDates.get(editingDateKey) || null : null;
   const editingLeave = editingDateKey
@@ -508,15 +618,37 @@ function AdminStaffCalendarModalInner({
       ) || null
     : null;
 
-  const editingDayShifts = useMemo(() => {
-    if (!editingDateKey) return [];
-    return sortShiftsChronologically(shifts.filter((s) => s.shift_date === editingDateKey));
-  }, [editingDateKey, shifts]);
-
   const editingFixedShifts = useMemo(
     () => editingDayShifts.filter((s) => !isShiftOpen(s)),
     [editingDayShifts]
   );
+
+  // Completed worked minutes from sibling shift slots on the same date (for combined daily status preview)
+  const siblingLogsOnEditingDate = useMemo(
+    () =>
+      editingDayLogs.filter(
+        (l) =>
+          l.id !== editingExistingLog?.id &&
+          getLogShiftSlot(l) !== editingShiftSlot &&
+          l.approval_status !== 'rejected'
+      ),
+    [editingDayLogs, editingExistingLog, editingShiftSlot]
+  );
+
+  const otherCompletedWorkedMinutes = useMemo(() => {
+    return siblingLogsOnEditingDate.reduce((sum, sibling) => {
+      if (!sibling.punch_in_time || !sibling.punch_out_time) return sum;
+      if (sibling.worked_minutes != null && Number(sibling.worked_minutes) > 0) {
+        return sum + Number(sibling.worked_minutes);
+      }
+      const inMs = new Date(sibling.punch_in_time).getTime();
+      const outMs = new Date(sibling.punch_out_time).getTime();
+      if (Number.isFinite(inMs) && Number.isFinite(outMs) && outMs > inMs) {
+        return sum + Math.max(0, Math.round((outMs - inMs) / 60000) - Number(sibling.break_minutes || 0));
+      }
+      return sum;
+    }, 0);
+  }, [siblingLogsOnEditingDate]);
 
   const isOvernightOut = Boolean(
     punchInInput && punchOutInput && punchOutInput <= punchInInput
@@ -529,6 +661,7 @@ function AdminStaffCalendarModalInner({
     const cleanIn = punchInInput.trim();
     const cleanOut = punchOutInput.trim();
     const parsedBreak = Math.max(0, Math.min(480, Math.round(Number(breakMinutesInput) || 0)));
+    const shiftScope = isSplitEditing && activeSlotShift ? [activeSlotShift] : editingDayShifts;
 
     if (!cleanIn && !cleanOut) {
       return {
@@ -538,6 +671,7 @@ function AdminStaffCalendarModalInner({
         legacyStatus: 'absent' as AttendanceStatus,
         label: 'Absent',
         workedMinutes: 0,
+        combinedWorkedMinutes: otherCompletedWorkedMinutes,
         breakMinutes: 0,
         isLate: false,
         lateMinutes: 0,
@@ -562,7 +696,7 @@ function AdminStaffCalendarModalInner({
     if (!cleanOut) {
       const lateCheck = computePunchInLateCheck(
         punchInDate,
-        editingDayShifts,
+        shiftScope,
         rules.grace_minutes,
         editingDateKey
       );
@@ -586,6 +720,7 @@ function AdminStaffCalendarModalInner({
             : 'present') as AttendanceStatus,
         label: isPast ? 'Invalid (Missing Punch Out)' : 'Active Shift',
         workedMinutes: 0,
+        combinedWorkedMinutes: otherCompletedWorkedMinutes,
         breakMinutes: 0,
         isLate: lateCheck.isLate,
         lateMinutes: lateCheck.lateMinutes,
@@ -609,6 +744,8 @@ function AdminStaffCalendarModalInner({
       dayShifts: editingDayShifts,
       rules,
       explicitBreakMinutes: parsedBreak > 0 ? parsedBreak : null,
+      targetShift: isSplitEditing ? activeSlotShift : null,
+      otherCompletedWorkedMinutes,
     });
 
     const legacyStatus: AttendanceStatus =
@@ -630,6 +767,7 @@ function AdminStaffCalendarModalInner({
       legacyStatus,
       label,
       workedMinutes: evaluated.workedMinutes,
+      combinedWorkedMinutes: evaluated.combinedWorkedMinutes,
       breakMinutes: evaluated.breakMinutes,
       isLate: evaluated.isLate,
       lateMinutes: evaluated.lateMinutes,
@@ -639,10 +777,24 @@ function AdminStaffCalendarModalInner({
       punchInIso,
       punchOutIso,
     };
-  }, [editingDateKey, punchInInput, punchOutInput, breakMinutesInput, editingDayShifts, rules, todayStr]);
+  }, [
+    editingDateKey,
+    punchInInput,
+    punchOutInput,
+    breakMinutesInput,
+    isSplitEditing,
+    activeSlotShift,
+    editingDayShifts,
+    otherCompletedWorkedMinutes,
+    rules,
+    todayStr,
+  ]);
 
   const handleFillShiftTimes = () => {
-    if (editingFixedShifts.length > 0) {
+    if (activeSlotShift && !isShiftOpen(activeSlotShift)) {
+      setPunchInInput(activeSlotShift.start_time.slice(0, 5));
+      setPunchOutInput(activeSlotShift.end_time.slice(0, 5));
+    } else if (editingFixedShifts.length > 0) {
       const first = editingFixedShifts[0];
       const last = editingFixedShifts[editingFixedShifts.length - 1];
       setPunchInInput(first.start_time.slice(0, 5));
@@ -683,12 +835,17 @@ function AdminStaffCalendarModalInner({
       const trimmedRemark = remarkInput.trim();
       const computedReason = trimmedRemark || livePreview.statusReason || '';
       const targetBranchId =
-        editingExistingLog?.branch_id ?? resolvedStaff.branch_id ?? null;
+        editingExistingLog?.branch_id ??
+        activeSlotShift?.branch_id ??
+        resolvedStaff.branch_id ??
+        null;
 
       const fullPayload = {
         user_id: resolvedStaff.id,
         branch_id: targetBranchId,
         date: editingDateKey,
+        shift_slot: editingShiftSlot,
+        shift_id: activeSlotShift?.id ?? editingExistingLog?.shift_id ?? null,
         punch_in_time: livePreview.punchInIso,
         punch_out_time: livePreview.punchOutIso,
         status: livePreview.legacyStatus,
@@ -703,12 +860,15 @@ function AdminStaffCalendarModalInner({
         approval_status: 'approved' as const,
       };
 
-      const { error: upsertErr } = await supabase
-        .from('attendance_logs')
-        .upsert(fullPayload, { onConflict: 'user_id,date' });
+      const { error: saveErr } = editingExistingLog
+        ? await supabase
+            .from('attendance_logs')
+            .update(fullPayload)
+            .eq('id', editingExistingLog.id)
+        : await supabase.from('attendance_logs').insert(fullPayload);
 
-      if (upsertErr) {
-        const msg = upsertErr.message.toLowerCase();
+      if (saveErr) {
+        const msg = saveErr.message.toLowerCase();
         if (
           msg.includes('column') ||
           msg.includes('schema cache') ||
@@ -718,29 +878,58 @@ function AdminStaffCalendarModalInner({
             livePreview.legacyStatus === 'invalid' || livePreview.legacyStatus === 'punch_error'
               ? 'absent'
               : livePreview.legacyStatus;
-          const { error: fallbackErr } = await supabase.from('attendance_logs').upsert(
-            {
-              user_id: resolvedStaff.id,
-              branch_id: targetBranchId,
-              date: editingDateKey,
-              punch_in_time: livePreview.punchInIso,
-              punch_out_time: livePreview.punchOutIso,
-              status: fallbackStatus,
-              approval_status: 'approved',
-            },
-            { onConflict: 'user_id,date' }
-          );
+          const fallbackPayload = {
+            user_id: resolvedStaff.id,
+            branch_id: targetBranchId,
+            date: editingDateKey,
+            punch_in_time: livePreview.punchInIso,
+            punch_out_time: livePreview.punchOutIso,
+            status: fallbackStatus,
+            approval_status: 'approved' as const,
+          };
+          const { error: fallbackErr } = editingExistingLog
+            ? await supabase
+                .from('attendance_logs')
+                .update(fallbackPayload)
+                .eq('id', editingExistingLog.id)
+            : await supabase.from('attendance_logs').insert(fallbackPayload);
           if (fallbackErr) {
             throw new Error(fallbackErr.message || 'Unable to save attendance record.');
           }
         } else {
-          throw new Error(upsertErr.message || 'Unable to save attendance record.');
+          throw new Error(saveErr.message || 'Unable to save attendance record.');
+        }
+      }
+
+      // Sync daily combined attendance_status onto sibling completed shift rows on the same date
+      if (siblingLogsOnEditingDate.length > 0 && livePreview.mode === 'complete') {
+        for (const sibling of siblingLogsOnEditingDate) {
+          if (!sibling.punch_in_time || !sibling.punch_out_time) continue;
+          const siblingLegacyStatus: AttendanceStatus =
+            livePreview.attendanceStatus === 'invalid'
+              ? 'invalid'
+              : livePreview.attendanceStatus === 'half_day'
+                ? 'half_day'
+                : sibling.is_late
+                  ? 'late'
+                  : 'present';
+          await supabase
+            .from('attendance_logs')
+            .update({
+              status: siblingLegacyStatus,
+              attendance_status: livePreview.attendanceStatus,
+              status_reason: livePreview.statusReason || '',
+            })
+            .eq('id', sibling.id);
         }
       }
 
       const savedDateLabel = formatReadableDate(editingDateKey);
+      const slotSuffix = isSplitEditing ? ` — Shift ${editingShiftSlot}` : '';
       setEditingDateKey(null);
-      setToastMessage(`Attendance saved for ${savedDateLabel} (${livePreview.label}).`);
+      setToastMessage(
+        `Attendance saved for ${savedDateLabel}${slotSuffix} (${livePreview.label}).`
+      );
       await loadStaffCalendarData();
       onAttendanceSaved?.();
     } catch (err) {
@@ -1055,13 +1244,15 @@ function AdminStaffCalendarModalInner({
                 ) : (
                   <div className="space-y-2">
                     {pendingOrErrorLogs.map((log) => {
-                      const ev = evaluatedByDate.get(log.date);
-                      const isInvalid = Boolean(ev?.isInvalid);
+                      const ev = evaluateAttendanceLog(log, shifts, rules, todayStr);
+                      const isInvalid = Boolean(ev.isInvalid);
+                      const dayLogsForLog = logsByDate.get(log.date) || [log];
+                      const showSlot = dayLogsForLog.length >= 2 || getLogShiftSlot(log) > 1;
                       return (
                         <button
                           key={log.id}
                           type="button"
-                          onClick={() => openDateEditor(log.date)}
+                          onClick={() => openDateEditor(log.date, getLogShiftSlot(log))}
                           className="w-full text-left bg-white hover:bg-slate-50 rounded-2xl p-3.5 shadow-xs border border-slate-200 flex items-center justify-between gap-3 transition-colors"
                         >
                           <div className="flex items-start gap-3 min-w-0">
@@ -1081,9 +1272,10 @@ function AdminStaffCalendarModalInner({
                             <div className="min-w-0">
                               <p className="text-xs font-bold text-slate-900">
                                 {formatReadableDate(log.date)}
+                                {showSlot ? ` · Shift ${getLogShiftSlot(log)}` : ''}
                               </p>
                               <p className="text-[11px] text-slate-600 mt-0.5 truncate">
-                                {isInvalid && ev?.statusReason
+                                {isInvalid && ev.statusReason
                                   ? `${ev.statusReason} · In ${formatClockTime(log.punch_in_time)}`
                                   : `In ${formatClockTime(log.punch_in_time)} · Out ${
                                       log.punch_out_time
@@ -1126,12 +1318,20 @@ function AdminStaffCalendarModalInner({
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 {monthLogs.map((log) => {
-                  const ev = evaluatedByDate.get(log.date);
-                  const statusColor = ev?.isInvalid
+                  const dayLogsForLog = logsByDate.get(log.date) || [log];
+                  const isMultiLogDate = dayLogsForLog.length >= 2 || getLogShiftSlot(log) > 1;
+                  const dayShiftList = sortStaffShiftsOrdered(
+                    shifts.filter((s) => s.shift_date === log.date)
+                  );
+                  const matchedShift = matchLogToShift(log, dayShiftList);
+                  const singleEv = evaluateAttendanceLog(log, shifts, rules, todayStr);
+                  const dailyEv = evaluatedByDate.get(log.date) || singleEv;
+                  const ev = isMultiLogDate ? singleEv : dailyEv;
+                  const statusColor = dailyEv.isInvalid
                     ? 'text-[#A31C1B]'
-                    : ev?.attendanceStatus === 'absent'
+                    : dailyEv.attendanceStatus === 'absent'
                       ? 'text-[#A31C1B]'
-                      : ev?.attendanceStatus === 'half_day'
+                      : dailyEv.attendanceStatus === 'half_day'
                         ? 'text-amber-700'
                         : 'text-[#15803D]';
 
@@ -1142,9 +1342,17 @@ function AdminStaffCalendarModalInner({
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div>
-                          <p className="text-sm font-bold text-slate-900">
-                            {formatReadableDate(log.date)}
-                          </p>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <p className="text-sm font-bold text-slate-900">
+                              {formatReadableDate(log.date)}
+                            </p>
+                            {isMultiLogDate && (
+                              <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-[10px] font-bold text-[#15803D]">
+                                Shift {getLogShiftSlot(log)}
+                                {matchedShift ? ` · ${matchedShift.shift_name}` : ''}
+                              </span>
+                            )}
+                          </div>
                           <p className="text-xs text-slate-500 mt-0.5">
                             {log.branches?.name || branchLabel}
                           </p>
@@ -1152,7 +1360,7 @@ function AdminStaffCalendarModalInner({
                         <div className="flex items-center gap-2">
                           <div className="text-right text-xs">
                             <p className={`font-semibold ${statusColor}`}>
-                              {ev?.displayLabel || log.status.replace('_', ' ')}
+                              {dailyEv.displayLabel || log.status.replace('_', ' ')}
                             </p>
                             <p className="text-[11px] text-slate-500 capitalize mt-0.5">
                               {log.approval_status}
@@ -1161,7 +1369,7 @@ function AdminStaffCalendarModalInner({
                           {canEdit && (
                             <button
                               type="button"
-                              onClick={() => openDateEditor(log.date)}
+                              onClick={() => openDateEditor(log.date, getLogShiftSlot(log))}
                               className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 border border-red-200 text-[#A31C1B] text-xs font-semibold transition-colors"
                             >
                               <Edit3 className="w-3.5 h-3.5" />
@@ -1274,13 +1482,78 @@ function AdminStaffCalendarModalInner({
               onSubmit={handleSavePunchTimes}
               className="flex-1 overflow-y-auto px-5 py-4 space-y-4"
             >
+              {/* Split-Shift Slot Selector when 2+ Shifts / Punch Logs exist for this Date */}
+              {editingSlotOptions.length >= 2 && (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                      Split Shifts ({editingSlotOptions.length}) — Tap to Edit
+                    </span>
+                    {editingEvaluated && editingEvaluated.workedMinutes > 0 && (
+                      <span className="text-[11px] font-mono font-bold text-[#15803D]">
+                        Combined: {formatMinutesAsDuration(editingEvaluated.workedMinutes)}
+                      </span>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {editingSlotOptions.map((slot) => {
+                      const isSelected = slot.slotNumber === editingShiftSlot;
+                      const slotEval = slot.log
+                        ? evaluateAttendanceLog(slot.log, shifts, rules, todayStr)
+                        : null;
+                      return (
+                        <button
+                          key={slot.slotNumber}
+                          type="button"
+                          onClick={() => handleSelectEditingSlot(slot.slotNumber)}
+                          className={`text-left rounded-xl p-2.5 border transition-all ${
+                            isSelected
+                              ? 'bg-red-50/70 border-[#A31C1B] ring-1 ring-[#A31C1B]/30'
+                              : 'bg-white border-slate-200 hover:border-slate-300'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-1.5">
+                            <span
+                              className={`text-xs font-bold truncate ${
+                                isSelected ? 'text-[#A31C1B]' : 'text-slate-900'
+                              }`}
+                            >
+                              Shift {slot.slotNumber}
+                              {slot.shift ? `: ${slot.shift.shift_name}` : ''}
+                            </span>
+                            <span className="text-[10px] font-mono font-semibold text-slate-600 shrink-0">
+                              {slotEval && slotEval.workedMinutes > 0
+                                ? formatMinutesAsDuration(slotEval.workedMinutes)
+                                : slot.log?.punch_in_time
+                                  ? 'Open'
+                                  : 'Pending'}
+                            </span>
+                          </div>
+                          {slot.shift && !isShiftOpen(slot.shift) && (
+                            <p className="text-[10px] font-mono text-slate-500 mt-0.5">
+                              {formatTime12h(slot.shift.start_time)} – {formatTime12h(slot.shift.end_time)}
+                            </p>
+                          )}
+                          <p className="text-[10px] font-mono text-slate-700 mt-1">
+                            In {slot.log?.punch_in_time ? formatClockTime(slot.log.punch_in_time) : '—'} · Out{' '}
+                            {slot.log?.punch_out_time ? formatClockTime(slot.log.punch_out_time) : '—'}
+                          </p>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
               {/* Current Record & Shift Summary Banner */}
               <div className="rounded-2xl bg-slate-50 border border-slate-200 p-3.5 space-y-2.5 text-xs">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-slate-600 font-medium">Current Record</span>
+                  <span className="text-slate-600 font-medium">
+                    {isSplitEditing ? `Shift ${editingShiftSlot} Record` : 'Current Record'}
+                  </span>
                   <span
                     className={`font-bold ${
-                      !editingExistingLog
+                      !editingExistingLog && editingDayLogs.length === 0
                         ? 'text-slate-500'
                         : editingEvaluated?.isInvalid
                           ? 'text-[#A31C1B]'
@@ -1291,8 +1564,8 @@ function AdminStaffCalendarModalInner({
                               : 'text-[#15803D]'
                     }`}
                   >
-                    {editingExistingLog
-                      ? editingEvaluated?.displayLabel || editingExistingLog.status
+                    {editingDayLogs.length > 0
+                      ? editingEvaluated?.displayLabel || editingExistingLog?.status || 'Logged'
                       : editingHoliday
                         ? `Holiday (${editingHoliday.title})`
                         : editingLeave
@@ -1329,13 +1602,15 @@ function AdminStaffCalendarModalInner({
                 </div>
 
                 <div className="pt-2 border-t border-slate-200 flex items-center justify-between gap-2 text-[11px] text-slate-600">
-                  <span>Scheduled Shift</span>
-                  <span className="font-semibold text-slate-900">
-                    {editingFixedShifts.length > 0
-                      ? editingFixedShifts
-                          .map((s) => `${formatTime12h(s.start_time)} – ${formatTime12h(s.end_time)}`)
-                          .join(', ')
-                      : 'Open Shift'}
+                  <span>{isSplitEditing ? `Shift ${editingShiftSlot} Schedule` : 'Scheduled Shift'}</span>
+                  <span className="font-semibold text-slate-900 text-right">
+                    {activeSlotShift && !isShiftOpen(activeSlotShift)
+                      ? `${activeSlotShift.shift_name} (${formatTime12h(activeSlotShift.start_time)} – ${formatTime12h(activeSlotShift.end_time)})`
+                      : editingFixedShifts.length > 0
+                        ? editingFixedShifts
+                            .map((s) => `${formatTime12h(s.start_time)} – ${formatTime12h(s.end_time)}`)
+                            .join(', ')
+                        : 'Open Shift'}
                   </span>
                 </div>
 
@@ -1518,12 +1793,15 @@ function AdminStaffCalendarModalInner({
                           </div>
                           <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] opacity-90">
                             <span className="font-mono tabular-nums">
-                              Net Worked:{' '}
+                              {isSplitEditing ? `Shift ${editingShiftSlot}: ` : 'Net Worked: '}
                               <strong>
                                 {livePreview.workedMinutes > 0
                                   ? formatMinutesAsDuration(livePreview.workedMinutes)
                                   : '0h 0m'}
                               </strong>
+                              {isSplitEditing && otherCompletedWorkedMinutes > 0
+                                ? ` · Combined ${formatMinutesAsDuration(livePreview.combinedWorkedMinutes)}`
+                                : ''}
                               {livePreview.breakMinutes > 0
                                 ? ` (−${livePreview.breakMinutes}m break)`
                                 : ''}

@@ -1,6 +1,6 @@
 import {
   DEFAULT_ATTENDANCE_RULES,
-  evaluateAttendanceLog,
+  evaluateDailyAttendanceLogs,
   type AttendanceRules,
 } from '@/lib/attendance-rules';
 import type { AttendanceLog, StaffShift, UserProfile } from '@/types/database';
@@ -96,10 +96,16 @@ export function computeEmployeePayroll(
   const todayStr = getTodayLocalDate();
   const allShifts = options?.shifts ?? [];
 
-  // Count logs that are not rejected
+  // Group non-rejected logs by date so split-shift days aggregate combined hours without double-counting
   const validLogs = logs.filter(
     (log) => log.user_id === user.id && log.approval_status !== 'rejected'
   );
+  const logsByDate = new Map<string, AttendanceLog[]>();
+  for (const log of validLogs) {
+    const bucket = logsByDate.get(log.date) || [];
+    bucket.push(log);
+    logsByDate.set(log.date, bucket);
+  }
 
   let presentCount = 0;
   let halfDayCount = 0;
@@ -109,8 +115,8 @@ export function computeEmployeePayroll(
   let workedHours = 0;
   let overtimeHours = 0;
 
-  for (const log of validLogs) {
-    const evaluated = evaluateAttendanceLog(log, allShifts, rules, todayStr);
+  for (const dateLogs of logsByDate.values()) {
+    const evaluated = evaluateDailyAttendanceLogs(dateLogs, allShifts, rules, todayStr);
     if (evaluated.isLate) {
       lateCount += 1;
     }
@@ -130,7 +136,10 @@ export function computeEmployeePayroll(
     const hrs =
       evaluated.workedMinutes > 0
         ? Number((evaluated.workedMinutes / 60).toFixed(2))
-        : calculateWorkedHours(log.punch_in_time, log.punch_out_time);
+        : dateLogs.reduce(
+            (sum, log) => sum + calculateWorkedHours(log.punch_in_time, log.punch_out_time),
+            0
+          );
 
     if (hrs > 0) {
       workedHours += hrs;

@@ -19,7 +19,12 @@ import { formatReadableDate, isDateWithinRange } from '@/lib/staff-helpers';
 import {
   DEFAULT_ATTENDANCE_RULES,
   evaluateAttendanceLog,
+  evaluateDailyAttendanceLogs,
   formatMinutesAsDuration,
+  getLogShiftSlot,
+  matchLogToShift,
+  sortAttendanceLogsBySlot,
+  sortStaffShiftsOrdered,
   type AttendanceRules,
   type EvaluatedAttendance,
 } from '@/lib/attendance-rules';
@@ -143,20 +148,25 @@ export default function StaffAttendanceTab({
   const monthPrefix = `${viewYear}-${String(viewMonth + 1).padStart(2, '0')}`;
 
   const logsByDate = useMemo(() => {
-    const map = new Map<string, AttendanceLog>();
+    const map = new Map<string, AttendanceLog[]>();
     for (const log of logs) {
-      map.set(log.date, log);
+      const bucket = map.get(log.date) || [];
+      bucket.push(log);
+      map.set(log.date, bucket);
+    }
+    for (const [key, bucket] of map.entries()) {
+      map.set(key, sortAttendanceLogsBySlot(bucket));
     }
     return map;
   }, [logs]);
 
   const evaluatedByDate = useMemo(() => {
     const map = new Map<string, EvaluatedAttendance>();
-    for (const log of logs) {
-      map.set(log.date, evaluateAttendanceLog(log, shifts, rules, todayStr));
+    for (const [dateKey, dateLogs] of logsByDate.entries()) {
+      map.set(dateKey, evaluateDailyAttendanceLogs(dateLogs, shifts, rules, todayStr));
     }
     return map;
-  }, [logs, shifts, rules, todayStr]);
+  }, [logsByDate, shifts, rules, todayStr]);
 
   const holidayDates = useMemo(() => {
     const map = new Map<string, Announcement>();
@@ -266,7 +276,11 @@ export default function StaffAttendanceTab({
     () =>
       logs
         .filter((l) => l.date.startsWith(monthPrefix))
-        .sort((a, b) => b.date.localeCompare(a.date)),
+        .sort((a, b) => {
+          const dateCmp = b.date.localeCompare(a.date);
+          if (dateCmp !== 0) return dateCmp;
+          return getLogShiftSlot(a) - getLogShiftSlot(b);
+        }),
     [logs, monthPrefix]
   );
 
@@ -299,7 +313,15 @@ export default function StaffAttendanceTab({
     setSelectedDayKey(null);
   };
 
-  const selectedLog = selectedDayKey ? logsByDate.get(selectedDayKey) || null : null;
+  const selectedLogs = selectedDayKey ? logsByDate.get(selectedDayKey) || [] : [];
+  const selectedLog = selectedLogs[0] || null;
+  const selectedDayShifts = useMemo(
+    () =>
+      selectedDayKey
+        ? sortStaffShiftsOrdered(shifts.filter((s) => s.shift_date === selectedDayKey))
+        : [],
+    [shifts, selectedDayKey]
+  );
   const selectedEvaluated = selectedDayKey ? evaluatedByDate.get(selectedDayKey) || null : null;
   const selectedHoliday = selectedDayKey ? holidayDates.get(selectedDayKey) || null : null;
   const selectedLeave = selectedDayKey
@@ -571,7 +593,7 @@ export default function StaffAttendanceTab({
                 </div>
               )}
 
-              {selectedLog && (
+              {selectedLogs.length === 1 && selectedLog && (
                 <div className="grid grid-cols-3 gap-2 pt-2.5 border-t border-white/[0.08] text-xs">
                   <div>
                     <p className="text-[11px] text-[#9CA3AF]">Punch In</p>
@@ -602,6 +624,55 @@ export default function StaffAttendanceTab({
                       </p>
                     )}
                   </div>
+                </div>
+              )}
+
+              {selectedLogs.length >= 2 && (
+                <div className="space-y-2 pt-2.5 border-t border-white/[0.08] text-xs">
+                  {selectedLogs.map((slotLog) => {
+                    const slotNum = getLogShiftSlot(slotLog);
+                    const matched = matchLogToShift(slotLog, selectedDayShifts);
+                    const slotEval = evaluateAttendanceLog(slotLog, shifts, rules, todayStr);
+                    return (
+                      <div
+                        key={slotLog.id}
+                        className="rounded-xl bg-[#0D1410] border border-white/[0.07] p-2.5 space-y-1.5"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-bold text-[#86EFAC]">
+                            Shift {slotNum}
+                            {matched ? ` · ${matched.shift_name}` : ''}
+                          </span>
+                          <span className="font-mono tabular-nums text-[11px] font-semibold text-[#F5F5F0]">
+                            {slotEval.workedMinutes > 0
+                              ? formatMinutesAsDuration(slotEval.workedMinutes)
+                              : slotLog.punch_out_time
+                                ? '0m'
+                                : 'Active'}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between gap-2 text-[11px] text-[#9CA3AF] font-mono tabular-nums">
+                          <span>In {formatClockTime(slotLog.punch_in_time)}</span>
+                          <span>
+                            Out{' '}
+                            {slotLog.punch_out_time
+                              ? formatClockTime(slotLog.punch_out_time)
+                              : selectedDayKey === todayStr
+                                ? 'Active'
+                                : 'Missing'}
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                  {selectedEvaluated && selectedEvaluated.workedMinutes > 0 && (
+                    <div className="flex items-center justify-between pt-1 text-[11px]">
+                      <span className="text-[#9CA3AF] font-medium">Combined Worked</span>
+                      <span className="font-mono tabular-nums font-bold text-[#86EFAC]">
+                        {formatMinutesAsDuration(selectedEvaluated.workedMinutes)}
+                      </span>
+                    </div>
+                  )}
                 </div>
               )}
             </section>
@@ -698,12 +769,20 @@ export default function StaffAttendanceTab({
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {monthLogs.map((log) => {
-              const ev = evaluatedByDate.get(log.date);
-              const statusColor = ev?.isInvalid
+              const dayLogsForLog = logsByDate.get(log.date) || [log];
+              const isMultiLogDate = dayLogsForLog.length >= 2 || getLogShiftSlot(log) > 1;
+              const dayShiftList = sortStaffShiftsOrdered(
+                shifts.filter((s) => s.shift_date === log.date)
+              );
+              const matchedShift = matchLogToShift(log, dayShiftList);
+              const singleEv = evaluateAttendanceLog(log, shifts, rules, todayStr);
+              const ev = isMultiLogDate ? singleEv : evaluatedByDate.get(log.date) || singleEv;
+              const dailyEv = evaluatedByDate.get(log.date) || singleEv;
+              const statusColor = dailyEv?.isInvalid
                 ? 'text-[#FCA5A5]'
-                : ev?.attendanceStatus === 'absent'
+                : dailyEv?.attendanceStatus === 'absent'
                   ? 'text-[#FCA5A5]'
-                  : ev?.attendanceStatus === 'half_day'
+                  : dailyEv?.attendanceStatus === 'half_day'
                     ? 'text-amber-300'
                     : 'text-[#86EFAC]';
 
@@ -714,16 +793,24 @@ export default function StaffAttendanceTab({
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <p className="text-sm font-bold text-[#F5F5F0]">
-                        {formatReadableDate(log.date)}
-                      </p>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <p className="text-sm font-bold text-[#F5F5F0]">
+                          {formatReadableDate(log.date)}
+                        </p>
+                        {isMultiLogDate && (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[#0D261B] border border-[#4D7C3E]/40 text-[10px] font-bold text-[#86EFAC]">
+                            Shift {getLogShiftSlot(log)}
+                            {matchedShift ? ` · ${matchedShift.shift_name}` : ''}
+                          </span>
+                        )}
+                      </div>
                       <p className="text-xs text-[#9CA3AF] mt-0.5">
                         {log.branches?.name || 'Assigned Branch'}
                       </p>
                     </div>
                     <div className="text-right text-xs">
                       <p className={`font-semibold ${statusColor}`}>
-                        {ev?.displayLabel || log.status.replace('_', ' ')}
+                        {dailyEv?.displayLabel || log.status.replace('_', ' ')}
                       </p>
                       <p className="text-[11px] text-[#9CA3AF] capitalize mt-0.5">
                         {log.approval_status}

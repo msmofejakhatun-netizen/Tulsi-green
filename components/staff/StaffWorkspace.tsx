@@ -52,8 +52,12 @@ import {
   computePunchOutEvaluation,
   findActiveOpenAttendanceLog,
   formatMinutesAsDuration,
+  getLogShiftSlot,
   isOpenLogStillPunchOutEligible,
+  matchLogToShift,
   normalizeAttendanceRules,
+  sortAttendanceLogsBySlot,
+  sortStaffShiftsOrdered,
   type AttendanceRules,
 } from '@/lib/attendance-rules';
 import type {
@@ -125,6 +129,9 @@ export default function StaffWorkspace({
   const [cameraModalState, setCameraModalState] = useState<{
     open: boolean;
     action: 'Punch In' | 'Punch Out';
+    shiftSlot?: number;
+    shift?: StaffShift | null;
+    targetLogId?: string | null;
     coords: {
       latitude: number;
       longitude: number;
@@ -178,7 +185,8 @@ export default function StaffWorkspace({
             .select('*, branches(id, name)')
             .eq('user_id', profile.id)
             .order('date', { ascending: false })
-            .limit(365),
+            .order('shift_slot', { ascending: true })
+            .limit(450),
           supabase
             .from('attendance_logs')
             .select('*, branches(id, name)')
@@ -188,7 +196,7 @@ export default function StaffWorkspace({
             .gte('date', yesterday)
             .order('date', { ascending: false })
             .order('punch_in_time', { ascending: false })
-            .limit(2),
+            .limit(5),
           supabase
             .from('payrolls')
             .select('*')
@@ -199,6 +207,7 @@ export default function StaffWorkspace({
             .select('*, branches(id, name)')
             .eq('user_id', profile.id)
             .order('shift_date', { ascending: true })
+            .order('shift_order', { ascending: true })
             .order('start_time', { ascending: true }),
           supabase
             .from('leave_balances')
@@ -235,10 +244,26 @@ export default function StaffWorkspace({
             .order('created_at', { ascending: false }),
         ]);
 
-        if (logsRes.error) throw logsRes.error;
+        let resolvedLogsData: AttendanceLog[] = [];
+        if (logsRes.error) {
+          if (logsRes.error.message?.toLowerCase().includes('shift_slot')) {
+            const fallbackLogsRes = await supabase
+              .from('attendance_logs')
+              .select('*, branches(id, name)')
+              .eq('user_id', profile.id)
+              .order('date', { ascending: false })
+              .limit(450);
+            if (fallbackLogsRes.error) throw fallbackLogsRes.error;
+            resolvedLogsData = (fallbackLogsRes.data as AttendanceLog[]) ?? [];
+          } else {
+            throw logsRes.error;
+          }
+        } else {
+          resolvedLogsData = (logsRes.data as AttendanceLog[]) ?? [];
+        }
         if (payrollsRes.error) throw payrollsRes.error;
 
-        const allLogs = (logsRes.data as AttendanceLog[]) ?? [];
+        const allLogs = [...resolvedLogsData];
         if (!openLogRes.error && openLogRes.data && openLogRes.data.length > 0) {
           const existingIds = new Set(allLogs.map((l) => l.id));
           for (const openItem of openLogRes.data as AttendanceLog[]) {
@@ -271,7 +296,15 @@ export default function StaffWorkspace({
         if (shiftsRes.error) {
           schemaWarnings.push('staff_shifts');
         } else {
-          setShifts(sortShiftsChronologically((shiftsRes.data as StaffShift[]) ?? []));
+          const rawShifts = (shiftsRes.data as StaffShift[]) ?? [];
+          const sortedShifts = [...rawShifts].sort((a, b) => {
+            if (a.shift_date !== b.shift_date) return a.shift_date.localeCompare(b.shift_date);
+            const orderA = a.shift_order ?? 999;
+            const orderB = b.shift_order ?? 999;
+            if (orderA !== orderB) return orderA - orderB;
+            return sortShiftsChronologically([a, b])[0].id === a.id ? -1 : 1;
+          });
+          setShifts(sortedShifts);
         }
 
         if (leaveBalRes.error) {
@@ -379,8 +412,8 @@ export default function StaffWorkspace({
 
   const todayKey = toLocalDateString(now);
 
-  const todayLog = useMemo(
-    () => recentLogs.find((l) => l.date === todayKey) || null,
+  const todayLogs = useMemo(
+    () => sortAttendanceLogsBySlot(recentLogs.filter((l) => l.date === todayKey)),
     [recentLogs, todayKey]
   );
 
@@ -398,17 +431,28 @@ export default function StaffWorkspace({
       isSuspicious?: boolean;
       suspiciousReason?: string;
     } | null,
-    selfieUrl: string | null
+    selfieUrl: string | null,
+    options?: {
+      shiftSlot?: number;
+      shift?: StaffShift | null;
+      targetLogId?: string | null;
+    }
   ) => {
     const currentNow = new Date();
     const today = toLocalDateString(currentNow);
     const yesterday = addDaysToDateString(today, -1);
     const nowIso = currentNow.toISOString();
-    const todaysScheduledShifts = sortShiftsChronologically(
+    const todaysScheduledShifts = sortStaffShiftsOrdered(
       shifts.filter((s) => s.shift_date === today)
     );
+    const todaysExistingLogs = sortAttendanceLogsBySlot(
+      recentLogs.filter((l) => l.date === today)
+    );
 
-    const toReadableError = (prefix: string, err: { message?: string; details?: string | null; hint?: string | null }) => {
+    const toReadableError = (
+      prefix: string,
+      err: { message?: string; details?: string | null; hint?: string | null }
+    ) => {
       const msg = err.message || 'Unknown database error';
       const details = err.details ? ` (${err.details})` : '';
       const hint = err.hint ? ` — ${err.hint}` : '';
@@ -431,63 +475,116 @@ export default function StaffWorkspace({
         );
       }
 
+      if (activeOpenLog && activeOpenLog.date === today) {
+        const activeSlot = getLogShiftSlot(activeOpenLog);
+        throw new Error(
+          `You are currently punched in for Shift ${activeSlot}. Please Punch Out before starting the next shift.`
+        );
+      }
+
+      // Resolve which shift slot (1, 2, ...) is being punched in
+      let targetShiftSlot = options?.shiftSlot ?? 1;
+      if (!options?.shiftSlot && todaysScheduledShifts.length >= 2) {
+        const usedSlots = new Set(todaysExistingLogs.map((l) => getLogShiftSlot(l)));
+        const nextIdx = todaysScheduledShifts.findIndex((s, idx) => {
+          const slotNum = s.shift_order && s.shift_order >= 1 ? s.shift_order : idx + 1;
+          return !usedSlots.has(slotNum);
+        });
+        if (nextIdx >= 0) {
+          const candidate = todaysScheduledShifts[nextIdx];
+          targetShiftSlot =
+            candidate.shift_order && candidate.shift_order >= 1
+              ? candidate.shift_order
+              : nextIdx + 1;
+        } else {
+          targetShiftSlot = todaysExistingLogs.length + 1;
+        }
+      }
+
+      const targetShift =
+        options?.shift ??
+        todaysScheduledShifts.find((s, idx) => {
+          const slotNum = s.shift_order && s.shift_order >= 1 ? s.shift_order : idx + 1;
+          return slotNum === targetShiftSlot;
+        }) ??
+        todaysScheduledShifts[targetShiftSlot - 1] ??
+        null;
+
+      const lateCheckScope = targetShift ? [targetShift] : todaysScheduledShifts;
       const lateCheck = computePunchInLateCheck(
         currentNow,
-        todaysScheduledShifts,
+        lateCheckScope,
         attendanceRules.grace_minutes,
         today
       );
       const legacyStatus: AttendanceStatus = lateCheck.isLate ? 'late' : 'present';
 
-      const { error: insertErr } = await supabase.from('attendance_logs').upsert(
-        {
-          user_id: profile.id,
-          branch_id: profile.branch_id,
-          date: today,
-          punch_in_time: nowIso,
-          punch_in_lat: coords?.latitude ?? null,
-          punch_in_lng: coords?.longitude ?? null,
-          punch_in_accuracy: coords?.accuracy ?? null,
-          is_location_suspicious: Boolean(coords?.isSuspicious),
-          suspicious_reason: coords?.suspiciousReason?.trim() || '',
-          punch_in_selfie_url: selfieUrl,
-          status: legacyStatus,
-          attendance_status: 'present',
-          is_late: lateCheck.isLate,
-          late_minutes: lateCheck.lateMinutes,
-          is_early: false,
-          early_minutes: 0,
-          worked_minutes: 0,
-          break_minutes: 0,
-          status_reason: '',
-          approval_status: 'pending',
-        },
-        { onConflict: 'user_id,date' }
-      );
+      const existingSlotLog =
+        todaysExistingLogs.find((l) => getLogShiftSlot(l) === targetShiftSlot) || null;
 
-      if (insertErr) {
-        if (isMissingColumnOrConstraint(insertErr.message)) {
-          const { error: fallbackErr } = await supabase.from('attendance_logs').upsert(
-            {
-              user_id: profile.id,
-              branch_id: profile.branch_id,
-              date: today,
-              punch_in_time: nowIso,
-              punch_in_lat: coords?.latitude ?? null,
-              punch_in_lng: coords?.longitude ?? null,
-              punch_in_selfie_url: selfieUrl,
-              status: legacyStatus,
-              approval_status: 'pending',
-            },
-            { onConflict: 'user_id,date' }
-          );
+      const fullPayload = {
+        user_id: profile.id,
+        branch_id: targetShift?.branch_id ?? profile.branch_id,
+        date: today,
+        shift_slot: targetShiftSlot,
+        shift_id: targetShift?.id ?? null,
+        punch_in_time: nowIso,
+        punch_in_lat: coords?.latitude ?? null,
+        punch_in_lng: coords?.longitude ?? null,
+        punch_in_accuracy: coords?.accuracy ?? null,
+        is_location_suspicious: Boolean(coords?.isSuspicious),
+        suspicious_reason: coords?.suspiciousReason?.trim() || '',
+        punch_in_selfie_url: selfieUrl,
+        status: legacyStatus,
+        attendance_status: 'present' as const,
+        is_late: lateCheck.isLate,
+        late_minutes: lateCheck.lateMinutes,
+        is_early: false,
+        early_minutes: 0,
+        worked_minutes: 0,
+        break_minutes: 0,
+        status_reason: '',
+        approval_status: 'pending' as const,
+      };
+
+      let saveErr = null;
+      if (existingSlotLog) {
+        const { error: updErr } = await supabase
+          .from('attendance_logs')
+          .update(fullPayload)
+          .eq('id', existingSlotLog.id);
+        saveErr = updErr;
+      } else {
+        const { error: insErr } = await supabase.from('attendance_logs').insert(fullPayload);
+        saveErr = insErr;
+      }
+
+      if (saveErr) {
+        if (isMissingColumnOrConstraint(saveErr.message)) {
+          const fallbackPayload = {
+            user_id: profile.id,
+            branch_id: targetShift?.branch_id ?? profile.branch_id,
+            date: today,
+            punch_in_time: nowIso,
+            punch_in_lat: coords?.latitude ?? null,
+            punch_in_lng: coords?.longitude ?? null,
+            punch_in_selfie_url: selfieUrl,
+            status: legacyStatus,
+            approval_status: 'pending' as const,
+          };
+          const { error: fallbackErr } = existingSlotLog
+            ? await supabase
+                .from('attendance_logs')
+                .update(fallbackPayload)
+                .eq('id', existingSlotLog.id)
+            : await supabase.from('attendance_logs').insert(fallbackPayload);
           if (fallbackErr) {
             console.error('[StaffWorkspace] Punch In fallback error:', fallbackErr);
             throw toReadableError('Attendance Punch-In failed', fallbackErr);
           }
         } else {
-          console.error('[StaffWorkspace] Punch In error:', insertErr);
-          throw toReadableError('Attendance Punch-In failed', insertErr);
+          console.error('[StaffWorkspace] Punch In error:', saveErr);
+          throw toReadableError('Attendance Punch-In failed', saveErr);
         }
       }
 
@@ -501,15 +598,25 @@ export default function StaffWorkspace({
         });
       }
 
+      const isMultiShift = todaysScheduledShifts.length >= 2 || targetShiftSlot > 1;
+      const shiftPrefix = isMultiShift
+        ? `Shift ${targetShiftSlot}${targetShift ? ` (${targetShift.shift_name})` : ''} `
+        : '';
+
       setFeedback(
         lateCheck.isLate
-          ? `Punch In recorded (Late by ${lateCheck.lateMinutes}m).`
-          : 'Punch In recorded successfully.'
+          ? `${shiftPrefix}Punch In recorded (Late by ${lateCheck.lateMinutes}m).`
+          : `${shiftPrefix}Punch In recorded successfully.`
       );
     } else {
-      // Prioritize the active open attendance record (today OR yesterday within cutoff window),
-      // falling back to today's completed log (e.g., split-shift Update Out) or a fresh Supabase check.
-      let targetLog: AttendanceLog | null = activeOpenLog || todayLog;
+      // Prioritize explicit targetLogId, then active open attendance record (today OR yesterday within cutoff window)
+      let targetLog: AttendanceLog | null =
+        (options?.targetLogId
+          ? recentLogs.find((l) => l.id === options.targetLogId) || null
+          : null) ||
+        activeOpenLog ||
+        todayLogs[todayLogs.length - 1] ||
+        null;
 
       if (!targetLog) {
         const { data: openLookup } = await supabase
@@ -539,9 +646,41 @@ export default function StaffWorkspace({
       }
 
       const targetDateStr = targetLog.date;
-      const targetDayShifts = sortShiftsChronologically(
+      const targetDayShifts = sortStaffShiftsOrdered(
         shifts.filter((s) => s.shift_date === targetDateStr)
       );
+      const targetSlot = getLogShiftSlot(targetLog);
+      const isSplitDay =
+        targetDayShifts.length >= 2 || targetSlot > 1 || Boolean(targetLog.shift_id);
+      const matchedTargetShift =
+        options?.shift ?? matchLogToShift(targetLog, targetDayShifts);
+
+      // Sum completed worked minutes from any other shift slots on the same date
+      const siblingCompletedLogs = recentLogs.filter(
+        (l) =>
+          l.date === targetDateStr &&
+          l.id !== targetLog!.id &&
+          l.approval_status !== 'rejected' &&
+          Boolean(l.punch_in_time) &&
+          Boolean(l.punch_out_time)
+      );
+      const otherCompletedWorkedMinutes = siblingCompletedLogs.reduce((sum, sibling) => {
+        if (sibling.worked_minutes != null && Number(sibling.worked_minutes) > 0) {
+          return sum + Number(sibling.worked_minutes);
+        }
+        if (sibling.punch_in_time && sibling.punch_out_time) {
+          const mins = Math.max(
+            0,
+            Math.round(
+              (new Date(sibling.punch_out_time).getTime() -
+                new Date(sibling.punch_in_time).getTime()) /
+                60000
+            )
+          );
+          return sum + mins;
+        }
+        return sum;
+      }, 0);
 
       const evaluation = computePunchOutEvaluation({
         punchInIso: targetLog.punch_in_time || nowIso,
@@ -549,6 +688,8 @@ export default function StaffWorkspace({
         dateStr: targetDateStr,
         dayShifts: targetDayShifts,
         rules: attendanceRules,
+        targetShift: isSplitDay ? matchedTargetShift : null,
+        otherCompletedWorkedMinutes,
       });
 
       const primaryLegacyStatus: AttendanceStatus =
@@ -616,6 +757,28 @@ export default function StaffWorkspace({
         }
       }
 
+      // Sync daily combined attendance_status onto sibling completed shift rows for the same date
+      if (siblingCompletedLogs.length > 0) {
+        for (const sibling of siblingCompletedLogs) {
+          const siblingLegacyStatus: AttendanceStatus =
+            evaluation.attendanceStatus === 'invalid'
+              ? 'invalid'
+              : evaluation.attendanceStatus === 'half_day'
+                ? 'half_day'
+                : sibling.is_late
+                  ? 'late'
+                  : 'present';
+          await supabase
+            .from('attendance_logs')
+            .update({
+              status: siblingLegacyStatus,
+              attendance_status: evaluation.attendanceStatus,
+              status_reason: evaluation.statusReason || '',
+            })
+            .eq('id', sibling.id);
+        }
+      }
+
       if (coords) {
         recordLastLocationCheckpoint(profile.id, {
           latitude: coords.latitude,
@@ -627,32 +790,69 @@ export default function StaffWorkspace({
       }
 
       const workedText = formatMinutesAsDuration(evaluation.workedMinutes);
+      const combinedText = formatMinutesAsDuration(evaluation.combinedWorkedMinutes);
       const overnightSuffix =
         targetDateStr < today ? ` for ${formatShortDate(targetDateStr)}` : '';
 
-      if (evaluation.attendanceStatus === 'invalid') {
+      // Check if another shift remains upcoming today
+      const completedSlotNumbers = new Set([
+        targetSlot,
+        ...siblingCompletedLogs.map((l) => getLogShiftSlot(l)),
+      ]);
+      const nextUpcomingShift =
+        targetDateStr === today
+          ? targetDayShifts.find((s, idx) => {
+              const slotNum = s.shift_order && s.shift_order >= 1 ? s.shift_order : idx + 1;
+              return !completedSlotNumbers.has(slotNum);
+            }) || null
+          : null;
+
+      if (nextUpcomingShift) {
+        const nextSlot =
+          nextUpcomingShift.shift_order && nextUpcomingShift.shift_order >= 1
+            ? nextUpcomingShift.shift_order
+            : targetSlot + 1;
         setFeedback(
-          `Punch Out recorded${overnightSuffix} (${workedText}) — Marked Invalid: ${evaluation.statusReason}.`
-        );
-      } else if (evaluation.attendanceStatus === 'half_day') {
-        setFeedback(
-          `Punch Out recorded${overnightSuffix} (${workedText}) — Half Day${
-            evaluation.isEarly ? ` · Early by ${evaluation.earlyMinutes}m` : ''
-          }.`
+          `Shift ${targetSlot} Punch Out recorded (${workedText}). Shift ${nextSlot} (${nextUpcomingShift.shift_name}) is now ready for Punch In.`
         );
       } else {
-        setFeedback(
-          `Punch Out recorded${overnightSuffix} (${workedText}) — Full Day${
-            evaluation.isEarly ? ` · Early by ${evaluation.earlyMinutes}m` : ''
-          }.`
-        );
+        const shiftPrefix = isSplitDay ? `Shift ${targetSlot} ` : '';
+        const durationDetail =
+          siblingCompletedLogs.length > 0
+            ? `${workedText} · Combined ${combinedText}`
+            : workedText;
+
+        if (evaluation.attendanceStatus === 'invalid') {
+          setFeedback(
+            `${shiftPrefix}Punch Out recorded${overnightSuffix} (${durationDetail}) — Marked Invalid: ${evaluation.statusReason}.`
+          );
+        } else if (evaluation.attendanceStatus === 'half_day') {
+          setFeedback(
+            `${shiftPrefix}Punch Out recorded${overnightSuffix} (${durationDetail}) — Half Day${
+              evaluation.isEarly ? ` · Early by ${evaluation.earlyMinutes}m` : ''
+            }.`
+          );
+        } else {
+          setFeedback(
+            `${shiftPrefix}Punch Out recorded${overnightSuffix} (${durationDetail}) — Full Day${
+              evaluation.isEarly ? ` · Early by ${evaluation.earlyMinutes}m` : ''
+            }.`
+          );
+        }
       }
     }
 
     await loadStaffData(true);
   };
 
-  const handlePunchClick = async (action: 'Punch In' | 'Punch Out') => {
+  const handlePunchClick = async (
+    action: 'Punch In' | 'Punch Out',
+    options?: {
+      shiftSlot?: number;
+      shift?: StaffShift | null;
+      targetLogId?: string | null;
+    }
+  ) => {
     setError(null);
     setFeedback(null);
     setBusyAction(true);
@@ -780,13 +980,16 @@ export default function StaffWorkspace({
         setCameraModalState({
           open: true,
           action,
+          shiftSlot: options?.shiftSlot,
+          shift: options?.shift ?? null,
+          targetLogId: options?.targetLogId ?? null,
           coords: verifiedCoords,
         });
         setBusyAction(false);
         return;
       }
 
-      await submitAttendanceRecord(action, verifiedCoords, null);
+      await submitAttendanceRecord(action, verifiedCoords, null, options);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to mark attendance.');
     } finally {
@@ -1017,7 +1220,12 @@ export default function StaffWorkspace({
           await submitAttendanceRecord(
             cameraModalState.action,
             cameraModalState.coords,
-            publicUrl
+            publicUrl,
+            {
+              shiftSlot: cameraModalState.shiftSlot,
+              shift: cameraModalState.shift ?? null,
+              targetLogId: cameraModalState.targetLogId ?? null,
+            }
           );
           setCameraModalState((s) => ({ ...s, open: false }));
         }}

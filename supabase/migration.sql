@@ -2833,4 +2833,52 @@ UPDATE public.app_settings
 SET day_cutoff_time = '06:00'
 WHERE day_cutoff_time IS NULL OR day_cutoff_time = '';
 
+-- =============================================================================
+-- MULTI-SHIFT / SPLIT-SHIFT ATTENDANCE LOGS SUPPORT (shift_slot + shift_id)
+-- =============================================================================
+ALTER TABLE public.attendance_logs
+  ADD COLUMN IF NOT EXISTS shift_slot int4 NOT NULL DEFAULT 1,
+  ADD COLUMN IF NOT EXISTS shift_id uuid REFERENCES public.staff_shifts(id) ON DELETE SET NULL;
+
+UPDATE public.attendance_logs
+SET shift_slot = 1
+WHERE shift_slot IS NULL OR shift_slot < 1;
+
+-- Safely drop legacy single-punch-per-day UNIQUE(user_id, date) constraint
+DO $$
+DECLARE
+  c_rec record;
+BEGIN
+  FOR c_rec IN
+    SELECT con.conname
+    FROM pg_constraint con
+    JOIN pg_class rel ON rel.oid = con.conrelid
+    JOIN pg_namespace nsp ON nsp.oid = rel.relnamespace
+    WHERE nsp.nspname = 'public'
+      AND rel.relname = 'attendance_logs'
+      AND con.contype = 'u'
+      AND pg_get_constraintdef(con.oid) LIKE '%(user_id, date)%'
+      AND pg_get_constraintdef(con.oid) NOT LIKE '%shift_slot%'
+  LOOP
+    EXECUTE format('ALTER TABLE public.attendance_logs DROP CONSTRAINT IF EXISTS %I', c_rec.conname);
+  END LOOP;
+END $$;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_constraint
+    WHERE conname = 'attendance_logs_user_date_slot_unique'
+      AND conrelid = 'public.attendance_logs'::regclass
+  ) THEN
+    ALTER TABLE public.attendance_logs
+      ADD CONSTRAINT attendance_logs_user_date_slot_unique
+      UNIQUE (user_id, date, shift_slot);
+  END IF;
+END $$;
+
+CREATE INDEX IF NOT EXISTS idx_attendance_logs_user_date_slot
+  ON public.attendance_logs (user_id, date DESC, shift_slot ASC);
+
 NOTIFY pgrst, 'reload schema';
